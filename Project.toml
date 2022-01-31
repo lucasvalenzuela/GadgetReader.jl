@@ -3,5 +3,15 @@ uuid = "4205221d-1450-4d3d-a9ef-d63f09db1551"
 authors = ["Lucas Valenzuela"]
 version = "0.1.0"
 
+[deps]
+Bijections = "e2ed5e7c-b2de-5872-ae92-c73ca462fb04"
+CosmoParticles = "b2fead7a-f6ae-4e5b-9c3d-9b85ace3042d"
+CosmoReaderBase = "6579406a-6dd7-4184-8517-ba945250c43d"
+Cosmology = "76746363-e552-5dba-9a5a-cef6fa9cc5ab"
+GadgetIO = "826b50da-1eb7-48f3-bd4b-d2350582c309"
+MappedArrays = "dbb5928d-eab1-5f90-85c2-b9b0edb7c900"
+Memoize = "c03570c3-d221-55d1-a50c-7939bbd78826"
+Reexport = "189a3867-3050-52da-a836-e630ba90ab69"
+
 [compat]
 julia = "1.7"
