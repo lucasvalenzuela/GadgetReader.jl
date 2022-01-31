@@ -124,12 +124,14 @@ function CosmoReaderBase.boxlengths(sim::GadgetSimulation; units::Symbol=:comovi
     return fill(boxsize, 3)
 end
 
-function CosmoReaderBase.prev_snapshot(s::GadgetSnapshot; kwargs...)
-    sim = get_simulation(s)
-    CosmoReaderBase.get_config(sim).snapshot_manager.prev_snapshot(s; kwargs...)
+CosmoReaderBase.get_name(sim::GadgetSimulation) = CosmoReaderBase.get_config(sim).name
+
+function Base.show(io::IO, mime::MIME"text/plain", sim::GadgetSimulation)
+    printstyled(io, "Simulation: "; bold=true)
+    print(io, CosmoReaderBase.get_name(sim))
 end
 
-function CosmoReaderBase.next_snapshot(s::GadgetSnapshot; kwargs...)
-    sim = get_simulation(s)
-    CosmoReaderBase.get_config(sim).snapshot_manager.next_snapshot(s; kwargs...)
+function Base.show(io::IO, mime::MIME"text/plain", config::GadgetReaderConfig)
+    printstyled(io, "Config"; bold=true)
+    print(io, " for ", config.name)
 end

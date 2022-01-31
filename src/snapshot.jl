@@ -8,3 +8,31 @@ end
 _read_header(s::GadgetSnapshot) = read_header(isnothing(s.snapbase) ? s.subbase : s.snapbase)
 
 CosmoParticles.redshift(s::GadgetSnapshot) = _read_header(s).z
+
+function CosmoReaderBase.prev_snapshot(s::GadgetSnapshot; kwargs...)
+    sim = get_simulation(s)
+    CosmoReaderBase.get_config(sim).snapshot_manager.prev_snapshot(s; kwargs...)
+end
+
+function CosmoReaderBase.next_snapshot(s::GadgetSnapshot; kwargs...)
+    sim = get_simulation(s)
+    CosmoReaderBase.get_config(sim).snapshot_manager.next_snapshot(s; kwargs...)
+end
+
+function Base.show(io::IO, mime::MIME"text/plain", s::GadgetSnapshot)
+    printstyled(io, "Snapshot $(s.id)"; bold=true)
+    sim = get_simulation(s)
+    println(io, " of ", CosmoReaderBase.get_name(sim), " at z=", round(redshift(s); sigdigits=4))
+
+    # print available files
+    print(io, " available: ")
+    if !isnothing(s.snapbase) && !isnothing(s.subbase)
+        print(io, "particle and subfind data")
+    elseif !isnothing(s.snapbase)
+        print(io, "particle data")
+    elseif !isnothing(s.subbase)
+        print(io, "subfind data")
+    else
+        print(io, "no data")
+    end
+end

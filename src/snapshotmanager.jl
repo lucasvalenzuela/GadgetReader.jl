@@ -51,14 +51,22 @@ function get_next_relevant_snapshot(
 )
     dir = CosmoReaderBase.get_dir(sim)
 
+    i = 0
+    lastid = Inf
     snapbase = nothing
     subbase = nothing
     foundsnapshot = false
     while !foundsnapshot
         if rev
             snapid -= 1
+            snapid < 0 && return nothing
         else
             snapid += 1
+            # if running too long, check if already past last snapshot
+            if i > 10 && isinf(lastid)
+                lastid = get_relevant_snapids(sim, forcesnap, forcesub)[end]
+            end
+            snapid > lastid && return nothing
         end
 
         snapbase = get_snapbase(dir, snapid)
@@ -71,6 +79,7 @@ function get_next_relevant_snapshot(
         if (forcesnap && isnothing(snapbase)) || (forcesub && isnothing(subbase))
             foundsnapshot = false
         end
+        i += 1
     end
 
     return GadgetSnapshot(sim, snapid, snapbase, subbase)
