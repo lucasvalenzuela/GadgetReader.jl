@@ -36,7 +36,8 @@ Config for Gadget simulations in format 2.
 - `particle_props::Bijection{Symbol,S}`: bijection of the format `:pos => "POS"`
 - `particle_units::Dict{Symbol,Tuple}`: Dict of the format `:pos => (f, unit)`, where `f(props)` is the
   factor used to convert simulation units to comoving units (`props` has the fields `h0` and `z`)
-- `subfind_props::Bijection{Symbol,S}`: same as `particle_props`, except only lists the properties found in subfind
+- `halo_props::Bijection{Symbol,S}`: same as `particle_props`, except only lists the properties found for halos in subfind
+- `subhalo_props::Bijection{Symbol,S}`: same as `halo_props`, except only for subhalos in subfind
 - `subfind_units::Bijection{Symbol,S}`: same as `particle_props`, except only lists the properties found in subfind
 - `propexp::AbstractDict{Symbol,R}`: Dict in the format `:pos => 1`, where the number value is the dimensional exponent
   of the position, e.g. 1 for positions and -3 for densities
@@ -49,7 +50,8 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
     particle_types::Bijection{Symbol,Int}
     particle_props::Bijection{Symbol,String}
     particle_units::Dict{Symbol,<:Tuple}
-    subfind_props::Bijection{Symbol,String}
+    halo_props::Bijection{Symbol,String}
+    subhalo_props::Bijection{Symbol,String}
     subfind_units::Dict{Symbol,<:Tuple}
     propexp::Dict{Symbol,<:Real}
     snapshot_manager::GadgetSnapshotManager
