@@ -13,7 +13,7 @@ using Memoize
 include("simulation.jl")
 include("snapshot.jl")
 include("snapshotmanager.jl")
-include("reading.jl")
+include("readingsub.jl")
 
 export GadgetSimulation,
        GadgetReaderConfig,
