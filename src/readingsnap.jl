@@ -1,0 +1,160 @@
+function CosmoReaderBase.read_particles_in_cuboid(
+    s::GadgetSnapshot,
+    typeprops::AbstractVector{<:Tuple},
+    lowerleft::AbstractArray,
+    upperright::AbstractArray;
+    units::Symbol=:physical,
+    unitful::Bool=false,
+    verbose::Bool=false,
+    shift_to_center::Bool=false,
+    use_keys=true,
+)
+    snapbase = s.snapbase |> string
+
+    config = s |> get_simulation |> CosmoReaderBase.get_config
+    params = _get_snapparams(s)
+    simunits = config.particle_units
+    propexp = config.propexp
+    lowerleftsim = CosmoReaderBase.convert_to_sim(lowerleft, :pos, simunits, params; units, propexp)
+    upperrightsim = CosmoReaderBase.convert_to_sim(upperright, :pos, simunits, params; units, propexp)
+
+    pc = SimulationParticleCollection(s)
+    for (ptype, props) in typeprops
+        p = Particles(ptype)
+
+        # get file internal properties: particle type number and property names
+        ptypeint = config.particle_types[ptype]
+        propstrings = _get_propstring.(props, (config.particle_props,))
+
+        _take_care_of_mass!(s, p, ptypeint, propstrings, config, params, units, unitful)
+
+        pdict = read_particles_in_box(
+            snapbase,
+            propstrings,
+            lowerleftsim |> collect, # TODO: once GadgetIO is updated to accept AbstractArray, remove collect
+            upperrightsim |> collect;
+            parttype=ptypeint,
+            verbose,
+            use_keys,
+        )
+
+        for (propstring, val) in pairs(pdict)
+            # shift to center if necessary
+            if shift_to_center && propstring == "POS"
+                center = @. 1 // 2 * (lowerleftsim + upperrightsim)
+                val .-= center
+            end
+
+            prop = _get_propsymbol(propstring, config.particle_props)
+            p[prop] = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
+        end
+
+        pc[ptype] = p
+    end
+
+    return pc
+end
+
+_get_propstring(prop::Symbol, simprops::Bijection) = get(simprops, prop, String(prop))
+_get_propsymbol(prop::AbstractString, simprops::Bijection) = get(simprops.finv, prop, Symbol(prop))
+
+function _take_care_of_mass!(s, p, ptypeint, propstrings, config, params, units, unitful)
+    simunits = config.particle_units
+    propexp = config.propexp
+
+    # check and remove mass if in massarr
+    if "MASS" in propstrings
+        h = _read_header(s)
+        m = h.massarr[ptypeint + 1]
+        if m > 0
+            prop = _get_propsymbol("MASS", config.particle_props)
+            p[prop] = CosmoReaderBase.convert_sim_to(m, prop, simunits, params; units, unitful, propexp)
+            deleteat!(propstrings, findfirst(==("MASS"), propstrings))
+        end
+    end
+end
+
+function CosmoReaderBase.read_particles(
+    s::GadgetSnapshot,
+    typeprops::AbstractVector{<:Tuple};
+    units::Symbol=:physical,
+    unitful::Bool=false,
+    verbose::Bool=false,
+)
+    snapbase = s.snapbase |> string
+
+    config = s |> get_simulation |> CosmoReaderBase.get_config
+    params = _get_snapparams(s)
+    simunits = config.particle_units
+    propexp = config.propexp
+
+    pc = SimulationParticleCollection(s)
+    for (ptype, props) in typeprops
+        p = Particles(ptype)
+
+        # get file internal properties: particle type number and property names
+        ptypeint = config.particle_types[ptype]
+        propstrings = _get_propstring.(props, (config.particle_props,))
+
+        _take_care_of_mass!(s, p, ptypeint, propstrings, config, params, units, unitful)
+
+        for propstring in propstrings
+            val = read_snap(snapbase, propstring, ptypeint)
+
+            prop = _get_propsymbol(propstring, config.particle_props)
+            p[prop] = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
+        end
+
+        pc[ptype] = p
+    end
+
+    return pc
+end
+
+function CosmoReaderBase.read_particles(
+    s::GadgetSnapshot,
+    typeprops::AbstractVector{<:Tuple},
+    ids::AbstractVector;
+    units::Symbol=:physical,
+    unitful::Bool=false,
+    verbose::Bool=false,
+)
+    snapbase = s.snapbase |> string
+
+    config = s |> get_simulation |> CosmoReaderBase.get_config
+    params = _get_snapparams(s)
+    simunits = config.particle_units
+    propexp = config.propexp
+
+    pc = SimulationParticleCollection(s)
+    for (ptype, props) in typeprops
+        p = Particles(ptype)
+
+        # get file internal properties: particle type number and property names
+        ptypeint = config.particle_types[ptype]
+        propstrings = _get_propstring.(props, (config.particle_props,))
+
+        _take_care_of_mass!(s, p, ptypeint, propstrings, config, params, units, unitful)
+
+        pdict = read_particles_by_id(
+            snapbase,
+            ids,
+            propstrings;
+            parttype=ptypeint,
+            verbose,
+        )
+
+        for (propstring, val) in pairs(pdict)
+            prop = _get_propsymbol(propstring, config.particle_props)
+            p[prop] = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
+        end
+
+        pc[ptype] = p
+    end
+
+    return pc
+end
+
+function CosmoReaderBase.read_particles(snapshot::GadgetSnapshot, type::Symbol=:type)
+    error("This method is not implemented yet.")
+end

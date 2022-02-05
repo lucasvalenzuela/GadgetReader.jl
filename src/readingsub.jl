@@ -1,4 +1,4 @@
-function get_haloid(halo::Halo{<:GadgetSnapshot}, prop; verbose=false)
+function get_haloid(halo::AbstractHalo{<:GadgetSnapshot}, prop; verbose=false)
     if haskey(halo.props, :haloid)
         id = halo.props[:haloid]
     else
@@ -26,7 +26,7 @@ function CosmoReaderBase.read_particle_ids(halo::Subhalo{<:GadgetSnapshot}; verb
 end
 
 """
-    read_prop(halo::AbstractHalo{<:GadgetSnapshot}, prop::AbstractString)
+    CosmoReaderBase.read_prop(halo::AbstractHalo{<:GadgetSnapshot}, prop::AbstractString)
 
 Returns the halo property without unit conversion.
 
@@ -35,7 +35,7 @@ This function does not cache the value.
 # Keyword arguments
 - `verbose::Bool=false`: whether the output should be verbose or not
 """
-function read_prop(
+function CosmoReaderBase.read_prop(
     halo::AbstractHalo{<:GadgetSnapshot},
     propstring::AbstractString;
     units::Symbol=:physical,
