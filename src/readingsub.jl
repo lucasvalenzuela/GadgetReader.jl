@@ -38,7 +38,7 @@ This function does not cache the value.
 function CosmoReaderBase.read_prop(
     halo::AbstractHalo{<:GadgetSnapshot},
     propstring::AbstractString;
-    units::Symbol=:physical,
+    units::Symbol=:physical, # leave this here so they don't get passed on to called methods
     unitful::Bool=false,
     kwargs...,
 )
@@ -95,4 +95,82 @@ function CosmoReaderBase.convert_halo_prop(val, prop::Symbol, s::GadgetSnapshot;
     snapparams = _get_snapparams(s)
     propexp = config.propexp
     return CosmoReaderBase.convert_sim_to(val, prop, config.subfind_units, snapparams; propexp, kwargs...)
+end
+
+
+function CosmoReaderBase.get_subhalos(halo::Halo{<:GadgetSnapshot})
+    fsub = read_prop(halo, "FSUB")
+    nsub = read_prop(halo, "NSUB")
+
+    snapshot = get_snapshot(halo)
+    return Subhalo.((snapshot,), fsub:(fsub + nsub - 1))
+end
+
+function CosmoReaderBase.get_halo(subhalo::Subhalo{<:GadgetSnapshot})
+    grnr = read_prop(subhalo, "GRNR")
+    snapshot = get_snapshot(subhalo)
+    return Halo(snapshot, grnr)
+end
+
+function CosmoReaderBase.get_parent_subhalo(subhalo::Subhalo{<:GadgetSnapshot})
+    ssub = read_prop(subhalo, "SSUB")
+    ssub == 0 && return nothing
+
+    snapshot = get_snapshot(subhalo)
+    return Subhalo(snapshot, ssub)
+end
+
+function CosmoReaderBase.get_main_subhalo(halo::Halo{<:GadgetSnapshot})
+    fsub = read_prop(halo, "FSUB")
+    snapshot = get_snapshot(halo)
+    return Subhalo(snapshot, fsub)
+end
+
+function _read_halos!(
+    halos::AbstractHalos,
+    s::AbstractSnapshot,
+    props::AbstractVector{Symbol},
+    simprops::Bijection,
+    config;
+    units::Symbol=:physical,
+    unitful::Bool=false,
+    verbose::Bool=false,
+)
+    subbase = s.subbase |> string
+
+    params = _get_snapparams(s)
+    simunits = config.subfind_units
+    propexp = config.propexp
+
+    addid = false
+    if :id in props
+        addid = true
+        deleteat!(props, findfirst(==(:id), props))
+    end
+
+    for prop in props
+        propstring = _get_propstring(prop, simprops)
+        val = read_subfind(subbase, propstring)
+
+        prop = _get_propsymbol(propstring, simprops)
+        halos[prop] = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
+    end
+
+    if addid
+        halos[:id] = collect(0:(CosmoParticles.particle_number(halos) - 1))
+    end
+
+    return halos
+end
+
+function CosmoReaderBase.read_halos(snapshot::AbstractSnapshot, props::AbstractVector{Symbol}; kwargs...)
+    halos = Halos(snapshot)
+    config = snapshot |> get_simulation |> CosmoReaderBase.get_config
+    return _read_halos!(halos, snapshot, props, config.halo_props, config; kwargs...)
+end
+
+function CosmoReaderBase.read_subhalos(snapshot::AbstractSnapshot, props::AbstractVector{Symbol}; kwargs...)
+    subhalos = Subhalos(snapshot)
+    config = snapshot |> get_simulation |> CosmoReaderBase.get_config
+    return _read_halos!(subhalos, snapshot, props, config.subhalo_props, config; kwargs...)
 end
