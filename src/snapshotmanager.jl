@@ -114,19 +114,31 @@ function get_last_snapshot(sim::GadgetSimulation; forcesnap=false, forcesub=fals
         snapids = get_snapbaseids(files)
         subids = get_subbaseids(files)
         allids = intersect(snapids, subids) |> sort!
+        isempty(allids) && error("No snapshots with both particle and subfind outputs available!")
         snapid = allids[end]
     elseif forcesnap
         snapnames = get_snapnames(files) |> sort!
+        isempty(snapnames) && error("No particle outputs available!")
         snapid = get_id_from_filename(snapnames[end])
     elseif forcesub
         subnames = get_subnames(files) |> sort!
+        isempty(subnames) && error("No subfind outputs available!")
         snapid = get_id_from_filename(subnames[end])
     else
         snapnames = get_snapnames(files) |> sort!
         subnames = get_subnames(files) |> sort!
-        snapbaseid = get_id_from_filename(snapnames[end])
-        subbaseid = get_id_from_filename(subnames[end])
+        if isempty(snapnames)
+            snapbaseid = -1
+        else
+            snapbaseid = get_id_from_filename(snapnames[end])
+        end
+        if isempty(subnames)
+            subbaseid = -1
+        else
+            subbaseid = get_id_from_filename(subnames[end])
+        end
         snapid = max(snapbaseid, subbaseid)
+        snapid == -1 && error("No snapshots available!")
     end
 
     return get_snapshot(sim, snapid)
