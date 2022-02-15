@@ -18,6 +18,26 @@ function CosmoReaderBase.read_particles_in_cuboid(
     lowerleftsim = CosmoReaderBase.convert_to_sim(lowerleft, :pos, simunits, params; units, propexp)
     upperrightsim = CosmoReaderBase.convert_to_sim(upperright, :pos, simunits, params; units, propexp)
 
+    # don't use keys if keys don't exist
+    if use_keys
+        if !isfile(snapbase * ".key") && !isfile(snapbase * ".0.key")
+            @warn "Keys do not exist for this snapshot, reading particles in without keys"
+            use_keys = false
+        end
+    end
+
+    # copy values to not overwrite anything
+    lowerleftsim = collect(lowerleftsim)
+    upperrightsim = collect(upperrightsim)
+
+    # shift positions for Peano Hilbert key read-in
+    if use_keys && config.iszoom
+        simlengths = boxlengths(s; units=:sim)
+        simlengths .*= 1 // 2
+        lowerleftsim .+= simlengths
+        upperrightsim .+= simlengths
+    end
+
     pc = SimulationParticleCollection(s)
     for (ptype, props) in typeprops
         p = Particles(ptype)
@@ -31,8 +51,8 @@ function CosmoReaderBase.read_particles_in_cuboid(
         pdict = read_particles_in_box(
             snapbase,
             propstrings,
-            lowerleftsim |> collect, # TODO: once GadgetIO is updated to accept AbstractArray, remove collect
-            upperrightsim |> collect;
+            lowerleftsim,
+            upperrightsim;
             parttype=ptypeint,
             verbose,
             use_keys,
@@ -136,13 +156,7 @@ function CosmoReaderBase.read_particles(
 
         _take_care_of_mass!(s, p, ptypeint, propstrings, config, params, units, unitful)
 
-        pdict = read_particles_by_id(
-            snapbase,
-            ids,
-            propstrings;
-            parttype=ptypeint,
-            verbose,
-        )
+        pdict = read_particles_by_id(snapbase, ids, propstrings; parttype=ptypeint, verbose)
 
         for (propstring, val) in pairs(pdict)
             prop = _get_propsymbol(propstring, config.particle_props)
