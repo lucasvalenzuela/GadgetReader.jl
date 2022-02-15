@@ -85,11 +85,11 @@ function CosmoReaderBase.snapshots(sim::GadgetSimulation; kwargs...)
     CosmoReaderBase.get_config(sim).snapshot_manager.snapshots(sim; kwargs...)
 end
 
-@memoize function CosmoReaderBase.get_cosmology(sim::GadgetSimulation)
+@memoize function Cosmology.cosmology(sim::GadgetSimulation)
     snapshot = get_first_snapshot(sim)
     h = _read_header(snapshot)
     omega_k = 1 - h.omega_l - h.omega_0
-    omega_k = omega_k ≈ 0 ? 0 : omega_k # don't let floating point errors create a non-zero value for Ω_k
+    omega_k = isapprox(omega_k, 0; atol=1e-15) ? 0 : omega_k # don't let floating point errors create a non-zero value for Ω_k
     return cosmology(; h=h.h0, OmegaM=h.omega_0, OmegaK=omega_k, Tcmb=0)
 end
 
