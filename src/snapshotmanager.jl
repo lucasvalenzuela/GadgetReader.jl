@@ -164,8 +164,9 @@ function get_relevant_snapids(sim, forcesnap, forcesub)
     end
 end
 
-function snapshots(sim::GadgetSimulation; forcesnap=false, forcesub=false)
+function snapshots(sim::GadgetSimulation; rev=false, forcesnap=false, forcesub=false)
     snapids = get_relevant_snapids(sim, forcesnap, forcesub)
+    rev && reverse!(snapids)
     return Iterators.map(id -> get_snapshot(sim, id), snapids)
 end
 
