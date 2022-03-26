@@ -39,7 +39,9 @@ function CosmoReaderBase.read_particles_in_cuboid(
     end
 
     pc = SimulationParticleCollection(s)
-    for (ptype, props) in typeprops
+    # TODO: possibly add @batch to speed up - probably should first change @threads in GadgetIO to @batch
+    for typeprop in typeprops
+        (ptype, props) = typeprop
         p = Particles(ptype)
 
         # get file internal properties: particle type number and property names
@@ -54,11 +56,11 @@ function CosmoReaderBase.read_particles_in_cuboid(
             lowerleftsim,
             upperrightsim;
             parttype=ptypeint,
-            verbose,
-            use_keys,
+            verbose=verbose,
+            use_keys=use_keys,
         )
 
-        for (propstring, val) in pairs(pdict)
+        for (propstring, val) in pairs(pdict) |> collect
             # shift to center if necessary
             if shift_to_center && propstring == "POS"
                 center = @. 1 // 2 * (lowerleftsim + upperrightsim)
@@ -66,7 +68,15 @@ function CosmoReaderBase.read_particles_in_cuboid(
             end
 
             prop = _get_propsymbol(propstring, config.particle_props)
-            p[prop] = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
+            p[prop] = CosmoReaderBase.convert_sim_to!(
+                val,
+                prop,
+                simunits,
+                params;
+                units=units,
+                unitful=unitful,
+                propexp=propexp,
+            )
         end
 
         pc[ptype] = p

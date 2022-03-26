@@ -1,0 +1,137 @@
+module GadgetReaderTrees
+
+using ..GadgetReader
+
+using CosmoReaderBase
+using CosmoReaderBase: AbstractMergerTree, AbstractMergerTreeNode
+
+using GadgetTrees
+
+struct GadgetMergerTree{H<:GadgetTrees.AbstractHaloNode,D} <: AbstractMergerTree{GadgetSimulation{D}}
+    simulation::GadgetSimulation{D}
+    halos::Vector{H}
+end
+
+struct GadgetMergerTreeNode{H<:GadgetTrees.AbstractHaloNode,D} <: AbstractMergerTreeNode
+    node::H
+    tree::GadgetMergerTree{H,D}
+end
+
+function Base.show(io::IO, mime::MIME"text/plain", t::GadgetMergerTree)
+    printstyled(io, "Merger Tree"; bold=true)
+    sim = get_simulation(t)
+    println(io, " of ", CosmoReaderBase.get_name(sim))
+
+    print(io, " ", length(t.halos), " halo nodes")
+end
+
+function Base.show(io::IO, mime::MIME"text/plain", node::GadgetMergerTreeNode)
+    printstyled(io, "Merger Tree Node"; bold=true)
+    snapshot = get_snapshot(node)
+    sim = get_simulation(snapshot)
+    print(io, " at z = ", round(redshift(snapshot); sigdigits=4), " in ", CosmoReaderBase.get_name(sim))
+end
+
+CosmoReaderBase.get_snapshot(h::GadgetMergerTreeNode) = get_snapshot(h.tree.simulation, Int(h.node.snapnum))
+
+CosmoReaderBase.has_prop(h::GadgetMergerTreeNode, prop) = hasproperty(h.node, prop)
+
+function CosmoReaderBase.read_prop_simunits(h::GadgetMergerTreeNode, prop::Symbol)
+    propfield = get(h.tree.simulation.config.mergertree_manager.tree_props, prop, prop)
+    return getproperty(h.node, propfield)
+end
+
+function CosmoReaderBase.convert_halonode_prop(
+    val,
+    prop::Symbol,
+    h::GadgetMergerTreeNode;
+    units=:physical,
+    unitful=false,
+)
+    units === :sim && return val
+    config = h.tree |> get_simulation |> CosmoReaderBase.get_config
+    s = get_snapshot(h)
+    snapparams = GadgetReader._get_snapparams(s)
+    propexp = config.propexp
+    return CosmoReaderBase.convert_sim_to(
+        val,
+        prop,
+        config.subfind_units,
+        snapparams;
+        propexp,
+        units,
+        unitful,
+    )
+end
+
+function CosmoReaderBase.get_subhalo(h::GadgetMergerTreeNode)
+    haloid = get_haloid(h.node)
+    snapshot = get_snapshot(h)
+    return GadgetReader._get_subhalo(haloid, snapshot)
+end
+
+function CosmoReaderBase.get_tree_node(::Type{<:GadgetMergerTree}, h::Subhalo{<:GadgetSnapshot})
+    tree = get_tree(h)
+    snapshot = get_snapshot(h)
+
+    node = get_halonode(tree.halos, snapshot.id, GadgetReader.get_haloid(h))
+    return GadgetMergerTreeNode(node, tree)
+end
+
+for func in [
+    :first_progenitor,
+    :descendant,
+    :next_progenitor_sibling,
+    :prev_progenitor_sibling,
+    :first_progenitor_sibling,
+]
+    quote
+        function CosmoReaderBase.$func(h::GadgetMergerTreeNode)
+            node = GadgetTrees.$func(h.node, h.tree.halos)
+            return GadgetMergerTreeNode(node, h.tree)
+        end
+    end |> eval
+end
+
+for func in [
+    :first_progenitors,
+    :first_progenitors_and_self,
+    :descendants,
+    :descendants_and_self,
+    :direct_progenitors,
+    :progenitor_siblings,
+]
+    quote
+        function CosmoReaderBase.$func(h::GadgetMergerTreeNode)
+            f = let tree = h.tree
+                node -> GadgetMergerTreeNode(node, tree)
+            end
+            return Iterators.map(f, GadgetTrees.$func(h.node, h.tree.halos))
+        end
+    end |> eval
+end
+
+
+# more performant snapshot ID search
+function CosmoReaderBase.first_progenitor_at(halo::GadgetMergerTreeNode; id)
+    for prog in CosmoReaderBase.first_progenitors(halo)
+        current_id = prog.node.snapnum 
+        current_id < id && return nothing
+        current_id == id && return prog
+    end
+    return nothing
+end
+
+# more performant snapshot ID search
+function CosmoReaderBase.descendant_at(halo::GadgetMergerTreeNode; id)
+    for desc in CosmoReaderBase.descendants(halo)
+        current_id = desc.node.snapnum 
+        current_id > id && return nothing
+        current_id == id && return desc
+    end
+    return nothing
+end
+
+
+
+end # module

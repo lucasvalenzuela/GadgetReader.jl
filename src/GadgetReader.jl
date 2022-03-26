@@ -9,17 +9,20 @@ using Cosmology
 using GadgetIO
 using MappedArrays
 using Memoize
-
-include("simulation.jl")
-include("snapshot.jl")
-include("snapshotmanager.jl")
-include("halos.jl")
-include("readingsub.jl")
-include("readingsnap.jl")
+using Polyester
 
 export GadgetSimulation,
        GadgetReaderConfig,
        GadgetSnapshotManager,
        GadgetSnapshot
+
+include("simulation.jl")
+include("snapshot.jl")
+include("snapshotmanager.jl")
+include("halos.jl")
+include("gadgettrees.jl")
+include("mergertree_manager.jl")
+include("readingsub.jl")
+include("readingsnap.jl")
 
 end

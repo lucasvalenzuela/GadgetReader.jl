@@ -24,6 +24,10 @@ function _get_snapparams(s::GadgetSnapshot)
     return CosmoReaderBase.SnapParams(h.h0, redshift(s))
 end
 
+function Base.:(==)(s1::GadgetSnapshot, s2::GadgetSnapshot)
+    s1.sim == s2.sim && s1.id == s2.id && s1.snapbase == s2.snapbase && s1.subbase == s2.subbase
+end
+
 function Base.show(io::IO, mime::MIME"text/plain", s::GadgetSnapshot)
     printstyled(io, "Snapshot $(s.id)"; bold=true)
     sim = get_simulation(s)

@@ -22,8 +22,15 @@ struct GadgetSnapshotManager{F1,F2,F3,F4,F5,F6,F7}
     next_snapshot::F7
 end
 
+struct MergerTreeManager{F1,F2}
+    has_tree::F1
+    get_tree::F2
+    tree_props::Dict{Symbol,Symbol}
+    tree_units::Dict{Symbol,<:Tuple}
+end
+
 """
-    GadgetReaderConfig{S<:AbstractString,R<:Real} <: AbstractCosmoReaderConfig
+    GadgetReaderConfig <: AbstractCosmoReaderConfig
 
 Config for Gadget simulations in format 2.
 
@@ -42,6 +49,7 @@ Config for Gadget simulations in format 2.
 - `propexp::AbstractDict{Symbol,R}`: Dict in the format `:pos => 1`, where the number value is the dimensional exponent
   of the position, e.g. 1 for positions and -3 for densities
 - `snapshot_manager::GadgetSnapshotManager`: manager for the directory structure of snapshots
+- `mergertree_manager::MergerTreeManager`: manager for the merger tree
 """
 struct GadgetReaderConfig <: AbstractCosmoReaderConfig
     name::String
@@ -55,6 +63,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
     subfind_units::Dict{Symbol,<:Tuple}
     propexp::Dict{Symbol,<:Real}
     snapshot_manager::GadgetSnapshotManager
+    mergertree_manager::MergerTreeManager
 end
 
 """
@@ -64,6 +73,14 @@ Struct representing a Gadget simulation saved in format 2.
 """
 const GadgetSimulation{T} = CosmoSimulation{GadgetReaderConfig,T}
 GadgetSimulation(config, dir::T) where {T} = CosmoSimulation{GadgetReaderConfig,T}(config, dir)
+
+function CosmoReaderBase.has_tree(sim::GadgetSimulation)
+    CosmoReaderBase.get_config(sim).mergertree_manager.has_tree(sim)
+end
+
+function CosmoReaderBase.get_tree(sim::GadgetSimulation)
+    CosmoReaderBase.get_config(sim).mergertree_manager.get_tree(sim)
+end
 
 function CosmoReaderBase.get_snapshot(sim::GadgetSimulation, snapid)
     CosmoReaderBase.get_config(sim).snapshot_manager.get_snapshot(sim, snapid)
