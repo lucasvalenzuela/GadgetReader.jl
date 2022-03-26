@@ -7,11 +7,31 @@ using CosmoReaderBase: AbstractMergerTree, AbstractMergerTreeNode
 
 using GadgetTrees
 
+"""
+    struct GadgetMergerTree{H<:GadgetTrees.AbstractHaloNode,D} <: AbstractMergerTree{GadgetSimulation{D}}
+        simulation::GadgetSimulation{D}
+        halos::Vector{H}
+    end
+
+Wrapper for a list of halo nodes in a merger of a simulation.
+
+The list contains AbstractHaloNode structs from `GadgetTrees.jl`.
+"""
 struct GadgetMergerTree{H<:GadgetTrees.AbstractHaloNode,D} <: AbstractMergerTree{GadgetSimulation{D}}
     simulation::GadgetSimulation{D}
     halos::Vector{H}
 end
 
+"""
+    struct GadgetMergerTreeNode{H<:GadgetTrees.AbstractHaloNode,D} <: AbstractMergerTreeNode
+        node::H
+        tree::GadgetMergerTree{H,D}
+    end
+
+Wrapper for a halo node of a merger tree.
+
+Wraps the AbstractHaloNode struct from `GadgetTrees.jl`.
+"""
 struct GadgetMergerTreeNode{H<:GadgetTrees.AbstractHaloNode,D} <: AbstractMergerTreeNode
     node::H
     tree::GadgetMergerTree{H,D}

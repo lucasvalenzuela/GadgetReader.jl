@@ -22,6 +22,22 @@ struct GadgetSnapshotManager{F1,F2,F3,F4,F5,F6,F7}
     next_snapshot::F7
 end
 
+"""
+    struct MergerTreeManager{F1,F2}
+        has_tree::F1
+        get_tree::F2
+        tree_props::Dict{Symbol,Symbol}
+        tree_units::Dict{Symbol,<:Tuple}
+    end
+
+Struct that provides merger tree methods and the properties saved for the halo nodes and their units.
+
+# Fields
+- `tree_props::Dict{Symbol,Symbol}`: Dict of the format `:pos => :position`
+- `tree_units::Dict{Symbol,Tuple}`: Dict of the format `:pos => (f, unit)`, where `f(props)` is the
+
+This is not exported.
+"""
 struct MergerTreeManager{F1,F2}
     has_tree::F1
     get_tree::F2
@@ -40,13 +56,13 @@ Config for Gadget simulations in format 2.
 - `iszoom::Bool`: whether the simulation is a zoom simulation or not; affects the Peano-Hilbert key search because
   the coordinate system is shifted such that the zoomed region is at the origin of the coordinate system
 - `particle_types::Bijection{Symbol,Int}`: bijection of the format `:gas => 0, :dm => 1`, etc.
-- `particle_props::Bijection{Symbol,S}`: bijection of the format `:pos => "POS"`
+- `particle_props::Bijection{Symbol,String}`: bijection of the format `:pos => "POS"`
 - `particle_units::Dict{Symbol,Tuple}`: Dict of the format `:pos => (f, unit)`, where `f(props)` is the
   factor used to convert simulation units to comoving units (`props` has the fields `h0` and `z`)
-- `halo_props::Bijection{Symbol,S}`: same as `particle_props`, except only lists the properties found for halos in subfind
-- `subhalo_props::Bijection{Symbol,S}`: same as `halo_props`, except only for subhalos in subfind
-- `subfind_units::Bijection{Symbol,S}`: same as `particle_props`, except only lists the properties found in subfind
-- `propexp::AbstractDict{Symbol,R}`: Dict in the format `:pos => 1`, where the number value is the dimensional exponent
+- `halo_props::Bijection{Symbol,String}`: same as `particle_props`, except only lists the properties found for halos in subfind
+- `subhalo_props::Bijection{Symbol,String}`: same as `halo_props`, except only for subhalos in subfind
+- `subfind_units::Bijection{Symbol,Tuple}`: same as `particle_props`, except only lists the properties found in subfind
+- `propexp::AbstractDict{Symbol,Real}`: Dict in the format `:pos => 1`, where the number value is the dimensional exponent
   of the position, e.g. 1 for positions and -3 for densities
 - `snapshot_manager::GadgetSnapshotManager`: manager for the directory structure of snapshots
 - `mergertree_manager::MergerTreeManager`: manager for the merger tree

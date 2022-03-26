@@ -15,5 +15,6 @@ makedocs(;
     ),
     pages=[
         "Home" => "index.md",
+        "Gadget Reader" => "gadgetreader.md",
     ],
 )

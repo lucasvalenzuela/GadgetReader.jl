@@ -1,0 +1,58 @@
+```@meta
+CurrentModule = GadgetReader
+```
+
+# Gadget Reader
+
+`GadgetReader.jl` implements the API defined by
+[`CosmoReaderBase.jl`](https://gitlab.com/juliacosmosims/CosmoReaderBase.jl). Only additional information specific
+to `GadgetReader.jl` are shown here. For all other matters, refer to the documentation of `CosmoReaderBase.jl`.
+
+
+## Simulation & Configuration
+
+```@docs
+GadgetSimulation
+GadgetReaderConfig
+GadgetSnapshotManager
+MergerTreeManager
+GadgetSnapshot
+```
+
+There are default implementations for `GadgetSnapshotManager` and `MergerTreeManager` (using `GadgetTrees`) in the
+source folder of this package. Packages like `CASTSims.jl` use these.
+
+The only difference for the default `GadgetSnapshotManager` are the additional keyword arguments `forcesnap` and
+`forcesub`, which can be set to `true` to force the snapshot searching algorithm to return a snapshot containing
+particle and/or subfind data. The keywords can be used as follows:
+
+```julia
+sim::GadgetSimulation  # already obtained a Gadget simulation
+
+get_first_snapshot(sim; forcesnap=true)  # will definitely contain particle data and maybe subfind data
+get_first_snapshot(sim; forcesub=true)  # will maybe contain particle data and definitely subfind data
+get_first_snapshot(sim; forcesnap=true, forcesub=true)  # will definitely contain both particle and subfind data
+get_first_snapshot(sim; forcesnap=false, forcesub=false)  # will contain at least one of particle or subfind data
+```
+
+This applies to the following methods:
+- `get_nearest_snapshot`
+- `get_first_snapshot`
+- `get_last_snapshot`
+- `snapshots`: returns an iterator over all snapshots satisfying the given criteria
+- `prev_snapshot`
+- `next_snapshot`
+
+
+## Gadget Trees
+
+The `GadgetTrees.jl` merger tree wrapper in `GadgetReader.jl` provides the following types:
+
+```@docs
+GadgetReaderTrees.GadgetMergerTree
+GadgetReaderTrees.GadgetMergerTreeNode
+```
+
+The default merger tree manager checks for a folder in the simulation directory called `treedata` or
+`treedata.orig` and reads the respective first tree from there if it finds it (in the future, all trees will be
+read when needed, this is still a limitation).

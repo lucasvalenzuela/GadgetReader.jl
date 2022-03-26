@@ -39,7 +39,6 @@ function CosmoReaderBase.read_particles_in_cuboid(
     end
 
     pc = SimulationParticleCollection(s)
-    # TODO: possibly add @batch to speed up - probably should first change @threads in GadgetIO to @batch
     for typeprop in typeprops
         (ptype, props) = typeprop
         p = Particles(ptype)
@@ -88,6 +87,8 @@ end
 _get_propstring(prop::Symbol, simprops::Bijection) = get(simprops, prop, String(prop))
 _get_propsymbol(prop::AbstractString, simprops::Bijection) = get(simprops.finv, prop, Symbol(prop))
 
+# If the mass array `massarr` is non-zero for the passed particle type, there is no mass array in the particle
+# data file and only the one value from `massarr` is read.
 function _take_care_of_mass!(s, p, ptypeint, propstrings, config, params, units, unitful)
     simunits = config.particle_units
     propexp = config.propexp
