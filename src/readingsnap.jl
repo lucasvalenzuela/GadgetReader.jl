@@ -1,6 +1,6 @@
 function CosmoReaderBase.read_particles_in_cuboid(
     s::GadgetSnapshot,
-    typeprops::AbstractVector{<:Tuple},
+    typeprops::AbstractVector{<:Union{Tuple,Pair}},
     lowerleft::AbstractArray,
     upperright::AbstractArray;
     units::Symbol=:physical,
@@ -107,7 +107,7 @@ end
 
 function CosmoReaderBase.read_particles(
     s::GadgetSnapshot,
-    typeprops::AbstractVector{<:Tuple};
+    typeprops::AbstractVector{<:Union{Tuple,Pair}};
     units::Symbol=:physical,
     unitful::Bool=false,
     verbose::Bool=false,
@@ -144,7 +144,7 @@ end
 
 function CosmoReaderBase.read_particles(
     s::GadgetSnapshot,
-    typeprops::AbstractVector{<:Tuple},
+    typeprops::AbstractVector{<:Union{Tuple,Pair}},
     ids::AbstractVector;
     units::Symbol=:physical,
     unitful::Bool=false,

@@ -184,20 +184,20 @@ function _read_halos!(
 
     # preallocate Dict (for thread-safe behavior)
     for prop in props
-        halos[prop] = 0
+        halos[prop] = nothing
     end
 
     addid = false
     if :id in props
         addid = true
         deleteat!(props, findfirst(==(:id), props))
-        halos[:haloid] = 0 # preallocate for thread-safe
+        halos[:haloid] = nothing # preallocate for thread-safe
     end
 
     @batch for prop in props
         propstring = _get_propstring(prop, simprops)
 
-        if haskey(halos, :haloid) || !addid
+        if (haskey(halos, :haloid) && !isnothing(halos[:haloid])) || !addid
             val = read_subfind(subbase, propstring)
         else
             val, halos[:haloid] = read_subfind(subbase, propstring; return_haloid=true)
@@ -253,20 +253,20 @@ function _read_halos!(
 
     # preallocate Dict (for thread-safe behavior)
     for prop in props
-        halos[prop] = 0
+        halos[prop] = nothing
     end
 
     addid = false
     if :id in props
         addid = true
         deleteat!(props, findfirst(==(:id), props))
-        halos[:haloid] = 0 # preallocate for thread-safe
+        halos[:haloid] = nothing # preallocate for thread-safe
     end
 
     @batch for prop in props
         propstring = _get_propstring(prop, simprops)
 
-        if haskey(halos, :haloid) || !addid
+        if (haskey(halos, :haloid) && !isnothing(halos[:haloid])) || !addid
             val = read_subfind(subbase, propstring, ids)
         else
             val, halos[:haloid] = read_subfind(subbase, propstring, ids; return_haloid=true)
