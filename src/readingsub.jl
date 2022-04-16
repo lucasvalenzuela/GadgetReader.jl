@@ -16,10 +16,10 @@ get_haloid(halo::Halo{<:GadgetSnapshot}; verbose=false) = get_haloid(halo, "FSUB
 get_haloid(halo::Subhalo{<:GadgetSnapshot}; verbose=false) = get_haloid(halo, "GRNR"; verbose)
 
 function _get_halo_id(haloid::HaloID, s::GadgetSnapshot)
-    _read_halo_start_indices(s)[haloid.file + 1] + haloid.id - 1
+    _read_halo_start_indices(s, haloid.file)[haloid.file + 1] + haloid.id - 1
 end
 function _get_subhalo_id(haloid::HaloID, s::GadgetSnapshot)
-    _read_subhalo_start_indices(s)[haloid.file + 1] + haloid.id - 1
+    _read_subhalo_start_indices(s, haloid.file)[haloid.file + 1] + haloid.id - 1
 end
 
 function _get_halo(haloid::HaloID, s::GadgetSnapshot)
@@ -34,26 +34,51 @@ end
 
 Returns two arrays with the first halo/subhalo index in every subfind file of the given snapshot.
 """
-@memoize function _read_halo_subhalo_start_indices(s::GadgetSnapshot)
+function _read_halo_subhalo_start_indices(s::GadgetSnapshot, nfile::Integer)
+    nhalos, nsubhalos, nfilecurrent = _read_halo_subhalo_start_indices_arrays(s)
+
+    if nfile > nfilecurrent[1]
+        _read_halo_subhalo_start_indices!(nhalos, nsubhalos, nfilecurrent[1], s::GadgetSnapshot, nfile::Integer)
+        nfilecurrent[1] = nfile
+    end
+
+    return nhalos, nsubhalos
+end
+
+function _read_halo_subhalo_start_indices(s::GadgetSnapshot)
+    h1 = read_subfind_header(s.subbase)
+    nfile = h1.num_files - 1
+    _read_halo_subhalo_start_indices(s::GadgetSnapshot, nfile)
+end
+
+function _read_halo_subhalo_start_indices!(nhalos, nsubhalos, nfilecurrent, s::GadgetSnapshot, nfile::Integer)
+    Threads.@threads for i in nfilecurrent:(nfile - 1)
+        h = read_subfind_header(s.subbase * ".$i")
+        nhalos[i + 2] = nhalos[i + 1] + h.nhalos
+        nsubhalos[i + 2] = nsubhalos[i + 1] + h.nsubhalos
+    end
+end
+
+_read_halo_start_indices(s::GadgetSnapshot) = _read_halo_subhalo_start_indices(s)[1]
+_read_subhalo_start_indices(s::GadgetSnapshot) = _read_halo_subhalo_start_indices(s)[2]
+_read_halo_start_indices(s::GadgetSnapshot, nfile::Integer) = _read_halo_subhalo_start_indices(s, nfile)[1]
+_read_subhalo_start_indices(s::GadgetSnapshot, nfile::Integer) = _read_halo_subhalo_start_indices(s, nfile)[2]
+
+@memoize function _read_halo_subhalo_start_indices_arrays(s::GadgetSnapshot)
     h1 = read_subfind_header(s.subbase)
     nfiles = h1.num_files
     nfiles == 1 && return Int64[0]
+
     nhalos = Vector{Int64}(undef, nfiles)
     nsubhalos = Vector{Int64}(undef, nfiles)
     nhalos[1] = 0
     nhalos[2] = h1.nhalos
     nsubhalos[1] = 0
     nsubhalos[2] = h1.nsubhalos
-    @batch for i in 1:(nfiles - 2)
-        h = read_subfind_header(s.subbase * ".$i")
-        nhalos[i + 2] = nhalos[i + 1] + h.nhalos
-        nsubhalos[i + 2] = nsubhalos[i + 1] + h.nsubhalos
-    end
-    return nhalos, nsubhalos
+    nfilecurrent = [1] # highest file number that has known IDs
+    return nhalos, nsubhalos, nfilecurrent
 end
 
-_read_halo_start_indices(s::GadgetSnapshot) = _read_halo_subhalo_start_indices(s)[1]
-_read_subhalo_start_indices(s::GadgetSnapshot) = _read_halo_subhalo_start_indices(s)[2]
 
 function CosmoReaderBase.read_particle_ids(halo::Halo{<:GadgetSnapshot}; verbose=false)
     id = get_haloid(halo)
