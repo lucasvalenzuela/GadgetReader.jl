@@ -219,7 +219,7 @@ function _read_halos!(
         halos[:haloid] = nothing # preallocate for thread-safe
     end
 
-    @batch for prop in props
+    Threads.@threads for prop in props
         propstring = _get_propstring(prop, simprops)
 
         if (haskey(halos, :haloid) && !isnothing(halos[:haloid])) || !addid
@@ -288,7 +288,7 @@ function _read_halos!(
         halos[:haloid] = nothing # preallocate for thread-safe
     end
 
-    @batch for prop in props
+    Threads.@threads for prop in props
         propstring = _get_propstring(prop, simprops)
 
         if (haskey(halos, :haloid) && !isnothing(halos[:haloid])) || !addid

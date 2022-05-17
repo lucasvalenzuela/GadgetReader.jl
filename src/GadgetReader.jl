@@ -9,7 +9,6 @@ using Cosmology
 using GadgetIO
 using MappedArrays
 using Memoize
-using Polyester
 
 export GadgetSimulation,
        GadgetReaderConfig,

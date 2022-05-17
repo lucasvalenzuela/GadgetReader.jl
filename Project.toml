@@ -12,7 +12,6 @@ GadgetIO = "826b50da-1eb7-48f3-bd4b-d2350582c309"
 GadgetTrees = "eafc32cc-a57c-40e7-a865-151359835892"
 MappedArrays = "dbb5928d-eab1-5f90-85c2-b9b0edb7c900"
 Memoize = "c03570c3-d221-55d1-a50c-7939bbd78826"
-Polyester = "f517fe37-dbe3-4b94-8317-1923a5111588"
 Reexport = "189a3867-3050-52da-a836-e630ba90ab69"
 
 [compat]
