@@ -4,7 +4,7 @@ CurrentModule = GadgetReader
 
 # GadgetReader
 
-[`GadgetReader`](https://gitlab.lrz.de/juliacosmosims/GadgetReader.jl) provides an implementation of
+[`GadgetReader`](https://gitlab.com/juliacosmosims/GadgetReader.jl) provides an implementation of
 [`CosmoReaderBase.jl`](https://gitlab.com/juliacosmosims/CosmoReaderBase.jl) for reading the Gadget 2 output
 format for cosmological simulations, to enable working with particle and halo data.
 Refer to the documentations of `CosmoReaderBase.jl` and

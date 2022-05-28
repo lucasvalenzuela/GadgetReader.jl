@@ -6,7 +6,7 @@ DocMeta.setdocmeta!(GadgetReader, :DocTestSetup, :(using GadgetReader); recursiv
 makedocs(;
     modules=[GadgetReader],
     authors="Lucas Valenzuela",
-    repo="https://gitlab.lrz.de/juliacosmosims/GadgetReader.jl/blob/{commit}{path}#{line}",
+    repo="https://gitlab.com/juliacosmosims/GadgetReader.jl/blob/{commit}{path}#{line}",
     sitename="GadgetReader.jl",
     format=Documenter.HTML(;
         prettyurls=get(ENV, "CI", "false") == "true",
