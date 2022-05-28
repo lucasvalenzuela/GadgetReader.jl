@@ -44,6 +44,13 @@ This applies to the following methods:
 - `next_snapshot`
 
 
+## Halos
+
+```@docs
+CosmoReaderBase.read_prop
+```
+
+
 ## Gadget Trees
 
 The `GadgetTrees.jl` merger tree wrapper in `GadgetReader.jl` provides the following types:
@@ -56,3 +63,10 @@ GadgetReaderTrees.GadgetMergerTreeNode
 The default merger tree manager checks for a folder in the simulation directory called `treedata` or
 `treedata.orig` and reads the respective first tree from there if it finds it (in the future, all trees will be
 read when needed, this is still a limitation).
+
+
+## Internals
+
+```@docs
+_read_halo_subhalo_start_indices
+```
