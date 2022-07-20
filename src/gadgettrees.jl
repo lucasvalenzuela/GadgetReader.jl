@@ -6,25 +6,27 @@ using CosmoReaderBase
 using CosmoReaderBase: AbstractMergerTree, AbstractMergerTreeNode
 
 using GadgetTrees
+using GadgetTrees: GadgetHaloTree
 
 """
     struct GadgetMergerTree{H<:GadgetTrees.AbstractHaloNode,D} <: AbstractMergerTree{GadgetSimulation{D}}
         simulation::GadgetSimulation{D}
-        halos::Vector{H}
+        gtree::GadgetHaloTree{H}
     end
 
-Wrapper for a list of halo nodes in a merger of a simulation.
+Wrapper for the merger tree of a simulation.
 
-The list contains AbstractHaloNode structs from `GadgetTrees.jl`.
+The tree is an object from `GadgetTrees.jl`.
 """
 struct GadgetMergerTree{H<:GadgetTrees.AbstractHaloNode,D} <: AbstractMergerTree{GadgetSimulation{D}}
     simulation::GadgetSimulation{D}
-    halos::Vector{H}
+    gtree::GadgetHaloTree{H}
 end
 
 """
-    struct GadgetMergerTreeNode{H<:GadgetTrees.AbstractHaloNode,D} <: AbstractMergerTreeNode
+    struct GadgetMergerTreeNode{H<:GadgetTrees.AbstractHaloNode,I,D} <: AbstractMergerTreeNode
         node::H
+        treeind::I
         tree::GadgetMergerTree{H,D}
     end
 
@@ -32,8 +34,9 @@ Wrapper for a halo node of a merger tree.
 
 Wraps the AbstractHaloNode struct from `GadgetTrees.jl`.
 """
-struct GadgetMergerTreeNode{H<:GadgetTrees.AbstractHaloNode,D} <: AbstractMergerTreeNode
+struct GadgetMergerTreeNode{H<:GadgetTrees.AbstractHaloNode,I,D} <: AbstractMergerTreeNode
     node::H
+    treeind::I
     tree::GadgetMergerTree{H,D}
 end
 
@@ -42,7 +45,7 @@ function Base.show(io::IO, mime::MIME"text/plain", t::GadgetMergerTree)
     sim = get_simulation(t)
     println(io, " of ", CosmoReaderBase.get_name(sim))
 
-    print(io, " ", length(t.halos), " halo nodes")
+    print(io, " ", length(t.gtree.halos), " halo nodes")
 end
 
 function Base.show(io::IO, mime::MIME"text/plain", node::GadgetMergerTreeNode)
@@ -94,8 +97,8 @@ function CosmoReaderBase.get_tree_node(::Type{<:GadgetMergerTree}, h::Subhalo{<:
     tree = get_tree(h)
     snapshot = get_snapshot(h)
 
-    node = get_halonode(tree.halos, snapshot.id, GadgetReader.get_haloid(h))
-    return GadgetMergerTreeNode(node, tree)
+    node, treeind = get_halonode(tree.gtree, snapshot.id, GadgetReader.get_haloid(h))
+    return GadgetMergerTreeNode(node, treeind, tree)
 end
 
 for func in [
@@ -107,8 +110,8 @@ for func in [
 ]
     quote
         function CosmoReaderBase.$func(h::GadgetMergerTreeNode)
-            node = GadgetTrees.$func(h.node, h.tree.halos)
-            return GadgetMergerTreeNode(node, h.tree)
+            node = GadgetTrees.$func(h.node, h.treeind, h.tree.gtree)
+            return GadgetMergerTreeNode(node, h.treeind, h.tree)
         end
     end |> eval
 end
@@ -123,10 +126,10 @@ for func in [
 ]
     quote
         function CosmoReaderBase.$func(h::GadgetMergerTreeNode)
-            f = let tree = h.tree
-                node -> GadgetMergerTreeNode(node, tree)
+            f = let treeind = h.treeind, tree = h.tree
+                node -> GadgetMergerTreeNode(node, treeind, tree)
             end
-            return Iterators.map(f, GadgetTrees.$func(h.node, h.tree.halos))
+            return Iterators.map(f, GadgetTrees.$func(h.node, h.treeind, h.tree.gtree))
         end
     end |> eval
 end

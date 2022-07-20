@@ -21,8 +21,8 @@ end
     end
     filename = readdir(dir; sort=false)[1]
     filenamebase = split(filename, ".")[1]
-    gadget_tree = read_tree(joinpath(dir, filenamebase * ".0"); verbose)
-    return GadgetMergerTree(sim, gadget_tree.halos)
+    gadget_tree = read_tree(joinpath(dir, filenamebase * ".0"); global_indices=false, verbose)
+    return GadgetMergerTree(sim, gadget_tree)
 end
 
 mergertree_manager(props, units) = MergerTreeManager(has_tree, get_tree, props, units)
