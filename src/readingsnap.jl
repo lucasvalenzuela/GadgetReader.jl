@@ -11,7 +11,8 @@ function CosmoReaderBase.read_particles_in_cuboid(
 )
     snapbase = s.snapbase |> string
 
-    config = s |> get_simulation |> CosmoReaderBase.get_config
+    sim = s |> get_simulation
+    config = sim |> CosmoReaderBase.get_config
     params = _get_snapparams(s)
     simunits = config.particle_units
     propexp = config.propexp
@@ -61,9 +62,18 @@ function CosmoReaderBase.read_particles_in_cuboid(
 
         for (propstring, val) in pairs(pdict) |> collect
             # shift to center if necessary
-            if shift_to_center && propstring == "POS"
+            if propstring == "POS"
                 center = @. 1 // 2 * (lowerleftsim + upperrightsim)
-                val .-= center
+                if isperiodic(sim)
+                    period = boxlengths(sim; units=:sim)
+                    if shift_to_center
+                        @. val = CosmoParticles._translate_periodic(val, center, period, 0.5period) - center
+                    else
+                        @. val = CosmoParticles._translate_periodic(val, center, period, 0.5period)
+                    end
+                elseif shift_to_center
+                    val .-= center
+                end
             end
 
             prop = _get_propsymbol(propstring, config.particle_props)
