@@ -5,7 +5,7 @@ function get_haloid(halo::AbstractHalo{<:GadgetSnapshot}, prop; verbose=false)
         s = get_snapshot(halo)
         subbase = string(s.subbase)
         h = read_subfind_header(subbase)
-        _, id = read_halo_prop_and_id(subbase, CosmoReaderBase.get_id(halo), prop, h.num_files; verbose)
+        _, id = read_halo_prop_and_id(subbase, prop, CosmoReaderBase.get_id(halo); verbose)
         halo.props[:haloid] = id
     end
 
@@ -139,15 +139,14 @@ function CosmoReaderBase.read_prop_simunits(
 
     if haskey(halo.props, :haloid)
         id = halo.props[:haloid]
-        val = read_halo_prop(subbase, id, propstring; verbose=false)
+        val = read_halo_prop(subbase, propstring, id; verbose=false)
     else
         h = read_subfind_header(subbase)
         val, id = read_halo_prop_and_id(
             subbase,
-            CosmoReaderBase.get_id(halo),
             propstring,
-            h.num_files;
-            verbose=false,
+            CosmoReaderBase.get_id(halo);
+            verbose=false
         )
         halo.props[:haloid] = id
     end
