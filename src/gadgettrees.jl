@@ -3,7 +3,7 @@ module GadgetReaderTrees
 using ..GadgetReader
 
 using CosmoReaderBase
-using CosmoReaderBase: AbstractCosmoReaderConfig, AbstractHalos, AbstractMergerTree, AbstractMergerTreeNode
+using CosmoReaderBase: AbstractMergerTree, AbstractMergerTreeNode
 
 using GadgetTrees
 using GadgetTrees: GadgetHaloTree

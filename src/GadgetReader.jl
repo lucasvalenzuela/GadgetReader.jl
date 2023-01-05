@@ -4,6 +4,7 @@ using Reexport
 
 using Bijections
 @reexport using CosmoReaderBase
+using CosmoReaderBase: AbstractCosmoReaderConfig, AbstractHalo, AbstractHalos
 @reexport using CosmoParticles
 using Cosmology
 using GadgetIO
