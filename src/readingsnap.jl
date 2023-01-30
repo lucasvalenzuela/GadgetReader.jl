@@ -28,15 +28,15 @@ function CosmoReaderBase.read_particles_in_cuboid(
     end
 
     # copy values to not overwrite anything
-    lowerleftsim = collect(lowerleftsim)
-    upperrightsim = collect(upperrightsim)
+    lowerleftsim_ph = collect(lowerleftsim)
+    upperrightsim_ph= collect(upperrightsim)
 
     # shift positions for Peano Hilbert key read-in
     if use_keys && config.iszoom
         simlengths = boxlengths(s; units=:sim)
         simlengths .*= 1 // 2
-        lowerleftsim .+= simlengths
-        upperrightsim .+= simlengths
+        lowerleftsim_ph.+= simlengths
+        upperrightsim_ph .+= simlengths
     end
 
     pc = SimulationParticleCollection(s)
@@ -53,8 +53,8 @@ function CosmoReaderBase.read_particles_in_cuboid(
         pdict = read_particles_in_box(
             snapbase,
             propstrings,
-            lowerleftsim,
-            upperrightsim;
+            lowerleftsim_ph,
+            upperrightsim_ph;
             parttype=ptypeint,
             verbose=verbose,
             use_keys=use_keys,
