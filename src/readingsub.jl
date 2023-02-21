@@ -154,7 +154,8 @@ function CosmoReaderBase.read_prop_simunits(
     return val
 end
 
-function CosmoReaderBase.convert_halo_prop(val, prop::Symbol, s::GadgetSnapshot; kwargs...)
+function CosmoReaderBase.convert_halo_prop(val, prop::Symbol, halo::AbstractHalo; kwargs...)
+    s = get_snapshot(halo)
     config = s |> get_simulation |> CosmoReaderBase.get_config
     snapparams = _get_snapparams(s)
     propexp = config.propexp
