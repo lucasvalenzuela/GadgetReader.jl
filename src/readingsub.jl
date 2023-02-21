@@ -179,10 +179,10 @@ end
 
 function CosmoReaderBase.get_parent_subhalo(subhalo::Subhalo{<:GadgetSnapshot})
     ssub = read_prop(subhalo, "SSUB")
-    ssub == 0 && return nothing
+    fsub = read_prop(halo, "FSUB")
 
     snapshot = get_snapshot(subhalo)
-    return Subhalo(snapshot, ssub)
+    return Subhalo(snapshot, fsub + ssub)
 end
 
 function CosmoReaderBase.get_main_subhalo(halo::Halo{<:GadgetSnapshot})
