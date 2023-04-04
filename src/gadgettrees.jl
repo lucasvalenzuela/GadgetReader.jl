@@ -101,16 +101,17 @@ function CosmoReaderBase.get_tree_node(::Type{<:GadgetMergerTree}, h::Subhalo{<:
     return GadgetMergerTreeNode(node, treeind, tree)
 end
 
-for func in [
-    :first_progenitor,
-    :descendant,
-    :next_progenitor_sibling,
-    :prev_progenitor_sibling,
-    :first_progenitor_sibling,
+for (func1, func2) in [
+    (:first_progenitor, :first_progenitor),
+    (:descendant, :descendant),
+    (:next_progenitor_sibling, :next_sibling),
+    (:prev_progenitor_sibling, :prev_sibling),
+    (:first_progenitor_sibling, :first_sibling),
 ]
     quote
-        function CosmoReaderBase.$func(h::GadgetMergerTreeNode)
-            node = GadgetTrees.$func(h.node, h.treeind, h.tree.gtree)
+        function CosmoReaderBase.$func1(h::GadgetMergerTreeNode)
+            node = GadgetTrees.$func2(h.node, h.treeind, h.tree.gtree)
+            isnothing(node) && return nothing
             return GadgetMergerTreeNode(node, h.treeind, h.tree)
         end
     end |> eval
