@@ -93,10 +93,13 @@ end
 get_id_from_filename(name) = parse(Int, split(name, "_")[end])
 
 function get_snapnames(files; snapdirprefix="snapdir_", snapprefix="snap_", kwargs...)
-    filter(file -> startswith(file, snapdirprefix) || startswith(file, snapprefix), files)
+    filter(file -> matches_prefix(file, snapdirprefix) || matches_prefix(file, snapprefix), files)
 end
 
-get_subnames(files; subdirprefix="groups_", kwargs...) = filter(startswith(subdirprefix), files)
+get_subnames(files; subdirprefix="groups_", kwargs...) = filter(matches_prefix(subdirprefix), files)
+
+matches_prefix(str, prefix) = startswith(str, prefix) && !isnothing(tryparse(Int, @view str[length(prefix)+1:end]))
+matches_prefix(prefix) = str -> matches_prefix(str, prefix)
 
 function get_snapbaseids(files; kwargs...)
     snapnames = get_snapnames(files; kwargs...)
