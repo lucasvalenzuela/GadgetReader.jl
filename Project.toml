@@ -1,7 +1,7 @@
 name = "GadgetReader"
 uuid = "4205221d-1450-4d3d-a9ef-d63f09db1551"
 authors = ["Lucas Valenzuela"]
-version = "0.1.10"
+version = "0.1.11"
 
 [deps]
 Bijections = "e2ed5e7c-b2de-5872-ae92-c73ca462fb04"
