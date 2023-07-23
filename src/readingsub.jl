@@ -52,10 +52,20 @@ function _read_halo_subhalo_start_indices(s::GadgetSnapshot)
 end
 
 function _read_halo_subhalo_start_indices!(nhalos, nsubhalos, nfilecurrent, s::GadgetSnapshot, nfile::Integer)
-    Threads.@threads for i in nfilecurrent:(nfile - 1)
-        h = read_subfind_header(s.subbase * ".$i")
-        nhalos[i + 2] = nhalos[i + 1] + h.nhalos
-        nsubhalos[i + 2] = nsubhalos[i + 1] + h.nsubhalos
+    n = nfile - nfilecurrent
+    tmp_nhalos = Vector{Int32}(undef, n)
+    tmp_nsubhalos = Vector{Int32}(undef, n)
+    Threads.@threads for i in eachindex(tmp_nhalos, tmp_nsubhalos)
+        ifile = nfilecurrent + i - 1
+        h = read_subfind_header(s.subbase * ".$ifile")
+        tmp_nhalos[i] = h.nhalos
+        tmp_nsubhalos[i] = h.nsubhalos
+    end
+
+    for i in eachindex(tmp_nhalos, tmp_nsubhalos)
+        ifile = nfilecurrent + i
+        nhalos[ifile + 1] = nhalos[ifile] + tmp_nhalos[i]
+        nsubhalos[ifile + 1] = nsubhalos[ifile] + tmp_nsubhalos[i]
     end
 end
 
