@@ -12,6 +12,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
     CosmoReaderBase.assert_pos_of_unit_type(lowerleft, units, unitful)
     CosmoReaderBase.assert_pos_of_unit_type(upperright, units, unitful)
 
+    isnothing(s.snapbase) && error("There is no particle data available for snapshot $(s.id).")
     snapbase = s.snapbase |> string
 
     sim = s |> get_simulation
@@ -125,6 +126,7 @@ function CosmoReaderBase.read_particles(
     unitful::Bool=false,
     verbose::Bool=false,
 )
+    isnothing(s.snapbase) && error("There is no particle data available for snapshot $(s.id).")
     snapbase = s.snapbase |> string
 
     config = s |> get_simulation |> CosmoReaderBase.get_config
@@ -163,6 +165,7 @@ function CosmoReaderBase.read_particles(
     unitful::Bool=false,
     verbose::Bool=false,
 )
+    isnothing(s.snapbase) && error("There is no particle data available for snapshot $(s.id).")
     snapbase = s.snapbase |> string
 
     config = s |> get_simulation |> CosmoReaderBase.get_config
