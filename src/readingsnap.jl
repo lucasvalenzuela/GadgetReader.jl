@@ -9,6 +9,9 @@ function CosmoReaderBase.read_particles_in_cuboid(
     shift_to_center::Bool=false,
     use_keys=true,
 )
+    CosmoReaderBase.assert_pos_of_unit_type(lowerleft, units, unitful)
+    CosmoReaderBase.assert_pos_of_unit_type(upperright, units, unitful)
+
     snapbase = s.snapbase |> string
 
     sim = s |> get_simulation
