@@ -55,7 +55,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
         end
         propstrings = getindex.((config.particle_config,), props)
 
-        _take_care_of_mass!(s, p, ptypeint, props, propstrings, config, params, units, unitful)
+        massprop = _take_care_of_mass!(s, p, ptypeint, props, propstrings, config, params, units, unitful)
 
         pdict = read_particles_in_box(
             snapbase,
@@ -96,6 +96,11 @@ function CosmoReaderBase.read_particles_in_cuboid(
             )
         end
 
+        # convert scalar mass to FillVector
+        if !isnothing(massprop)
+            p[massprop] = Fill(p[massprop], CosmoParticles.particle_number(p))
+        end
+
         pc[ptype] = p
     end
 
@@ -125,8 +130,11 @@ function _take_care_of_mass!(s, p, ptypeint, props, propstrings, config, params,
             p[prop] = CosmoReaderBase.convert_sim_to(m, prop, simunits, params; units, unitful, propexp)
             deleteat!(props, ind)
             deleteat!(propstrings, ind)
+            return prop
         end
     end
+
+    return nothing
 end
 
 function CosmoReaderBase.read_particles(
@@ -155,7 +163,7 @@ function CosmoReaderBase.read_particles(
         end
         propstrings = getindex.((config.particle_config,), props)
 
-        _take_care_of_mass!(s, p, ptypeint, props, propstrings, config, params, units, unitful)
+        massprop = _take_care_of_mass!(s, p, ptypeint, props, propstrings, config, params, units, unitful)
 
         for propstring in propstrings
             val = read_snap(snapbase, propstring, ptypeint)
@@ -163,6 +171,11 @@ function CosmoReaderBase.read_particles(
             ind = findfirst(==(propstring), propstrings)
             prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
             p[prop] = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
+        end
+
+        # convert scalar mass to FillVector
+        if !isnothing(massprop)
+            p[massprop] = Fill(p[massprop], CosmoParticles.particle_number(p))
         end
 
         pc[ptype] = p
@@ -195,7 +208,7 @@ function CosmoReaderBase.read_particles(
         ptypeint = config.particle_types[ptype]
         propstrings = getindex.((config.particle_config,), props)
 
-        _take_care_of_mass!(s, p, ptypeint, propstrings, config, params, units, unitful)
+        massprop = _take_care_of_mass!(s, p, ptypeint, props, propstrings, config, params, units, unitful)
 
         pdict = read_particles_by_id(snapbase, ids, propstrings; parttype=ptypeint, verbose)
 
@@ -203,6 +216,11 @@ function CosmoReaderBase.read_particles(
             ind = findfirst(==(propstring), propstrings)
             prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
             p[prop] = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
+        end
+
+        # convert scalar mass to FillVector
+        if !isnothing(massprop)
+            p[massprop] = Fill(p[massprop], CosmoParticles.particle_number(p))
         end
 
         pc[ptype] = p
