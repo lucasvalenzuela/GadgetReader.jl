@@ -60,7 +60,7 @@ CosmoReaderBase.get_snapshot(h::GadgetMergerTreeNode) = get_snapshot(h.tree.simu
 CosmoReaderBase.has_prop(h::GadgetMergerTreeNode, prop) = hasproperty(h.node, prop)
 
 function CosmoReaderBase.read_prop_simunits(h::GadgetMergerTreeNode, prop::Symbol)
-    propfield = get(h.tree.simulation.config.mergertree_manager.tree_props, prop, prop)
+    propfield = h.tree.simulation.config.mergertree_manager.tree_config[prop]
     return getproperty(h.node, propfield)
 end
 
@@ -75,11 +75,12 @@ function CosmoReaderBase.convert_halonode_prop(
     config = h.tree |> get_simulation |> CosmoReaderBase.get_config
     s = get_snapshot(h)
     snapparams = GadgetReader._get_snapparams(s)
-    propexp = config.propexp
+    tree_config = config.mergertree_manager.tree_config
+    propexp = tree_config.dist_exponents
     return CosmoReaderBase.convert_sim_to(
         val,
         prop,
-        config.subfind_units,
+        tree_config.units,
         snapparams;
         propexp,
         units,

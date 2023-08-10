@@ -122,12 +122,12 @@ end
 
 function get_propstring(halo::Halo{<:GadgetSnapshot}, prop::Symbol)
     config = halo |> get_snapshot |> get_simulation |> CosmoReaderBase.get_config
-    return config.halo_props[prop]
+    return config.halo_config[prop]
 end
 
 function get_propstring(halo::Subhalo{<:GadgetSnapshot}, prop::Symbol)
     config = halo |> get_snapshot |> get_simulation |> CosmoReaderBase.get_config
-    return config.subhalo_props[prop]
+    return config.subhalo_config[prop]
 end
 
 function CosmoReaderBase.read_prop_simunits(halo::AbstractHalo{<:GadgetSnapshot}, prop::Symbol; kwargs...)
@@ -168,8 +168,8 @@ function CosmoReaderBase.convert_halo_prop(val, prop::Symbol, halo::AbstractHalo
     s = get_snapshot(halo)
     config = s |> get_simulation |> CosmoReaderBase.get_config
     snapparams = _get_snapparams(s)
-    propexp = config.propexp
-    return CosmoReaderBase.convert_sim_to(val, prop, config.subfind_units, snapparams; propexp, kwargs...)
+    propexp = _get_halo_config(halo, config).dist_exponents
+    return CosmoReaderBase.convert_sim_to(val, prop, _get_halo_config(halo, config).units, snapparams; propexp, kwargs...)
 end
 
 
@@ -202,11 +202,18 @@ function CosmoReaderBase.get_main_subhalo(halo::Halo{<:GadgetSnapshot})
     return Subhalo(snapshot, fsub)
 end
 
+function _get_halo_config(halo::Union{Halo{<:GadgetSnapshot},Halos{<:GadgetSnapshot}}, c=CosmoReaderBase.get_config(get_simulation(get_snapshot(halo))))
+    return c.halo_config
+end
+
+function _get_halo_config(halo::Union{Subhalo{<:GadgetSnapshot},Subhalos{<:GadgetSnapshot}}, c=CosmoReaderBase.get_config(get_simulation(get_snapshot(halo))))
+    return c.subhalo_config
+end
+
 function _read_halos!(
     halos::AbstractHalos,
     s::GadgetSnapshot,
     props::AbstractVector{Symbol},
-    simprops::Bijection,
     config;
     units::Symbol=:physical,
     unitful::Bool=false,
@@ -215,8 +222,9 @@ function _read_halos!(
     subbase = s.subbase |> string
 
     params = _get_snapparams(s)
-    simunits = config.subfind_units
-    propexp = config.propexp
+    halo_config = _get_halo_config(halos, config)
+    simunits = halo_config.units
+    propexp = halo_config.dist_exponents
 
     # preallocate Dict (for thread-safe behavior)
     for prop in props
@@ -231,7 +239,7 @@ function _read_halos!(
     end
 
     Threads.@threads for prop in props
-        propstring = _get_propstring(prop, simprops)
+        propstring = halo_config[prop]
 
         if (haskey(halos, :haloid) && !isnothing(halos[:haloid])) || !addid
             val = read_subfind(subbase, propstring)
@@ -239,7 +247,6 @@ function _read_halos!(
             val, halos[:haloid] = read_subfind(subbase, propstring; return_haloid=true)
         end
 
-        prop = _get_propsymbol(propstring, simprops)
         halos[prop] = CosmoReaderBase.convert_sim_to!(
             val,
             prop,
@@ -261,13 +268,13 @@ end
 function CosmoReaderBase.read_halos(snapshot::GadgetSnapshot, props::AbstractVector{Symbol}; kwargs...)
     halos = Halos(snapshot)
     config = snapshot |> get_simulation |> CosmoReaderBase.get_config
-    return _read_halos!(halos, snapshot, props, config.halo_props, config; kwargs...)
+    return _read_halos!(halos, snapshot, props, config; kwargs...)
 end
 
 function CosmoReaderBase.read_subhalos(snapshot::GadgetSnapshot, props::AbstractVector{Symbol}; kwargs...)
     subhalos = Subhalos(snapshot)
     config = snapshot |> get_simulation |> CosmoReaderBase.get_config
-    return _read_halos!(subhalos, snapshot, props, config.subhalo_props, config; kwargs...)
+    return _read_halos!(subhalos, snapshot, props, config; kwargs...)
 end
 
 function _read_halos!(
@@ -275,7 +282,6 @@ function _read_halos!(
     s::GadgetSnapshot,
     props::AbstractVector{Symbol},
     ids::AbstractVector,
-    simprops::Bijection,
     config;
     units::Symbol=:physical,
     unitful::Bool=false,
@@ -284,8 +290,9 @@ function _read_halos!(
     subbase = s.subbase |> string
 
     params = _get_snapparams(s)
-    simunits = config.subfind_units
-    propexp = config.propexp
+    halo_config = _get_halo_config(halos, config)
+    simunits = halo_config.units
+    propexp = halo_config.dist_exponents
 
     # preallocate Dict (for thread-safe behavior)
     for prop in props
@@ -300,7 +307,7 @@ function _read_halos!(
     end
 
     Threads.@threads for prop in props
-        propstring = _get_propstring(prop, simprops)
+        propstring = halo_config[prop]
 
         if (haskey(halos, :haloid) && !isnothing(halos[:haloid])) || !addid
             val = read_subfind(subbase, propstring, ids)
@@ -308,7 +315,6 @@ function _read_halos!(
             val, halos[:haloid] = read_subfind(subbase, propstring, ids; return_haloid=true)
         end
 
-        prop = _get_propsymbol(propstring, simprops)
         halos[prop] = CosmoReaderBase.convert_sim_to!(
             val,
             prop,
@@ -335,7 +341,7 @@ function CosmoReaderBase.read_halos(
 )
     halos = Halos(snapshot)
     config = snapshot |> get_simulation |> CosmoReaderBase.get_config
-    return _read_halos!(halos, snapshot, props, ids, config.halo_props, config; kwargs...)
+    return _read_halos!(halos, snapshot, props, ids, config; kwargs...)
 end
 
 function CosmoReaderBase.read_subhalos(
@@ -346,5 +352,5 @@ function CosmoReaderBase.read_subhalos(
 )
     subhalos = Subhalos(snapshot)
     config = snapshot |> get_simulation |> CosmoReaderBase.get_config
-    return _read_halos!(subhalos, snapshot, props, ids, config.subhalo_props, config; kwargs...)
+    return _read_halos!(subhalos, snapshot, props, ids, config; kwargs...)
 end

@@ -18,8 +18,8 @@ function CosmoReaderBase.read_particles_in_cuboid(
     sim = s |> get_simulation
     config = sim |> CosmoReaderBase.get_config
     params = _get_snapparams(s)
-    simunits = config.particle_units
-    propexp = config.propexp
+    simunits = config.particle_config.units
+    propexp = config.particle_config.dist_exponents
     lowerleftsim = CosmoReaderBase.convert_to_sim(lowerleft, :pos, simunits, params; units, propexp)
     upperrightsim = CosmoReaderBase.convert_to_sim(upperright, :pos, simunits, params; units, propexp)
 
@@ -50,9 +50,12 @@ function CosmoReaderBase.read_particles_in_cuboid(
 
         # get file internal properties: particle type number and property names
         ptypeint = config.particle_types[ptype]
-        propstrings = _get_propstring.(props, (config.particle_props,))
+        for prop in props
+            _assert_prop_available(config.particle_config, prop)
+        end
+        propstrings = getindex.((config.particle_config,), props)
 
-        _take_care_of_mass!(s, p, ptypeint, propstrings, config, params, units, unitful)
+        _take_care_of_mass!(s, p, ptypeint, props, propstrings, config, params, units, unitful)
 
         pdict = read_particles_in_box(
             snapbase,
@@ -80,7 +83,8 @@ function CosmoReaderBase.read_particles_in_cuboid(
                 end
             end
 
-            prop = _get_propsymbol(propstring, config.particle_props)
+            ind = findfirst(==(propstring), propstrings)
+            prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
             p[prop] = CosmoReaderBase.convert_sim_to!(
                 val,
                 prop,
@@ -98,23 +102,29 @@ function CosmoReaderBase.read_particles_in_cuboid(
     return pc
 end
 
-_get_propstring(prop::Symbol, simprops::Bijection) = get(simprops, prop, String(prop))
-_get_propsymbol(prop::AbstractString, simprops::Bijection) = get(simprops.finv, prop, Symbol(prop))
+function _assert_prop_available(c::PropertyConfig, prop)
+    if !haskey(c, prop)
+        error("The property `:$prop` is not available in the simulation configuration. If this property exists in the simulation, add it with `CosmoReaderBase.ConfigManager.add_property!` or `CosmoReaderBase.ConfigManager.add_identifier!`.")
+    end
+    return true
+end
 
 # If the mass array `massarr` is non-zero for the passed particle type, there is no mass array in the particle
 # data file and only the one value from `massarr` is read.
-function _take_care_of_mass!(s, p, ptypeint, propstrings, config, params, units, unitful)
-    simunits = config.particle_units
-    propexp = config.propexp
+function _take_care_of_mass!(s, p, ptypeint, props, propstrings, config, params, units, unitful)
+    simunits = config.particle_config.units
+    propexp = config.particle_config.dist_exponents
 
     # check and remove mass if in massarr
     if "MASS" in propstrings
-        h = _read_header(s)
+        h = read_header(s)
         m = h.massarr[ptypeint + 1]
         if m > 0
-            prop = _get_propsymbol("MASS", config.particle_props)
+            ind = findfirst(==("MASS"), propstrings)
+            prop = props[ind]
             p[prop] = CosmoReaderBase.convert_sim_to(m, prop, simunits, params; units, unitful, propexp)
-            deleteat!(propstrings, findfirst(==("MASS"), propstrings))
+            deleteat!(props, ind)
+            deleteat!(propstrings, ind)
         end
     end
 end
@@ -131,8 +141,8 @@ function CosmoReaderBase.read_particles(
 
     config = s |> get_simulation |> CosmoReaderBase.get_config
     params = _get_snapparams(s)
-    simunits = config.particle_units
-    propexp = config.propexp
+    simunits = config.particle_config.units
+    propexp = config.particle_config.dist_exponents
 
     pc = SimulationParticleCollection(s)
     for (ptype, props) in typeprops
@@ -140,14 +150,18 @@ function CosmoReaderBase.read_particles(
 
         # get file internal properties: particle type number and property names
         ptypeint = config.particle_types[ptype]
-        propstrings = _get_propstring.(props, (config.particle_props,))
+        for prop in props
+            _assert_prop_available(config.particle_config, prop)
+        end
+        propstrings = getindex.((config.particle_config,), props)
 
-        _take_care_of_mass!(s, p, ptypeint, propstrings, config, params, units, unitful)
+        _take_care_of_mass!(s, p, ptypeint, props, propstrings, config, params, units, unitful)
 
         for propstring in propstrings
             val = read_snap(snapbase, propstring, ptypeint)
 
-            prop = _get_propsymbol(propstring, config.particle_props)
+            ind = findfirst(==(propstring), propstrings)
+            prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
             p[prop] = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
         end
 
@@ -170,8 +184,8 @@ function CosmoReaderBase.read_particles(
 
     config = s |> get_simulation |> CosmoReaderBase.get_config
     params = _get_snapparams(s)
-    simunits = config.particle_units
-    propexp = config.propexp
+    simunits = config.particle_config.units
+    propexp = config.particle_config.dist_exponents
 
     pc = SimulationParticleCollection(s)
     for (ptype, props) in typeprops
@@ -179,14 +193,15 @@ function CosmoReaderBase.read_particles(
 
         # get file internal properties: particle type number and property names
         ptypeint = config.particle_types[ptype]
-        propstrings = _get_propstring.(props, (config.particle_props,))
+        propstrings = getindex.((config.particle_config,), props)
 
         _take_care_of_mass!(s, p, ptypeint, propstrings, config, params, units, unitful)
 
         pdict = read_particles_by_id(snapbase, ids, propstrings; parttype=ptypeint, verbose)
 
         for (propstring, val) in pairs(pdict)
-            prop = _get_propsymbol(propstring, config.particle_props)
+            ind = findfirst(==(propstring), propstrings)
+            prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
             p[prop] = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
         end
 

@@ -5,8 +5,10 @@ using Reexport
 using Bijections
 @reexport using CosmoReaderBase
 using CosmoReaderBase: AbstractCosmoReaderConfig, AbstractHalo, AbstractHalos
+using CosmoReaderBase.ConfigManager
 @reexport using CosmoParticles
 using Cosmology
+using FillArrays
 using GadgetIO
 using MappedArrays
 using Memoize

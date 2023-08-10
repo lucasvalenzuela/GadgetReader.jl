@@ -25,6 +25,6 @@ end
     return GadgetMergerTree(sim, gadget_tree)
 end
 
-mergertree_manager(props, units) = MergerTreeManager(has_tree, get_tree, props, units)
+mergertree_manager(tree_config) = MergerTreeManager(has_tree, get_tree, tree_config)
 
 end # module
