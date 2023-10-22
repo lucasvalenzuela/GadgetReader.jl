@@ -247,7 +247,7 @@ function _read_halos!(
             val, halos[:haloid] = read_subfind(subbase, propstring; return_haloid=true)
         end
 
-        halos[prop] = CosmoReaderBase.convert_sim_to!(
+        vals = CosmoReaderBase.convert_sim_to!(
             val,
             prop,
             simunits,
@@ -256,6 +256,8 @@ function _read_halos!(
             unitful=unitful,
             propexp=propexp,
         )
+        rownames = get(halo_config.rownames, prop, nothing)
+        halos[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
     end
 
     if addid
@@ -315,7 +317,7 @@ function _read_halos!(
             val, halos[:haloid] = read_subfind(subbase, propstring, ids; return_haloid=true)
         end
 
-        halos[prop] = CosmoReaderBase.convert_sim_to!(
+        vals = CosmoReaderBase.convert_sim_to!(
             val,
             prop,
             simunits,
@@ -324,6 +326,8 @@ function _read_halos!(
             unitful=unitful,
             propexp=propexp,
         )
+        rownames = get(halo_config.rownames, prop, nothing)
+        halos[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
     end
 
     if addid

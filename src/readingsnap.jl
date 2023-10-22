@@ -85,15 +85,17 @@ function CosmoReaderBase.read_particles_in_cuboid(
 
             ind = findfirst(==(propstring), propstrings)
             prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
-            p[prop] = CosmoReaderBase.convert_sim_to!(
+            vals = CosmoReaderBase.convert_sim_to!(
                 val,
                 prop,
                 simunits,
                 params;
-                units=units,
-                unitful=unitful,
-                propexp=propexp,
+                units,
+                unitful,
+                propexp,
             )
+            rownames = get(config.particle_config.rownames, prop, nothing)
+            p[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
         end
 
         # convert scalar mass to FillVector
@@ -170,7 +172,9 @@ function CosmoReaderBase.read_particles(
 
             ind = findfirst(==(propstring), propstrings)
             prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
-            p[prop] = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
+            vals = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
+            rownames = get(config.particle_config.rownames, prop, nothing)
+            p[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
         end
 
         # convert scalar mass to FillVector
@@ -215,7 +219,9 @@ function CosmoReaderBase.read_particles(
         for (propstring, val) in pairs(pdict)
             ind = findfirst(==(propstring), propstrings)
             prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
-            p[prop] = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
+            vals = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
+            rownames = get(config.particle_config.rownames, prop, nothing)
+            p[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
         end
 
         # convert scalar mass to FillVector

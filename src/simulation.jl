@@ -53,7 +53,7 @@ Config for Gadget simulations in format 2.
 - `isperiodic::Bool`: whether the simulation box is periodic or not
 - `iszoom::Bool`: whether the simulation is a zoom simulation or not; affects the Peano-Hilbert key search because
   the coordinate system is shifted such that the zoomed region is at the origin of the coordinate system
-- `particle_types::Bijection{Symbol,Int}`: bijection of the format `:gas => 0, :dm => 1`, etc.
+- `particle_types::ParticleTypeConfig{Int}`: configuration for the particle types in the snapshot output
 - `particle_config::PropertyConfig{String}`: configuration for the particle data in the snapshot output
 - `halo_config::PropertyConfig{String}`: configuration for the halo data in the subfind output
 - `subhalo_config::PropertyConfig{String}`: configuration for the subhalo data in the subfind output
@@ -64,7 +64,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
     name::String
     isperiodic::Bool
     iszoom::Bool
-    particle_types::Bijection{Symbol,Int}
+    particle_types::ParticleTypeConfig{Int}
     particle_config::PropertyConfig{String}
     halo_config::PropertyConfig{String}
     subhalo_config::PropertyConfig{String}

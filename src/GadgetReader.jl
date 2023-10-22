@@ -2,7 +2,6 @@ module GadgetReader
 
 using Reexport
 
-using Bijections
 @reexport using CosmoReaderBase
 using CosmoReaderBase: AbstractCosmoReaderConfig, AbstractHalo, AbstractHalos
 using CosmoReaderBase.ConfigManager
@@ -12,11 +11,14 @@ using FillArrays
 using GadgetIO
 using MappedArrays
 using Memoize
+using NamedRowArrays
 
 export GadgetSimulation,
        GadgetReaderConfig,
        GadgetSnapshotManager,
        GadgetSnapshot
+
+export Not
 
 include("simulation.jl")
 include("snapshot.jl")
