@@ -252,9 +252,9 @@ function _read_halos!(
             prop,
             simunits,
             params;
-            units=units,
-            unitful=unitful,
-            propexp=propexp,
+            units,
+            unitful,
+            propexp,
         )
         rownames = get(halo_config.rownames, prop, nothing)
         halos[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
@@ -322,9 +322,9 @@ function _read_halos!(
             prop,
             simunits,
             params;
-            units=units,
-            unitful=unitful,
-            propexp=propexp,
+            units,
+            unitful,
+            propexp,
         )
         rownames = get(halo_config.rownames, prop, nothing)
         halos[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
