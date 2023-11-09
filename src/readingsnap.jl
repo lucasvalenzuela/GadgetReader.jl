@@ -33,13 +33,13 @@ function CosmoReaderBase.read_particles_in_cuboid(
 
     # copy values to not overwrite anything
     lowerleftsim_ph = collect(lowerleftsim)
-    upperrightsim_ph= collect(upperrightsim)
+    upperrightsim_ph = collect(upperrightsim)
 
     # shift positions for Peano Hilbert key read-in
     if use_keys && config.iszoom
         simlengths = boxlengths(s; units=:sim)
         simlengths .*= 1 // 2
-        lowerleftsim_ph.+= simlengths
+        lowerleftsim_ph .+= simlengths
         upperrightsim_ph .+= simlengths
     end
 
@@ -63,8 +63,8 @@ function CosmoReaderBase.read_particles_in_cuboid(
             lowerleftsim_ph,
             upperrightsim_ph;
             parttype=ptypeint,
-            verbose=verbose,
-            use_keys=use_keys,
+            verbose,
+            use_keys,
         )
 
         for (propstring, val) in pairs(pdict) |> collect
@@ -85,15 +85,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
 
             ind = findfirst(==(propstring), propstrings)
             prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
-            vals = CosmoReaderBase.convert_sim_to!(
-                val,
-                prop,
-                simunits,
-                params;
-                units,
-                unitful,
-                propexp,
-            )
+            vals = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
             rownames = get(config.particle_config.rownames, prop, nothing)
             p[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
         end

@@ -13,10 +13,7 @@ using MappedArrays
 using Memoize
 using NamedRowArrays
 
-export GadgetSimulation,
-       GadgetReaderConfig,
-       GadgetSnapshotManager,
-       GadgetSnapshot
+export GadgetSimulation, GadgetReaderConfig, GadgetSnapshotManager, GadgetSnapshot
 
 export Not
 

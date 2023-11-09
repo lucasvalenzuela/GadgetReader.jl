@@ -16,10 +16,10 @@ get_haloid(halo::Halo{<:GadgetSnapshot}; verbose=false) = get_haloid(halo, "FSUB
 get_haloid(halo::Subhalo{<:GadgetSnapshot}; verbose=false) = get_haloid(halo, "GRNR"; verbose)
 
 function _get_halo_id(haloid::HaloID, s::GadgetSnapshot)
-    _read_halo_start_indices(s, haloid.file)[haloid.file + 1] + haloid.id - 1
+    _read_halo_start_indices(s, haloid.file)[haloid.file+1] + haloid.id - 1
 end
 function _get_subhalo_id(haloid::HaloID, s::GadgetSnapshot)
-    _read_subhalo_start_indices(s, haloid.file)[haloid.file + 1] + haloid.id - 1
+    _read_subhalo_start_indices(s, haloid.file)[haloid.file+1] + haloid.id - 1
 end
 
 function _get_halo(haloid::HaloID, s::GadgetSnapshot)
@@ -38,7 +38,13 @@ function _read_halo_subhalo_start_indices(s::GadgetSnapshot, nfile::Integer)
     nhalos, nsubhalos, nfilecurrent = _read_halo_subhalo_start_indices_arrays(s)
 
     if nfile > nfilecurrent[1]
-        _read_halo_subhalo_start_indices!(nhalos, nsubhalos, nfilecurrent[1], s::GadgetSnapshot, nfile::Integer)
+        _read_halo_subhalo_start_indices!(
+            nhalos,
+            nsubhalos,
+            nfilecurrent[1],
+            s::GadgetSnapshot,
+            nfile::Integer,
+        )
         nfilecurrent[1] = nfile
     end
 
@@ -64,8 +70,8 @@ function _read_halo_subhalo_start_indices!(nhalos, nsubhalos, nfilecurrent, s::G
 
     for i in eachindex(tmp_nhalos, tmp_nsubhalos)
         ifile = nfilecurrent + i
-        nhalos[ifile + 1] = nhalos[ifile] + tmp_nhalos[i]
-        nsubhalos[ifile + 1] = nsubhalos[ifile] + tmp_nsubhalos[i]
+        nhalos[ifile+1] = nhalos[ifile] + tmp_nhalos[i]
+        nsubhalos[ifile+1] = nsubhalos[ifile] + tmp_nsubhalos[i]
     end
 end
 
@@ -152,12 +158,7 @@ function CosmoReaderBase.read_prop_simunits(
         val = read_halo_prop(subbase, propstring, id; verbose=false)
     else
         h = read_subfind_header(subbase)
-        val, id = read_halo_prop_and_id(
-            subbase,
-            propstring,
-            CosmoReaderBase.get_id(halo);
-            verbose=false
-        )
+        val, id = read_halo_prop_and_id(subbase, propstring, CosmoReaderBase.get_id(halo); verbose=false)
         halo.props[:haloid] = id
     end
 
@@ -169,7 +170,14 @@ function CosmoReaderBase.convert_halo_prop(val, prop::Symbol, halo::AbstractHalo
     config = s |> get_simulation |> CosmoReaderBase.get_config
     snapparams = _get_snapparams(s)
     propexp = _get_halo_config(halo, config).dist_exponents
-    return CosmoReaderBase.convert_sim_to(val, prop, _get_halo_config(halo, config).units, snapparams; propexp, kwargs...)
+    return CosmoReaderBase.convert_sim_to(
+        val,
+        prop,
+        _get_halo_config(halo, config).units,
+        snapparams;
+        propexp,
+        kwargs...,
+    )
 end
 
 
@@ -178,7 +186,7 @@ function CosmoReaderBase.get_subhalos(halo::Halo{<:GadgetSnapshot})
     nsub = read_prop(halo, "NSUB")
 
     snapshot = get_snapshot(halo)
-    return Subhalo.((snapshot,), fsub:(fsub + nsub - 1))
+    return Subhalo.((snapshot,), fsub:(fsub+nsub-1))
 end
 
 function CosmoReaderBase.get_halo(subhalo::Subhalo{<:GadgetSnapshot})
@@ -202,11 +210,17 @@ function CosmoReaderBase.get_main_subhalo(halo::Halo{<:GadgetSnapshot})
     return Subhalo(snapshot, fsub)
 end
 
-function _get_halo_config(halo::Union{Halo{<:GadgetSnapshot},Halos{<:GadgetSnapshot}}, c=CosmoReaderBase.get_config(get_simulation(get_snapshot(halo))))
+function _get_halo_config(
+    halo::Union{Halo{<:GadgetSnapshot},Halos{<:GadgetSnapshot}},
+    c=CosmoReaderBase.get_config(get_simulation(get_snapshot(halo))),
+)
     return c.halo_config
 end
 
-function _get_halo_config(halo::Union{Subhalo{<:GadgetSnapshot},Subhalos{<:GadgetSnapshot}}, c=CosmoReaderBase.get_config(get_simulation(get_snapshot(halo))))
+function _get_halo_config(
+    halo::Union{Subhalo{<:GadgetSnapshot},Subhalos{<:GadgetSnapshot}},
+    c=CosmoReaderBase.get_config(get_simulation(get_snapshot(halo))),
+)
     return c.subhalo_config
 end
 
@@ -247,21 +261,13 @@ function _read_halos!(
             val, halos[:haloid] = read_subfind(subbase, propstring; return_haloid=true)
         end
 
-        vals = CosmoReaderBase.convert_sim_to!(
-            val,
-            prop,
-            simunits,
-            params;
-            units,
-            unitful,
-            propexp,
-        )
+        vals = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
         rownames = get(halo_config.rownames, prop, nothing)
         halos[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
     end
 
     if addid
-        halos[:id] = collect(0:(CosmoParticles.particle_number(halos) - 1))
+        halos[:id] = collect(0:(CosmoParticles.particle_number(halos)-1))
     end
 
     return halos
@@ -317,15 +323,7 @@ function _read_halos!(
             val, halos[:haloid] = read_subfind(subbase, propstring, ids; return_haloid=true)
         end
 
-        vals = CosmoReaderBase.convert_sim_to!(
-            val,
-            prop,
-            simunits,
-            params;
-            units,
-            unitful,
-            propexp,
-        )
+        vals = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
         rownames = get(halo_config.rownames, prop, nothing)
         halos[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
     end

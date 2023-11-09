@@ -98,7 +98,8 @@ end
 
 get_subnames(files; subdirprefix="groups_", kwargs...) = filter(matches_prefix(subdirprefix), files)
 
-matches_prefix(str, prefix) = startswith(str, prefix) && !isnothing(tryparse(Int, @view str[length(prefix)+1:end]))
+matches_prefix(str, prefix) =
+    startswith(str, prefix) && !isnothing(tryparse(Int, @view str[length(prefix)+1:end]))
 matches_prefix(prefix) = str -> matches_prefix(str, prefix)
 
 function get_snapbaseids(files; kwargs...)

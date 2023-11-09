@@ -24,7 +24,8 @@ struct GadgetSnapshot{P,T,P1,P2} <: AbstractSnapshot{GadgetSimulation}
 end
 
 @memoize GadgetIO.read_header(s::GadgetSnapshot) = read_header(isnothing(s.snapbase) ? s.subbase : s.snapbase)
-@memoize GadgetIO.read_subfind_header(s::GadgetSnapshot) = read_subfind_header(isnothing(s.subbase) ? s.snapbase : s.subbase)
+@memoize GadgetIO.read_subfind_header(s::GadgetSnapshot) =
+    read_subfind_header(isnothing(s.subbase) ? s.snapbase : s.subbase)
 
 CosmoParticles.redshift(s::GadgetSnapshot) = read_header(s).z
 

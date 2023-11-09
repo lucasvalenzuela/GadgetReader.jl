@@ -77,15 +77,7 @@ function CosmoReaderBase.convert_halonode_prop(
     snapparams = GadgetReader._get_snapparams(s)
     tree_config = config.mergertree_manager.tree_config
     propexp = tree_config.dist_exponents
-    return CosmoReaderBase.convert_sim_to(
-        val,
-        prop,
-        tree_config.units,
-        snapparams;
-        propexp,
-        units,
-        unitful,
-    )
+    return CosmoReaderBase.convert_sim_to(val, prop, tree_config.units, snapparams; propexp, units, unitful)
 end
 
 function CosmoReaderBase.get_subhalo(h::GadgetMergerTreeNode)
@@ -140,7 +132,7 @@ end
 # more performant snapshot ID search
 function CosmoReaderBase.first_progenitor_at(halo::GadgetMergerTreeNode; id)
     for prog in CosmoReaderBase.first_progenitors(halo)
-        current_id = prog.node.snapnum 
+        current_id = prog.node.snapnum
         current_id < id && return nothing
         current_id == id && return prog
     end
@@ -150,7 +142,7 @@ end
 # more performant snapshot ID search
 function CosmoReaderBase.descendant_at(halo::GadgetMergerTreeNode; id)
     for desc in CosmoReaderBase.descendants(halo)
-        current_id = desc.node.snapnum 
+        current_id = desc.node.snapnum
         current_id > id && return nothing
         current_id == id && return desc
     end
