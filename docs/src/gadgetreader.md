@@ -20,7 +20,8 @@ GadgetSnapshot
 ```
 
 There are default implementations for `GadgetSnapshotManager` and `MergerTreeManager` (using `GadgetTrees`) in the
-source folder of this package. Packages like `CASTSims.jl` use these.
+source folder of this package (see [`DefaultSnapshotManager.get_snapshot_manager`](@ref).
+Packages like `CASTSims.jl` use these.
 
 The only difference for the default `GadgetSnapshotManager` are the additional keyword arguments `forcesnap` and
 `forcesub`, which can be set to `true` to force the snapshot searching algorithm to return a snapshot containing
@@ -64,6 +65,12 @@ The default merger tree manager checks for a folder in the simulation directory 
 `treedata.orig` and reads the respective first tree from there if it finds it (in the future, all trees will be
 read when needed, this is still a limitation).
 
+
+## Default Snapshot Manager
+
+```@docs
+DefaultSnapshotManager.get_snapshot_manager
+```
 
 ## Internals
 
