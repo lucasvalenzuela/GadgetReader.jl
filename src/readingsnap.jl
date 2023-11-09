@@ -55,7 +55,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
         end
         propstrings = getindex.((config.particle_config,), props)
 
-        massprop = _take_care_of_mass!(s, p, ptypeint, props, propstrings, config, params, units, unitful)
+        massprop = _take_care_of_mass!(s, p, ptype, props, propstrings, config, params, units, unitful)
 
         pdict = read_particles_in_box(
             snapbase,
@@ -111,21 +111,24 @@ end
 
 function _assert_prop_available(c::PropertyConfig, prop)
     if !haskey(c, prop)
-        error("The property `:$prop` is not available in the simulation configuration. If this property exists in the simulation, add it with `CosmoReaderBase.ConfigManager.add_property!` or `CosmoReaderBase.ConfigManager.add_identifier!`.")
+        error(
+            "The property `:$prop` is not available in the simulation configuration. If this property exists in the simulation, add it with `CosmoReaderBase.ConfigManager.add_property!` or `CosmoReaderBase.ConfigManager.add_identifier!`.",
+        )
     end
     return true
 end
 
 # If the mass array `massarr` is non-zero for the passed particle type, there is no mass array in the particle
 # data file and only the one value from `massarr` is read.
-function _take_care_of_mass!(s, p, ptypeint, props, propstrings, config, params, units, unitful)
+function _take_care_of_mass!(s, p, ptype, props, propstrings, config, params, units, unitful)
     simunits = config.particle_config.units
     propexp = config.particle_config.dist_exponents
 
     # check and remove mass if in massarr
     if "MASS" in propstrings
         h = read_header(s)
-        m = h.massarr[ptypeint + 1]
+        ptype_ind = particleindex(config.particle_types, ptype)
+        m = h.massarr[ptype_ind]
         if m > 0
             ind = findfirst(==("MASS"), propstrings)
             prop = props[ind]
@@ -165,7 +168,7 @@ function CosmoReaderBase.read_particles(
         end
         propstrings = getindex.((config.particle_config,), props)
 
-        massprop = _take_care_of_mass!(s, p, ptypeint, props, propstrings, config, params, units, unitful)
+        massprop = _take_care_of_mass!(s, p, ptype, props, propstrings, config, params, units, unitful)
 
         for propstring in propstrings
             val = read_snap(snapbase, propstring, ptypeint)
@@ -212,7 +215,7 @@ function CosmoReaderBase.read_particles(
         ptypeint = config.particle_types[ptype]
         propstrings = getindex.((config.particle_config,), props)
 
-        massprop = _take_care_of_mass!(s, p, ptypeint, props, propstrings, config, params, units, unitful)
+        massprop = _take_care_of_mass!(s, p, ptype, props, propstrings, config, params, units, unitful)
 
         pdict = read_particles_by_id(snapbase, ids, propstrings; parttype=ptypeint, verbose)
 
