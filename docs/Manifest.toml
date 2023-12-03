@@ -36,9 +36,9 @@ uuid = "2a0f44e3-6c83-55bd-87e4-b1978d98bd5f"
 
 [[deps.Compat]]
 deps = ["UUIDs"]
-git-tree-sha1 = "8a62af3e248a8c4bad6b32cbbe663ae02275e32c"
+git-tree-sha1 = "886826d76ea9e72b35fcd000e535588f7b60f21d"
 uuid = "34da2185-b29b-5c13-b0c7-acf172513d20"
-version = "4.10.0"
+version = "4.10.1"
 weakdeps = ["Dates", "LinearAlgebra"]
 
     [deps.Compat.extensions]
@@ -51,13 +51,13 @@ version = "1.0.5+0"
 
 [[deps.CosmoParticles]]
 deps = ["FastUnitfulOperations", "FillArrays", "LazyArrays", "LinearAlgebra", "Statistics", "StatsBase", "Unitful"]
-path = "../../CosmoParticles"
+git-tree-sha1 = "efa2049932dca434adca8a31860a741405abc56b"
 uuid = "b2fead7a-f6ae-4e5b-9c3d-9b85ace3042d"
 version = "0.2.20"
 
 [[deps.CosmoReaderBase]]
 deps = ["CosmoParticles", "Cosmology", "Unitful"]
-path = "../../CosmoReaderBase"
+git-tree-sha1 = "fef7690c3c1616a086b6bc38c66195334128eb63"
 uuid = "6579406a-6dd7-4184-8517-ba945250c43d"
 version = "0.1.10"
 
@@ -117,7 +117,7 @@ version = "1.6.0"
 
 [[deps.FastUnitfulOperations]]
 deps = ["LinearAlgebra", "Unitful"]
-path = "../../FastUnitfulOperations"
+git-tree-sha1 = "9d9979425733df277234b14808d69481d529f41f"
 uuid = "b031420d-871e-4e9c-8878-33bec386257e"
 version = "0.1.2"
 
@@ -126,30 +126,37 @@ uuid = "7b1f6079-737a-58dc-b8bc-7a2ca5c1b5ee"
 
 [[deps.FillArrays]]
 deps = ["LinearAlgebra", "Random"]
-git-tree-sha1 = "35f0c0f345bff2c6d636f95fdb136323b5a796ef"
+git-tree-sha1 = "28e4e9c4b7b162398ec8004bdabe9a90c78c122d"
 uuid = "1a297f60-69ca-5386-bcde-b61e274b549b"
-version = "1.7.0"
-weakdeps = ["SparseArrays", "Statistics"]
+version = "1.8.0"
 
     [deps.FillArrays.extensions]
+    FillArraysPDMatsExt = "PDMats"
     FillArraysSparseArraysExt = "SparseArrays"
     FillArraysStatisticsExt = "Statistics"
 
+    [deps.FillArrays.weakdeps]
+    PDMats = "90014a1f-27ba-587c-ab20-58faa44d9150"
+    SparseArrays = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
+    Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+
 [[deps.GadgetIO]]
 deps = ["Dates", "DelimitedFiles", "Documenter", "DocumenterTools", "Downloads", "LinearAlgebra", "PrecompileTools", "Printf", "ProgressMeter", "Statistics", "Test"]
-path = "../../GadgetIO"
+git-tree-sha1 = "cd1d7e231553f72aad5dfb36496b6488d7feb07d"
 uuid = "826b50da-1eb7-48f3-bd4b-d2350582c309"
-version = "0.7.11"
+version = "0.7.12"
 
 [[deps.GadgetReader]]
 deps = ["CosmoParticles", "CosmoReaderBase", "Cosmology", "FillArrays", "GadgetIO", "GadgetTrees", "MappedArrays", "Memoize", "NamedRowArrays", "Reexport"]
-path = ".."
+git-tree-sha1 = "4c58a705644bb37e5df44d0e047328dc69edcaf2"
+repo-rev = "main"
+repo-url = ".."
 uuid = "4205221d-1450-4d3d-a9ef-d63f09db1551"
-version = "0.1.12"
+version = "0.2.1"
 
 [[deps.GadgetTrees]]
 deps = ["GadgetIO", "StaticArrays"]
-path = "../../GadgetTrees"
+git-tree-sha1 = "036cb75aa514046a06f1fdff9e78d3904a5112cf"
 uuid = "eafc32cc-a57c-40e7-a865-151359835892"
 version = "0.2.5"
 
@@ -199,9 +206,9 @@ version = "0.21.4"
 
 [[deps.LazyArrays]]
 deps = ["ArrayLayouts", "FillArrays", "LinearAlgebra", "MacroTools", "MatrixFactorizations", "SparseArrays"]
-git-tree-sha1 = "c2751b04c877a101a94f5749043651d7e4c81069"
+git-tree-sha1 = "08d56555410b0683cd7b48bff37aa59cbb0ea908"
 uuid = "5078a376-72f3-5289-bfd5-ec5146d43c02"
-version = "1.8.1"
+version = "1.8.2"
 weakdeps = ["StaticArrays"]
 
     [deps.LazyArrays.extensions]
@@ -325,15 +332,15 @@ uuid = "458c3c95-2e84-50aa-8efc-19380b2a3a95"
 version = "1.1.23+0"
 
 [[deps.OrderedCollections]]
-git-tree-sha1 = "2e73fe17cac3c62ad1aebe70d44c963c3cfdc3e3"
+git-tree-sha1 = "dfdf5519f235516220579f949664f1bf44e741c5"
 uuid = "bac558e1-5e72-5ebc-8fee-abe8a469f55d"
-version = "1.6.2"
+version = "1.6.3"
 
 [[deps.Parsers]]
 deps = ["Dates", "PrecompileTools", "UUIDs"]
-git-tree-sha1 = "716e24b21538abc91f6205fd1d8363f39b442851"
+git-tree-sha1 = "a935806434c9d4c506ba941871b327b96d41f2bf"
 uuid = "69de0a69-1ddd-5017-9359-2bf0b02dc9f0"
-version = "2.7.2"
+version = "2.8.0"
 
 [[deps.Pkg]]
 deps = ["Artifacts", "Dates", "Downloads", "FileWatching", "LibGit2", "Libdl", "Logging", "Markdown", "Printf", "REPL", "Random", "SHA", "Serialization", "TOML", "Tar", "UUIDs", "p7zip_jll"]
@@ -408,10 +415,10 @@ deps = ["Libdl", "LinearAlgebra", "Random", "Serialization", "SuiteSparse_jll"]
 uuid = "2f01184e-e22b-5df5-ae63-d93ebab69eaf"
 
 [[deps.StaticArrays]]
-deps = ["LinearAlgebra", "Random", "StaticArraysCore"]
-git-tree-sha1 = "0adf069a2a490c47273727e029371b31d44b72b2"
+deps = ["LinearAlgebra", "PrecompileTools", "Random", "StaticArraysCore"]
+git-tree-sha1 = "5ef59aea6f18c25168842bded46b16662141ab87"
 uuid = "90137ffa-7385-5640-81b9-e52037218182"
-version = "1.6.5"
+version = "1.7.0"
 weakdeps = ["Statistics"]
 
     [deps.StaticArrays.extensions]
@@ -467,9 +474,9 @@ uuid = "4ec0a83e-493e-50e2-b9ac-8f72acf5a8f5"
 
 [[deps.Unitful]]
 deps = ["Dates", "LinearAlgebra", "Random"]
-git-tree-sha1 = "a72d22c7e13fe2de562feda8645aa134712a87ee"
+git-tree-sha1 = "3c793be6df9dd77a0cf49d80984ef9ff996948fa"
 uuid = "1986cc42-f94f-5a68-af5c-568840ba703d"
-version = "1.17.0"
+version = "1.19.0"
 
     [deps.Unitful.extensions]
     ConstructionBaseUnitfulExt = "ConstructionBase"
