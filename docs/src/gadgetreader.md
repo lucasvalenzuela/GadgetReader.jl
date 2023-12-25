@@ -50,6 +50,7 @@ This applies to the following methods:
 
 ```@docs
 CosmoReaderBase.read_prop
+get_haloid
 ```
 
 
@@ -83,5 +84,7 @@ create_halo_subhalo_start_indices
 ## Internals
 
 ```@docs
+_get_halo
+_get_subhalo
 _read_halo_subhalo_start_indices
 ```
