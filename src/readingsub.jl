@@ -131,7 +131,7 @@ end
 """
     _get_halo(haloid::GadgetIO.HaloID, s::GadgetSnapshot)
 
-Returns the [`Halo`](@ref) of a given halo ID and a snapshot.
+Returns the `Halo` of a given halo ID and a snapshot.
 
 This is not exported.
 """
@@ -142,7 +142,7 @@ end
 """
     _get_subhalo(haloid::GadgetIO.HaloID, s::GadgetSnapshot)
 
-Returns the [`Subhalo`](@ref) of a given subhalo ID and a snapshot.
+Returns the `Subhalo` of a given subhalo ID and a snapshot.
 
 This is not exported.
 """
