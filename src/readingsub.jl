@@ -1,30 +1,151 @@
-function get_haloid(halo::AbstractHalo{<:GadgetSnapshot}, prop; verbose=false)
+# function get_haloid(halo::AbstractHalo{<:GadgetSnapshot}, prop; verbose=false)
+    # if haskey(halo.props, :haloid)
+        # id = halo.props[:haloid]
+    # else
+        # s = get_snapshot(halo)
+        # subbase = string(s.subbase)
+        # h = read_subfind_header(subbase)
+        # _, id = read_halo_prop_and_id(subbase, prop, CosmoReaderBase.get_id(halo); verbose)
+        # halo.props[:haloid] = id
+    # end
+# 
+    # return id
+# end
+
+# get_haloid(halo::Halo{<:GadgetSnapshot}; verbose=false) = get_haloid(halo, "FSUB"; verbose)
+# get_haloid(halo::Subhalo{<:GadgetSnapshot}; verbose=false) = get_haloid(halo, "GRNR"; verbose)
+_get_haloid(halo::Halo{<:GadgetSnapshot}) = _get_halo_haloid(halo.id, get_snapshot(halo))
+_get_haloid(halo::Subhalo{<:GadgetSnapshot}) = _get_subhalo_haloid(halo.id, get_snapshot(halo))
+
+
+"""
+    get_haloid(halo::AbstractHalo{<:GadgetSnapshot})
+
+Returns the `GadgetIO.HaloID` of the halo.
+
+This function makes use of the cache if available or otherwise reads the individual subfiles.
+The `HaloID` is also cached in the `halo` object itself.
+
+This is not exported.
+"""
+function get_haloid(halo::AbstractHalo{<:GadgetSnapshot})
     if haskey(halo.props, :haloid)
-        id = halo.props[:haloid]
+        haloid = halo.props[:haloid]
     else
-        s = get_snapshot(halo)
-        subbase = string(s.subbase)
-        h = read_subfind_header(subbase)
-        _, id = read_halo_prop_and_id(subbase, prop, CosmoReaderBase.get_id(halo); verbose)
-        halo.props[:haloid] = id
+        haloid = _get_haloid(halo)
+        halo.props[:haloid] = haloid
     end
 
-    return id
+    return haloid
 end
-
-get_haloid(halo::Halo{<:GadgetSnapshot}; verbose=false) = get_haloid(halo, "FSUB"; verbose)
-get_haloid(halo::Subhalo{<:GadgetSnapshot}; verbose=false) = get_haloid(halo, "GRNR"; verbose)
 
 function _get_halo_id(haloid::HaloID, s::GadgetSnapshot)
-    _read_halo_start_indices(s, haloid.file)[haloid.file+1] + haloid.id - 1
+    cache = CosmoReaderBase.get_config(get_simulation(s)).cache
+    if !isnothing(cache.halo_start_indices)
+        return _get_halo_id(haloid, s, cache.halo_start_indices)
+    end
+    if !isnothing(cache.dir) && _load_halo_start_indices_cache!(cache)
+        return _get_halo_id(haloid, s, cache.halo_start_indices)
+    end
+    return _get_halo_id(haloid, s, _read_halo_start_indices(s, haloid.file))
 end
 function _get_subhalo_id(haloid::HaloID, s::GadgetSnapshot)
-    _read_subhalo_start_indices(s, haloid.file)[haloid.file+1] + haloid.id - 1
+    cache = CosmoReaderBase.get_config(get_simulation(s)).cache
+    if !isnothing(cache.subhalo_start_indices)
+        return _get_halo_id(haloid, s, cache.subhalo_start_indices)
+    end
+    if !isnothing(cache.dir) && _load_subhalo_start_indices_cache!(cache)
+        return _get_halo_id(haloid, s, cache.subhalo_start_indices)
+    end
+    return _get_halo_id(haloid, s, _read_subhalo_start_indices(s, haloid.file))
 end
 
+function _get_halo_id(haloid::HaloID, s::GadgetSnapshot, arr::AbstractVector)
+    arr[haloid.file+1] + haloid.id - 1
+end
+
+function _get_halo_id(haloid::HaloID, s::GadgetSnapshot, arr::AbstractMatrix)
+    arr[s.id+1, haloid.file+1] + haloid.id - 1
+end
+
+function _get_halo_haloid(id, s::GadgetSnapshot)
+    cache = CosmoReaderBase.get_config(get_simulation(s)).cache
+    if !isnothing(cache.halo_start_indices)
+        return _get_haloid(id, s, cache.halo_start_indices)
+    end
+    if !isnothing(cache.dir) && _load_halo_start_indices_cache!(cache)
+        return _get_haloid(id, s, cache.halo_start_indices)
+    end
+    return _get_haloid(id, s, _read_halo_subhalo_start_indices_for_halo_id(s, id))
+end
+function _get_subhalo_haloid(id, s::GadgetSnapshot)
+    cache = CosmoReaderBase.get_config(get_simulation(s)).cache
+    if !isnothing(cache.subhalo_start_indices)
+        return _get_haloid(id, s, cache.subhalo_start_indices)
+    end
+    if !isnothing(cache.dir) && _load_subhalo_start_indices_cache!(cache)
+        return _get_haloid(id, s, cache.subhalo_start_indices)
+    end
+    return _get_haloid(id, s, _read_halo_subhalo_start_indices_for_subhalo_id(s, id))
+end
+
+function _get_haloid(id, s::GadgetSnapshot, nhalos::AbstractVector)
+    ind = findfirst(≥(id), nhalos) - 1
+    ind_in_file = id - nhalos[ind] + 1
+    return HaloID(ind - 1, ind_in_file)
+end
+function _get_haloid(id, s::GadgetSnapshot, nhalos::AbstractMatrix)
+    ind = searchsortedlast(@view(nhalos[s.id+1,:]), id)
+    ind_in_file = id - nhalos[s.id+1,ind] + 1
+    return HaloID(ind - 1, ind_in_file)
+end
+
+
+function _load_halo_start_indices_cache!(cache)
+    file = joinpath(cache.dir, "first_indices_halos")
+    if isfile(file)
+        io = open(file, "r")
+        nsnapshots = read(io, Int32)
+        nsubfiles = read(io, Int32)
+        cache.halo_start_indices = read!(io, Matrix{Int32}(undef, nsnapshots, nsubfiles))
+        close(io)
+        return true
+    else
+        return false
+    end
+end
+function _load_subhalo_start_indices_cache!(cache)
+    file = joinpath(cache.dir, "first_indices_subhalos")
+    if isfile(file)
+        io = open(file, "r")
+        nsnapshots = read(io, Int32)
+        nsubfiles = read(io, Int32)
+        cache.subhalo_start_indices = read!(io, Matrix{Int32}(undef, nsnapshots, nsubfiles))
+        close(io)
+        return true
+    else
+        return false
+    end
+end
+
+"""
+    _get_halo(haloid::GadgetIO.HaloID, s::GadgetSnapshot)
+
+Returns the [`Halo`](@ref) of a given halo ID and a snapshot.
+
+This is not exported.
+"""
 function _get_halo(haloid::HaloID, s::GadgetSnapshot)
     Halo(s, _get_halo_id(haloid, s), Dict{Symbol,Any}(:haloid => haloid))
 end
+
+"""
+    _get_subhalo(haloid::GadgetIO.HaloID, s::GadgetSnapshot)
+
+Returns the [`Subhalo`](@ref) of a given subhalo ID and a snapshot.
+
+This is not exported.
+"""
 function _get_subhalo(haloid::HaloID, s::GadgetSnapshot)
     Subhalo(s, _get_subhalo_id(haloid, s), Dict{Symbol,Any}(:haloid => haloid))
 end
@@ -80,6 +201,39 @@ _read_subhalo_start_indices(s::GadgetSnapshot) = _read_halo_subhalo_start_indice
 _read_halo_start_indices(s::GadgetSnapshot, nfile::Integer) = _read_halo_subhalo_start_indices(s, nfile)[1]
 _read_subhalo_start_indices(s::GadgetSnapshot, nfile::Integer) = _read_halo_subhalo_start_indices(s, nfile)[2]
 
+function _read_halo_subhalo_start_indices_for_halo_id(s::GadgetSnapshot, id::Integer)
+    nhalos, nsubhalos, nfilecurrent = _read_halo_subhalo_start_indices_arrays(s)
+
+    if nhalos[nfilecurrent[1]+1] < id && nfilecurrent[1] + 1 < length(nhalos)
+        ifile = nfilecurrent[1]
+        while nhalos[ifile+1] < id && ifile + 1 < length(nhalos)
+            h = read_subfind_header(s.subbase * ".$ifile")
+            nhalos[ifile+2] = nhalos[ifile+1] + h.nhalos
+            nsubhalos[ifile+2] = nsubhalos[ifile+1] + h.nsubhalos
+            ifile += 1
+        end
+        nfilecurrent[1] = ifile
+    end
+
+    return nhalos
+end
+function _read_halo_subhalo_start_indices_for_subhalo_id(s::GadgetSnapshot, id::Integer)
+    nhalos, nsubhalos, nfilecurrent = _read_halo_subhalo_start_indices_arrays(s)
+
+    if nsubhalos[nfilecurrent[1]+1] < id && nfilecurrent[1] + 1 < length(nsubhalos)
+        ifile = nfilecurrent[1]
+        while nsubhalos[ifile+1] < id && ifile + 1 < length(nsubhalos)
+            h = read_subfind_header(s.subbase * ".$ifile")
+            nhalos[ifile+2] = nhalos[ifile+1] + h.nhalos
+            nsubhalos[ifile+2] = nsubhalos[ifile+1] + h.nsubhalos
+            ifile += 1
+        end
+        nfilecurrent[1] = ifile
+    end
+
+    return nsubhalos
+end
+
 @memoize function _read_halo_subhalo_start_indices_arrays(s::GadgetSnapshot)
     h1 = read_subfind_header(s.subbase)
     nfiles = h1.num_files
@@ -94,6 +248,77 @@ _read_subhalo_start_indices(s::GadgetSnapshot, nfile::Integer) = _read_halo_subh
     nfilecurrent = [1] # highest file number that has known IDs
     return nhalos, nsubhalos, nfilecurrent
 end
+
+
+"""
+    create_halo_subhalo_start_indices(sim::GadgetSimulation)
+    create_halo_subhalo_start_indices(sim::GadgetSimulation, destdir)
+
+Creates two files `first_indices_halos` and `first_indices_subhalos` at the destination directory containing the first
+index of halos and subhalos in each snapshot and subfile of the simulation.
+
+If only the simulation is passed, `sim.config.cache.dir` is used as the directory and the path
+is created if it does not exist.
+
+The values are saved as an `nsnapshots×nsubfiles` `Matrix{Int32}` and can be read as:
+```julia
+io = open(filename, "r")
+nsnapshots = read(io, Int32)
+nsubfiles = read(io, Int32)
+fi_halos = read!(io, Matrix{Int32}(undef, nsnapshots, nsubfiles))
+close(io)
+
+# get first index of snapshot 10, subfile 4
+snap = 10, subfile = 4
+fi_halos[snap + 1, subfile + 1] # convert to 1-index based
+```
+
+Note that the number of snapshots is determined as `max_snapshot_id + 1`.
+"""
+function create_halo_subhalo_start_indices(sim::GadgetSimulation, destdir)
+    lastsnap = get_last_snapshot(sim; forcesub=true)
+    nsnaps = lastsnap.id + 1
+    h = read_subfind_header(lastsnap.subbase)
+
+    nhalos = fill(Int32(-1), nsnaps, h.num_files)
+    nsubhalos = fill(Int32(-1), nsnaps, h.num_files)
+
+    for snapshot in snapshots(sim; forcesub=true)
+        snapshotid = snapshot.id
+        imatrix = snapshotid + 1
+        @info "Reading snapshot $snapshotid"
+
+        h = read_subfind_header(snapshot.subbase)
+        nfiles = h.num_files
+
+        nhalos[imatrix, 1] = 0
+        nsubhalos[imatrix, 1] = 0
+        for ifile in 0:(nfiles-2)
+            iarr = ifile + 2
+            h = read_subfind_header(snapshot.subbase * ".$ifile")
+            nhalos[imatrix, iarr] = nhalos[imatrix, iarr - 1] + h.nhalos
+            nsubhalos[imatrix, iarr] = nsubhalos[imatrix, iarr - 1] + h.nsubhalos
+        end
+    end
+
+    mkpath(destdir)
+    destfile_halos = joinpath(destdir, "first_indices_halos")
+    destfile_subhalos = joinpath(destdir, "first_indices_subhalos")
+
+    io_halos = open(destfile_halos, "w")
+    write(io_halos, Int32(nsnaps))
+    write(io_halos, Int32(h.num_files))
+    write(io_halos, nhalos)
+    close(io_halos)
+
+    io_subhalos = open(destfile_subhalos, "w")
+    write(io_subhalos, Int32(nsnaps))
+    write(io_subhalos, Int32(h.num_files))
+    write(io_subhalos, nsubhalos)
+    close(io_subhalos)
+end
+
+create_halo_subhalo_start_indices(sim::GadgetSimulation) = create_halo_subhalo_start_indices(sim, sim.config.cache.dir)
 
 
 function CosmoReaderBase.read_particle_ids(halo::Halo{<:GadgetSnapshot}; verbose=false)
@@ -153,14 +378,8 @@ function CosmoReaderBase.read_prop_simunits(
     s = get_snapshot(halo)
     subbase = string(s.subbase)
 
-    if haskey(halo.props, :haloid)
-        id = halo.props[:haloid]
-        val = read_halo_prop(subbase, propstring, id; verbose=false)
-    else
-        h = read_subfind_header(subbase)
-        val, id = read_halo_prop_and_id(subbase, propstring, CosmoReaderBase.get_id(halo); verbose=false)
-        halo.props[:haloid] = id
-    end
+    haloid = get_haloid(halo)
+    val = read_halo_prop(subbase, propstring, haloid; verbose=false)
 
     return val
 end

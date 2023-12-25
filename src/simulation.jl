@@ -44,6 +44,34 @@ struct MergerTreeManager{F1,F2}
 end
 
 """
+    mutable struct GadgetCache
+        dir::Union{Nothing,String}
+        halo_start_indices::Union{Nothing,Matrix{Int32}}
+        subhalo_start_indices::Union{Nothing,Matrix{Int32}}
+    end
+
+Struct that holds the cached objects of a simulation and where they can be read from.
+
+The cache can be cleared using [`clear_cache!`](@ref).
+
+# Fields
+- `dir::Union{Nothing,String}`: the directory where cached objects can be read from or written to
+- `halo_start_indices::Union{Nothing,Matrix{Int32}}`: halo index matrix created by
+  [`create_halo_subhalo_start_indices`](@ref)
+- `subhalo_start_indices::Union{Nothing,Matrix{Int32}}`: subhalo index matrix created by
+  [`create_halo_subhalo_start_indices`](@ref)
+
+This is not exported.
+"""
+mutable struct GadgetCache
+    dir::Union{Nothing,String}
+    halo_start_indices::Union{Nothing,Matrix{Int32}}
+    subhalo_start_indices::Union{Nothing,Matrix{Int32}}
+end
+
+GadgetCache(dir=nothing) = GadgetCache(dir, nothing, nothing)
+
+"""
     GadgetReaderConfig <: AbstractCosmoReaderConfig
 
 Config for Gadget simulations in format 2.
@@ -59,6 +87,7 @@ Config for Gadget simulations in format 2.
 - `subhalo_config::PropertyConfig{String}`: configuration for the subhalo data in the subfind output
 - `snapshot_manager::GadgetSnapshotManager`: manager for the directory structure of snapshots
 - `mergertree_manager::MergerTreeManager`: manager for the merger tree
+- `cache::GadgetCache`: cache for the simulation
 """
 struct GadgetReaderConfig <: AbstractCosmoReaderConfig
     name::String
@@ -70,6 +99,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
     subhalo_config::PropertyConfig{String}
     snapshot_manager::GadgetSnapshotManager
     mergertree_manager::MergerTreeManager
+    cache::GadgetCache
 end
 
 """
@@ -160,3 +190,19 @@ function Base.show(io::IO, mime::MIME"text/plain", config::GadgetReaderConfig)
     printstyled(io, "Config"; bold=true)
     print(io, " for ", config.name)
 end
+
+"""
+    clear_cache!(cache::GadgetCache)
+    clear_cache!(cache::GadgetSimulation)
+
+Clears the cached objects from the cache.
+
+This is not exported.
+"""
+function clear_cache!(cache::GadgetCache)
+    cache.halo_start_indices = nothing
+    cache.subhalo_start_indices = nothing
+    return cache
+end
+
+clear_cache!(sim::GadgetSimulation) = (clear_cache!(CosmoReaderBase.get_config(sim).cache); sim)

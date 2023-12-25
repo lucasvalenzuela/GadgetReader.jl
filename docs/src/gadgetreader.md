@@ -16,6 +16,7 @@ GadgetSimulation
 GadgetReaderConfig
 GadgetSnapshotManager
 MergerTreeManager
+GadgetCache
 GadgetSnapshot
 ```
 
@@ -70,6 +71,13 @@ read when needed, this is still a limitation).
 
 ```@docs
 DefaultSnapshotManager.get_snapshot_manager
+```
+
+## Cache
+
+```@docs
+clear_cache!
+create_halo_subhalo_start_indices
 ```
 
 ## Internals
