@@ -45,6 +45,12 @@ This applies to the following methods:
 - `prev_snapshot`
 - `next_snapshot`
 
+The availability of particle and subfind data can be checked using the following methods on snapshots:
+```@docs
+has_snapdata
+has_subdata
+```
+
 
 ## Halos
 

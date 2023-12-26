@@ -65,3 +65,22 @@ function Base.show(io::IO, mime::MIME"text/plain", s::GadgetSnapshot)
         print(io, "no data")
     end
 end
+
+
+"""
+    has_snapdata(s::GadgetSnapshot)
+
+Returns whether the snapshot has particle data available.
+
+See also [`has_subdata`](@ref).
+"""
+has_snapdata(s::GadgetSnapshot) = !isnothing(s.snapbase)
+
+"""
+    has_subdata(s::GadgetSnapshot)
+
+Returns whether the snapshot has subfind data available on halos and subhalos.
+
+See also [`has_snapdata`](@ref).
+"""
+has_subdata(s::GadgetSnapshot) = !isnothing(s.subbase)
