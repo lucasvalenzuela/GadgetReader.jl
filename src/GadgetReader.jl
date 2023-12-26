@@ -14,6 +14,7 @@ using Memoize
 using NamedRowArrays
 
 export GadgetSimulation, GadgetReaderConfig, GadgetSnapshotManager, GadgetSnapshot
+export has_snapdata, has_subdata
 
 export Not
 
