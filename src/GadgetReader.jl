@@ -12,6 +12,7 @@ using GadgetIO
 using MappedArrays
 using Memoize
 using NamedRowArrays
+@reexport using Unitful, UnitfulAstro
 
 export GadgetSimulation, GadgetReaderConfig, GadgetSnapshotManager, GadgetSnapshot
 export has_snapdata, has_subdata
