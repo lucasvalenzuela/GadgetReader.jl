@@ -124,8 +124,8 @@ function CosmoReaderBase.get_snapshot(sim::GadgetSimulation, snapid)
     CosmoReaderBase.get_config(sim).snapshot_manager.get_snapshot(sim, snapid)
 end
 
-function CosmoReaderBase.get_nearest_snapshot(sim::GadgetSimulation, z::Real; kwargs...)
-    CosmoReaderBase.get_config(sim).snapshot_manager.get_nearest_snapshot(sim, z; kwargs...)
+function CosmoReaderBase.get_nearest_snapshot(sim::GadgetSimulation, val::Number; kwargs...)
+    CosmoReaderBase.get_config(sim).snapshot_manager.get_nearest_snapshot(sim, val; kwargs...)
 end
 
 function CosmoReaderBase.get_first_snapshot(sim::GadgetSimulation; kwargs...)
