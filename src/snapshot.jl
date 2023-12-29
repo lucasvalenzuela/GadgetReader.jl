@@ -29,6 +29,25 @@ end
 
 CosmoParticles.redshift(s::GadgetSnapshot) = read_header(s).z
 
+function CosmoReaderBase.simulation_time_isolated(
+    s::GadgetSnapshot;
+    units::Symbol=:physical,
+    unitful::Bool=false,
+)
+    config = CosmoReaderBase.get_config(get_simulation(s))
+    h = read_header(s)
+    params = CosmoReaderBase.SnapParams(h.h0, h.z)
+
+    return CosmoReaderBase.convert_sim_to(
+        h.time,
+        :simulation_time,
+        config.particle_config.units,
+        params;
+        units,
+        unitful,
+    )
+end
+
 function CosmoReaderBase.prev_snapshot(s::GadgetSnapshot; kwargs...)
     sim = get_simulation(s)
     CosmoReaderBase.get_config(sim).snapshot_manager.prev_snapshot(s; kwargs...)
