@@ -44,6 +44,21 @@ struct MergerTreeManager{F1,F2}
 end
 
 """
+    abstract type AbstractMergerTreeManager end
+
+Abstract type representing a merger tree manager for GadgetReader.
+
+Subtypes have to implement the following methods:
+- [`has_tree(::GadgetSimulation, ::AbstractMergerTreeManager)`](@ref)
+- [`get_tree(::GadgetSimulation, ::AbstractMergerTreeManager)`](@ref)
+
+This is not exported
+"""
+abstract type AbstractMergerTreeManager end
+
+
+
+"""
     mutable struct GadgetCache
         dir::Union{Nothing,String}
         halo_start_indices::Union{Nothing,Matrix{Int32}}
@@ -100,7 +115,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
     halo_config::PropertyConfig{String}
     subhalo_config::PropertyConfig{String}
     snapshot_manager::GadgetSnapshotManager
-    mergertree_manager::MergerTreeManager
+    mergertree_manager::AbstractMergerTreeManager
     cache::GadgetCache
 end
 
@@ -112,13 +127,27 @@ Struct representing a Gadget simulation saved in format 2.
 const GadgetSimulation{T} = CosmoSimulation{GadgetReaderConfig,T}
 GadgetSimulation(config, dir::T) where {T} = CosmoSimulation{GadgetReaderConfig,T}(config, dir)
 
-function CosmoReaderBase.has_tree(sim::GadgetSimulation)
-    CosmoReaderBase.get_config(sim).mergertree_manager.has_tree(sim)
-end
+"""
+    CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::AbstractMergerTreeManager)
 
-function CosmoReaderBase.get_tree(sim::GadgetSimulation)
-    CosmoReaderBase.get_config(sim).mergertree_manager.get_tree(sim)
-end
+Returns whether the tree manager is able to find a tree for the simulation.
+
+This method generally does not need to be called by the user, instead use `has_tree(sim)`.
+"""
+function CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager) end
+
+"""
+    CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::AbstractMergerTreeManager)
+
+Returns the tree of the simulation using the given tree manager.
+
+This method generally does not need to be called by the user, instead use `get_tree(sim)`.
+"""
+function CosmoReaderBase.get_tree(::GadgetSimulation, ::AbstractMergerTreeManager) end
+
+CosmoReaderBase.has_tree(sim::GadgetSimulation; kwargs...) = has_tree(sim, CosmoReaderBase.get_config(sim).mergertree_manager; kwargs...)
+
+CosmoReaderBase.get_tree(sim::GadgetSimulation; kwargs...) = get_tree(sim, CosmoReaderBase.get_config(sim).mergertree_manager; kwargs...)
 
 function CosmoReaderBase.get_snapshot(sim::GadgetSimulation, snapid)
     CosmoReaderBase.get_config(sim).snapshot_manager.get_snapshot(sim, snapid)

@@ -62,6 +62,23 @@ get_haloid
 
 ## Gadget Trees
 
+`GadgetReader.jl` provides a modular interface to use different kinds of merger trees.
+This is managed by a merger tree manager:
+
+```@docs
+GadgetReader.AbstractMergerTreeManager
+CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager)
+CosmoReaderBase.get_tree(::GadgetSimulation, ::AbstractMergerTreeManager)
+```
+
+By default, two managers and a combining manager are provided in the module `DefaultMergerTreeManager`:
+
+```@docs
+DefaultMergerTreeManager.LHaloTreeManager
+DefaultMergerTreeManager.PoorMansTreeManager
+DefaultMergerTreeManager.LHaloOrPoorMansTreeManager
+```
+
 The `GadgetTrees.jl` merger tree wrapper in `GadgetReader.jl` provides the following types:
 
 ```@docs
@@ -69,9 +86,19 @@ GadgetReaderTrees.GadgetMergerTree
 GadgetReaderTrees.GadgetMergerTreeNode
 ```
 
-The default merger tree manager checks for a folder in the simulation directory called `treedata` or
+The default LHalo merger tree manager checks for a folder in the simulation directory called `treedata` or
 `treedata.orig` and reads the respective first tree from there if it finds it (in the future, all trees will be
 read when needed, this is still a limitation).
+
+The `PoorMansTrees.jl` merger tree wrapper in `GadgetReader.jl` provides the following types:
+
+```@docs
+PoorMansTrees.PoorMansTree
+PoorMansTrees.PoorMansTreeNode
+```
+
+The default `PoorMansTrees` merger tree manager checks in the cache directory of the simulation
+to see if the `PoorMansTree.jl` files are available there.
 
 
 ## Default Snapshot Manager

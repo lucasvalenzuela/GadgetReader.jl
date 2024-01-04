@@ -86,8 +86,7 @@ function CosmoReaderBase.get_subhalo(h::GadgetMergerTreeNode)
     return GadgetReader._get_subhalo(haloid, snapshot)
 end
 
-function CosmoReaderBase.get_tree_node(::Type{<:GadgetMergerTree}, h::Subhalo{<:GadgetSnapshot})
-    tree = get_tree(h)
+function CosmoReaderBase.get_tree_node(tree::GadgetMergerTree, h::Subhalo{<:GadgetSnapshot})
     snapshot = get_snapshot(h)
 
     node, treeind = get_halonode(tree.gtree, snapshot.id, GadgetReader.get_haloid(h))
