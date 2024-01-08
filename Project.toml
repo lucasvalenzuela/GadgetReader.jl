@@ -1,7 +1,7 @@
 name = "GadgetReader"
 uuid = "4205221d-1450-4d3d-a9ef-d63f09db1551"
 authors = ["Lucas Valenzuela"]
-version = "0.3.1"
+version = "0.4.0"
 
 [deps]
 CosmoParticles = "b2fead7a-f6ae-4e5b-9c3d-9b85ace3042d"
