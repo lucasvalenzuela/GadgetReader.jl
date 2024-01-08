@@ -84,7 +84,7 @@ end
 
 Struct that provides both the PoorMansTree and the LHaloTree.
 
-Both [`has_tree`](@ref) and [`get_tree`](@ref) take a keyword argument `type`:
+Both [`CosmoReaderBase.has_tree`](@ref) and [`CosmoReaderBase.get_tree`](@ref) take a keyword argument `type`:
 - `type=nothing`: if `nothing`, checks if PoorMansTree exists, else uses LHaloTree. The user
   can pass `type=:poormanstree` or `type=:lhalotree` to force one of the two.
 
