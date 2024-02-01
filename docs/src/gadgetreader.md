@@ -51,6 +51,12 @@ has_snapdata
 has_subdata
 ```
 
+## Reading particles
+
+```@docs
+CosmoReaderBase.read_particles(::GadgetSimulation, ::AbstractVector{<:Union{Tuple,Pair}})
+```
+
 
 ## Halos
 

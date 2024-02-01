@@ -134,13 +134,45 @@ function _take_care_of_mass!(s, p, ptype, props, propstrings, config, params, un
     return nothing
 end
 
+"""
+    function CosmoReaderBase.read_particles(
+        s::GadgetSnapshot,
+        typeprops::AbstractVector{<:Union{Tuple,Pair}};
+        files=nothing,
+        units::Symbol=:physical,
+        unitful::Bool=false,
+        verbose::Bool=false,
+    )
+
+Reads in all the particles in the snapshot, with the additional option of only reading in certain subfiles.
+
+This method implements the API defined by CosmoReaderBase.jl, but additionally makes it possible to restrict the
+reading to only a fraction of the simulation, given by the (effectively arbitrary) subfiles.
+
+Note that this currently is much less performant than reading the full simulation when most of the subfiles are read.
+
+# Keyword arguments
+- `files=nothing`: if an integer, the first `n=files` subfiles are read, i.e. `0:(files-1)`. If an iterator of
+  integers, those subfiles are read
+
+# Examples
+```julia
+snapshot::GadgetSnapshot
+typeprops = [:stars => [:id, :pos, :vel, :mass]]
+read_particles(snapshot, typeprops; files=4) # only reads the particles in the first four subfiles
+read_particles(snapshot, typeprops; files=0:2:15) # only reads the particles in the evenly numbered subfiles until 14
+```
+"""
 function CosmoReaderBase.read_particles(
     s::GadgetSnapshot,
     typeprops::AbstractVector{<:Union{Tuple,Pair}};
+    files=nothing,
     units::Symbol=:physical,
     unitful::Bool=false,
     verbose::Bool=false,
 )
+    !isnothing(files) && _read_particles_from_files(s, typeprops, files; units, unitful, verbose)
+
     isnothing(s.snapbase) && error("There is no particle data available for snapshot $(s.id).")
     snapbase = s.snapbase |> string
 
@@ -233,3 +265,36 @@ end
 function CosmoReaderBase.read_particles(snapshot::GadgetSnapshot, type::Symbol=:type)
     error("This method is not implemented yet.")
 end
+
+
+function _read_particles_from_files(s::GadgetSnapshot, typeprops, nfiles::Integer; kwargs...)
+    nfilesmax = GadgetReader.GadgetIO.read_header(s).num_files
+    return _read_particles_from_files(s, typeprops, 0:(min(nfiles, nfilesmax) - 1); kwargs...)
+end
+
+function _read_particles_from_files(s::GadgetSnapshot, typeprops, files; kwargs...)
+    pcs = SimulationParticleCollection[]
+    for i in files
+        snapfile = has_snapdata(s) ? s.snapbase * ".$i" : nothing
+        subfile = has_subdata(s) ? s.subbase * ".$i" : nothing
+        sfile = GadgetSnapshot(s.sim, s.id, snapfile, subfile)
+        push!(pcs, read_particles(sfile, typeprops))
+    end
+
+    pc = SimulationParticleCollection(s)
+    for ptype in keys(first(pcs))
+        pc[ptype] = p = Particles(ptype)
+
+        pfile_first = first(pcs)[ptype]
+        for prop in keys(pfile_first)
+            func = pfile_first[prop] isa AbstractVector ? vcat : hcat
+            vals = reduce(func, pcfile[ptype][prop] for pcfile in pcs)
+            p[prop] = _convert_namedrowarray(vals, pfile_first[prop])
+        end
+    end
+
+    return pc
+end
+
+_convert_namedrowarray(a, _) = a
+_convert_namedrowarray(a, an::NamedRowArray) = NamedRowArray(a, an.rownames)
