@@ -171,7 +171,7 @@ function CosmoReaderBase.read_particles(
     unitful::Bool=false,
     verbose::Bool=false,
 )
-    !isnothing(files) && _read_particles_from_files(s, typeprops, files; units, unitful, verbose)
+    !isnothing(files) && return _read_particles_from_files(s, typeprops, files; units, unitful, verbose)
 
     isnothing(s.snapbase) && error("There is no particle data available for snapshot $(s.id).")
     snapbase = s.snapbase |> string
@@ -278,7 +278,7 @@ function _read_particles_from_files(s::GadgetSnapshot, typeprops, files; kwargs.
         snapfile = has_snapdata(s) ? s.snapbase * ".$i" : nothing
         subfile = has_subdata(s) ? s.subbase * ".$i" : nothing
         sfile = GadgetSnapshot(s.sim, s.id, snapfile, subfile)
-        push!(pcs, read_particles(sfile, typeprops))
+        push!(pcs, read_particles(sfile, typeprops; kwargs...))
     end
 
     pc = SimulationParticleCollection(s)
