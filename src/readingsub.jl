@@ -90,7 +90,8 @@ function _get_subhalo_haloid(id, s::GadgetSnapshot)
 end
 
 function _get_haloid(id, s::GadgetSnapshot, nhalos::AbstractVector)
-    ind = findfirst(≥(id), nhalos) - 1
+    ind = findfirst(>(id), nhalos)
+    ind = isnothing(ind) ? length(nhalos) : ind - 1 # for halos in the last subfile
     ind_in_file = id - nhalos[ind] + 1
     return HaloID(ind - 1, ind_in_file)
 end
