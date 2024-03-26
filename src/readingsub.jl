@@ -205,9 +205,9 @@ _read_subhalo_start_indices(s::GadgetSnapshot, nfile::Integer) = _read_halo_subh
 function _read_halo_subhalo_start_indices_for_halo_id(s::GadgetSnapshot, id::Integer)
     nhalos, nsubhalos, nfilecurrent = _read_halo_subhalo_start_indices_arrays(s)
 
-    if nhalos[nfilecurrent[1]+1] < id && nfilecurrent[1] + 1 < length(nhalos)
+    if nhalos[nfilecurrent[1]+1] < id + 1 && nfilecurrent[1] + 1 < length(nhalos)
         ifile = nfilecurrent[1]
-        while nhalos[ifile+1] < id && ifile + 1 < length(nhalos)
+        while nhalos[ifile+1] < id + 1 && ifile + 1 < length(nhalos)
             h = read_subfind_header(s.subbase * ".$ifile")
             nhalos[ifile+2] = nhalos[ifile+1] + h.nhalos
             nsubhalos[ifile+2] = nsubhalos[ifile+1] + h.nsubhalos
@@ -221,9 +221,9 @@ end
 function _read_halo_subhalo_start_indices_for_subhalo_id(s::GadgetSnapshot, id::Integer)
     nhalos, nsubhalos, nfilecurrent = _read_halo_subhalo_start_indices_arrays(s)
 
-    if nsubhalos[nfilecurrent[1]+1] < id && nfilecurrent[1] + 1 < length(nsubhalos)
+    if nsubhalos[nfilecurrent[1]+1] < id + 1 && nfilecurrent[1] + 1 < length(nsubhalos)
         ifile = nfilecurrent[1]
-        while nsubhalos[ifile+1] < id && ifile + 1 < length(nsubhalos)
+        while nsubhalos[ifile+1] < id + 1 && ifile + 1 < length(nsubhalos)
             h = read_subfind_header(s.subbase * ".$ifile")
             nhalos[ifile+2] = nhalos[ifile+1] + h.nhalos
             nsubhalos[ifile+2] = nsubhalos[ifile+1] + h.nsubhalos
