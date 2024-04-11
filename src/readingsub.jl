@@ -366,6 +366,10 @@ function CosmoReaderBase.read_prop_simunits(halo::AbstractHalo{<:GadgetSnapshot}
     propstring = get_propstring(halo, prop)
     val = CosmoReaderBase.read_prop_simunits(halo, propstring; kwargs...)
 
+    halo_config = _get_halo_config(halo)
+    rownames = get(halo_config.rownames, prop, nothing)
+    val = isnothing(rownames) ? val : NamedRowArray(val, rownames)
+
     # does not have to save copy since conversion copies the value later
     halo.props[prop] = val
     return val
