@@ -57,15 +57,25 @@ function CosmoReaderBase.read_particles_in_cuboid(
 
         massprop = _take_care_of_mass!(s, p, ptype, props, propstrings, config, params, units, unitful)
 
-        pdict = read_particles_in_box(
-            snapbase,
-            propstrings,
-            lowerleftsim_ph,
-            upperrightsim_ph;
-            parttype=ptypeint,
-            verbose,
-            use_keys,
-        )
+        if config.format isa GadgetFormat1
+            _set_infolines_format1(snapbase, config.format)
+            pdict = read_block_format1(
+                snapbase,
+                propstrings;
+                parttype=ptypeint,
+                infolines=config.format.infolines,
+            )
+        else
+            pdict = read_particles_in_box(
+                snapbase,
+                propstrings,
+                lowerleftsim_ph,
+                upperrightsim_ph;
+                parttype=ptypeint,
+                verbose,
+                use_keys,
+            )
+        end
 
         for (propstring, val) in pairs(pdict) |> collect
             # shift to center if necessary
@@ -195,7 +205,17 @@ function CosmoReaderBase.read_particles(
         massprop = _take_care_of_mass!(s, p, ptype, props, propstrings, config, params, units, unitful)
 
         for propstring in propstrings
-            val = read_snap(snapbase, propstring, ptypeint)
+            if config.format isa GadgetFormat1
+                _set_infolines_format1(snapbase, config.format)
+                val = read_block_format1(
+                    snapbase,
+                    propstring;
+                    parttype=ptypeint,
+                    infolines=config.format.infolines,
+                )
+            else
+                val = read_snap(snapbase, propstring, ptypeint)
+            end
 
             ind = findfirst(==(propstring), propstrings)
             prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
@@ -230,6 +250,8 @@ function CosmoReaderBase.read_particles(
     params = _get_snapparams(s)
     simunits = config.particle_config.units
     propexp = config.particle_config.dist_exponents
+
+    @assert config.format == 1 "Reading Gadget format 1 snapshots by particle ID is not supported at the moment."
 
     pc = SimulationParticleCollection(s)
     for (ptype, props) in typeprops
@@ -269,7 +291,7 @@ end
 
 function _read_particles_from_files(s::GadgetSnapshot, typeprops, nfiles::Integer; kwargs...)
     nfilesmax = GadgetReader.GadgetIO.read_header(s).num_files
-    return _read_particles_from_files(s, typeprops, 0:(min(nfiles, nfilesmax) - 1); kwargs...)
+    return _read_particles_from_files(s, typeprops, 0:(min(nfiles, nfilesmax)-1); kwargs...)
 end
 
 function _read_particles_from_files(s::GadgetSnapshot, typeprops, files; kwargs...)
@@ -298,3 +320,18 @@ end
 
 _convert_namedrowarray(a, _) = a
 _convert_namedrowarray(a, an::NamedRowArray) = NamedRowArray(a, an.rownames)
+
+
+
+function _set_infolines_format1(snapbase, format::GadgetFormat1)
+    !isnothing(format.infolines) && return
+
+    format.infolines = GadgetIO._get_default_infolines_format1(
+        read_header(snapbase),
+        format.is_inifile,
+        format.has_chem,
+        format.has_bh,
+    )
+
+    return
+end

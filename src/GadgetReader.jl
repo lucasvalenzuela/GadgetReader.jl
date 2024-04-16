@@ -14,7 +14,7 @@ using Memoize
 using NamedRowArrays
 @reexport using Unitful, UnitfulAstro
 
-export GadgetSimulation, GadgetReaderConfig, GadgetSnapshotManager, GadgetSnapshot
+export GadgetSimulation, GadgetReaderConfig, GadgetSnapshotManager, GadgetSnapshot, GadgetFormat1, GadgetFormat2
 export has_snapdata, has_subdata
 
 export Not

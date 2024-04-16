@@ -36,7 +36,8 @@ function CosmoReaderBase.simulation_time_isolated(
 )
     config = CosmoReaderBase.get_config(get_simulation(s))
     h = read_header(s)
-    params = CosmoReaderBase.SnapParams(h.h0, h.z)
+    h0 = config.is_cosmological ? h.h0 : 1
+    params = CosmoReaderBase.SnapParams(h0, h.z)
 
     return CosmoReaderBase.convert_sim_to(
         h.time,
@@ -59,8 +60,8 @@ function CosmoReaderBase.next_snapshot(s::GadgetSnapshot; kwargs...)
 end
 
 function _get_snapparams(s::GadgetSnapshot)
-    h = read_header(s)
-    return CosmoReaderBase.SnapParams(h.h0, redshift(s))
+    h0 = CosmoReaderBase.is_cosmological(get_simulation(s)) ? read_header(s).h0 : 1
+    return CosmoReaderBase.SnapParams(h0, redshift(s))
 end
 
 function Base.:(==)(s1::GadgetSnapshot, s2::GadgetSnapshot)

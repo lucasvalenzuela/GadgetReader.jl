@@ -14,6 +14,9 @@ to `GadgetReader.jl` are shown here. For all other matters, refer to the documen
 ```@docs
 GadgetSimulation
 GadgetReaderConfig
+AbstractGadgetFormat
+GadgetFormat1
+GadgetFormat2
 GadgetSnapshotManager
 MergerTreeManager
 GadgetCache

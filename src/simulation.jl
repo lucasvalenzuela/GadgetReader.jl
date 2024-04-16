@@ -57,6 +57,49 @@ This is not exported
 abstract type AbstractMergerTreeManager end
 
 
+"""
+    abstract type AbstractGadgetFormat end
+
+Abstract type representing a Gadget output format.
+"""
+abstract type AbstractGadgetFormat end
+
+"""
+    @kwdef struct GadgetFormat1 <: AbstractGadgetFormat
+        infolines::Union{Nothing,Vector{InfoLine}}=nothing
+        is_inifile::Bool=false
+        has_chem::Bool=false
+        has_bh::Bool=false
+    end
+
+Struct representing Gadget format 1.
+
+The respective info lines are saved here. If `infolines=nothing`, the default format 1 info lines are determined
+based on the following properties:
+
+- `is_inifile=false`: whether the files are initial condition files or not
+- `has_chem=false`: whether the simulation was run with chemistry (blocks `NE` and `NH`)
+- `has_bh=false`: whether the simulation was run with black holes (blocks `BHMA` and `BHMD`)
+
+See [GadgetIO.jl](https://ludwigboess.github.io/GadgetIO.jl/stable/read_snapshots/#Read-Snapshot-Data) for more
+details.
+"""
+@kwdef mutable struct GadgetFormat1 <: AbstractGadgetFormat
+    infolines::Union{Nothing,Vector{InfoLine}}=nothing
+    is_inifile::Bool=false
+    has_chem::Bool=false
+    has_bh::Bool=false
+end
+
+"""
+    struct GadgetFormat2 <: AbstractGadgetFormat end
+
+Struct representing Gadget format 2. See
+[GadgetIO.jl](https://ludwigboess.github.io/GadgetIO.jl/stable/read_snapshots/#Read-Snapshot-Data) for more
+details.
+"""
+struct GadgetFormat2 <: AbstractGadgetFormat end
+
 
 """
     mutable struct GadgetCache
@@ -97,6 +140,8 @@ Config for Gadget simulations in format 2.
 - `iszoom::Bool`: whether the simulation is a zoom simulation or not; affects the Peano-Hilbert key search because
   the coordinate system is shifted such that the zoomed region is at the origin of the coordinate system
 - `is_cosmological::Bool`: whether the simulation box is cosmological or not, that is whether redshift evolves
+- `format::AbstractGadgetFormat`: Gadget format that the snapshots are saved in
+  `is_inifile=false`, `has_chem=false`, `has_bh=false`
 - `particle_types::ParticleTypeConfig{Int}`: configuration for the particle types in the snapshot output
 - `particle_config::PropertyConfig{String}`: configuration for the particle data in the snapshot output
 - `halo_config::PropertyConfig{String}`: configuration for the halo data in the subfind output
@@ -110,6 +155,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
     isperiodic::Bool
     iszoom::Bool
     is_cosmological::Bool
+    format::AbstractGadgetFormat
     particle_types::ParticleTypeConfig{Int}
     particle_config::PropertyConfig{String}
     halo_config::PropertyConfig{String}
@@ -197,7 +243,8 @@ function CosmoReaderBase.boxlengths(sim::GadgetSimulation; units::Symbol=:comovi
     config = CosmoReaderBase.get_config(sim)
     snapshot = get_first_snapshot(sim)
     h = read_header(snapshot)
-    params = CosmoReaderBase.SnapParams(h.h0, 0)
+    h0 = config.is_cosmological ? h.h0 : 1
+    params = CosmoReaderBase.SnapParams(h0, 0)
 
     boxsize = CosmoReaderBase.convert_sim_to(
         h.boxsize,
