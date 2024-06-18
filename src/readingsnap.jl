@@ -251,7 +251,7 @@ function CosmoReaderBase.read_particles(
     simunits = config.particle_config.units
     propexp = config.particle_config.dist_exponents
 
-    @assert config.format == 1 "Reading Gadget format 1 snapshots by particle ID is not supported at the moment."
+    @assert config.format != 1 "Reading Gadget format 1 snapshots by particle ID is not supported at the moment."
 
     pc = SimulationParticleCollection(s)
     for (ptype, props) in typeprops
