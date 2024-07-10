@@ -58,13 +58,14 @@ function CosmoReaderBase.read_particles_in_cuboid(
         massprop = _take_care_of_mass!(s, p, ptype, props, propstrings, config, params, units, unitful)
 
         if config.format isa GadgetFormat1
-            _set_infolines_format1(snapbase, config.format)
-            pdict = read_block_format1(
+            infolines = _set_infolines_format1(snapbase, config.format)
+            propints = _get_infoline_index.(propstrings, (infolines,))
+            pdict = Dict([propstring => read_block.(
                 snapbase,
-                propstrings;
+                propint;
                 parttype=ptypeint,
-                infolines=config.format.infolines,
-            )
+                info=infolines[propint],
+            ) for (propstring, propint) in zip(propstrings, propints)])
         else
             pdict = read_particles_in_box(
                 snapbase,
@@ -206,12 +207,13 @@ function CosmoReaderBase.read_particles(
 
         for propstring in propstrings
             if config.format isa GadgetFormat1
-                _set_infolines_format1(snapbase, config.format)
-                val = read_block_format1(
+                infolines = _set_infolines_format1(snapbase, config.format)
+                propint = _get_infoline_index(propstring, infolines)
+                val = read_block(
                     snapbase,
-                    propstring;
+                    propint;
                     parttype=ptypeint,
-                    infolines=config.format.infolines,
+                    info=infolines[propint],
                 )
             else
                 val = read_snap(snapbase, propstring, ptypeint)
@@ -324,14 +326,59 @@ _convert_namedrowarray(a, an::NamedRowArray) = NamedRowArray(a, an.rownames)
 
 
 function _set_infolines_format1(snapbase, format::GadgetFormat1)
-    !isnothing(format.infolines) && return
+    !isnothing(format.infolines) && return format.infolines
 
-    format.infolines = GadgetIO._get_default_infolines_format1(
+    format.infolines = _get_default_infolines_format1(
         read_header(snapbase),
         format.is_inifile,
         format.has_chem,
         format.has_bh,
     )
 
-    return
+    return format.infolines
+end
+
+function _get_default_infolines_format1(h, is_inifile, has_chem, has_bh)
+    @assert iszero(h.flag_doubleprecision) "GadgetIO is currently not able to read format 1 with double precision output. Please pass your own infolines as a keyword argument."
+
+    d = GadgetIO.default_info_lines
+    infolines = GadgetIO.get_info.((d,), ["POS", "VEL", "ID"])
+
+    if any(iszero, h.massarr)
+        push!(infolines, GadgetIO.get_info(d, "MASS"))
+    end
+
+    if h.nall[1] > 0
+        push!(infolines, GadgetIO.get_info(d, "U"))
+
+        if !is_inifile
+            push!(infolines, GadgetIO.get_info(d, "RHO"))
+
+            if has_chem
+                push!(infolines, GadgetIO.get_info(d, "NE"))
+                push!(infolines, GadgetIO.get_info(d, "NH"))
+            end
+
+            push!(infolines, GadgetIO.get_info(d, "HSML"))
+
+            if h.flag_sfr == 1
+                push!(infolines, GadgetIO.get_info(d, "SFR"))
+            end
+
+            if h.flag_stellarage == 1
+                push!(infolines, GadgetIO.get_info(d, "AGE"))
+            end
+
+            if has_bh
+                push!(infolines, GadgetIO.get_info(d, "BHMA"))
+                push!(infolines, GadgetIO.get_info(d, "BHMD"))
+            end
+        end
+    end
+
+    return infolines
+end
+
+function _get_infoline_index(prop::AbstractString, infos)
+    findfirst(info -> info.block_name == prop, infos)
 end
