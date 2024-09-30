@@ -1,7 +1,7 @@
 name = "GadgetReader"
 uuid = "4205221d-1450-4d3d-a9ef-d63f09db1551"
 authors = ["Lucas Valenzuela"]
-version = "0.4.5"
+version = "0.4.6"
 
 [deps]
 CosmoParticles = "b2fead7a-f6ae-4e5b-9c3d-9b85ace3042d"
@@ -19,3 +19,4 @@ UnitfulAstro = "6112ee07-acf9-5e0f-b108-d242c714bf9f"
 
 [compat]
 julia = "1.7"
+GadgetIO = "≥ 0.8"
