@@ -199,8 +199,13 @@ function CosmoReaderBase.read_particles(
     propexp = config.particle_config.dist_exponents
 
     pc = SimulationParticleCollection(s)
-    for (ptype, props) in typeprops
+    for (ptype, props_tmp) in typeprops
         p = Particles(ptype)
+
+        # prevent duplicate typeprops from interfering with each other, like the following causing problems for mass:
+        # props = [:id, :pos, :vel, :mass]
+        # [:gas => props, :stars => props]
+        props = copy(props_tmp) 
 
         # get file internal properties: particle type number and property names
         ptypeint = config.particle_types[ptype]
@@ -262,7 +267,12 @@ function CosmoReaderBase.read_particles(
     @assert config.format != 1 "Reading Gadget format 1 snapshots by particle ID is not supported at the moment."
 
     pc = SimulationParticleCollection(s)
-    for (ptype, props) in typeprops
+    for (ptype, props_tmp) in typeprops
+        # prevent duplicate typeprops from interfering with each other, like the following causing problems for mass:
+        # props = [:id, :pos, :vel, :mass]
+        # [:gas => props, :stars => props]
+        props = copy(props_tmp) 
+
         p = Particles(ptype)
 
         # get file internal properties: particle type number and property names
