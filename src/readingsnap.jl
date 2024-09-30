@@ -45,7 +45,13 @@ function CosmoReaderBase.read_particles_in_cuboid(
 
     pc = SimulationParticleCollection(s)
     for typeprop in typeprops
-        (ptype, props) = typeprop
+        (ptype, props_tmp) = typeprop
+
+        # prevent duplicate typeprops from interfering with each other, like the following causing problems for mass:
+        # props = [:id, :pos, :vel, :mass]
+        # [:gas => props, :stars => props]
+        props = copy(props_tmp) 
+
         p = Particles(ptype)
 
         # get file internal properties: particle type number and property names
