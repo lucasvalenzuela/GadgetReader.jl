@@ -542,9 +542,9 @@ function _read_halos!(
         propstring = halo_config[prop]
 
         if (haskey(halos, :haloid) && !isnothing(halos[:haloid])) || !addid
-            val = read_subfind(subbase, propstring, ids)
+            val = read_subfind(subbase, propstring, ids; verbose)
         else
-            val, halos[:haloid] = read_subfind(subbase, propstring, ids; return_haloid=true)
+            val, halos[:haloid] = read_subfind(subbase, propstring, ids; verbose, return_haloid=true)
         end
 
         vals = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
