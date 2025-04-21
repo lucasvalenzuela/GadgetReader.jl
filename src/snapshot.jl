@@ -108,3 +108,37 @@ Returns whether the snapshot has subfind data available on halos and subhalos.
 See also [`has_snapdata`](@ref).
 """
 has_subdata(s::GadgetSnapshot) = !isnothing(s.subbase)
+
+
+function CosmoReaderBase.particle_properties(s::GadgetSnapshot)
+    config = CosmoReaderBase.get_config(get_simulation(s))
+    if has_snapdata(s)
+        infos = read_info(s.snapbase)
+        available_props = [info.block_name for info in infos]
+    else
+        available_props = String[]
+    end
+    return ConfigManager.properties(config.particle_config, available_props)
+end
+
+function CosmoReaderBase.halo_properties(s::GadgetSnapshot)
+    config = CosmoReaderBase.get_config(get_simulation(s))
+    if has_subdata(s)
+        infos = read_info(s.subbase)
+        available_props = [info.block_name for info in infos if info.is_present[1] == 1]
+    else
+        available_props = String[]
+    end
+    return ConfigManager.properties(config.halo_config, available_props)
+end
+
+function CosmoReaderBase.subhalo_properties(s::GadgetSnapshot)
+    config = CosmoReaderBase.get_config(get_simulation(s))
+    if has_subdata(s)
+        infos = read_info(s.subbase)
+        available_props = [info.block_name for info in infos if info.is_present[2] == 1]
+    else
+        available_props = String[]
+    end
+    return ConfigManager.properties(config.subhalo_config, available_props)
+end

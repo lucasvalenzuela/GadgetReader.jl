@@ -165,6 +165,10 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
     cache::GadgetCache
 end
 
+CosmoReaderBase.particle_properties(config::GadgetReaderConfig) = ConfigManager.properties(config.particle_config)
+CosmoReaderBase.halo_properties(config::GadgetReaderConfig) = ConfigManager.properties(config.halo_config)
+CosmoReaderBase.subhalo_properties(config::GadgetReaderConfig) = ConfigManager.properties(config.subhalo_config)
+
 """
     GadgetSimulation{T}
 
