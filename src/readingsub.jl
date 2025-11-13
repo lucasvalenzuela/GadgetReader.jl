@@ -534,6 +534,7 @@ function _read_halos!(
     addid = false
     if :id in props
         addid = true
+        props = copy(props)
         deleteat!(props, findfirst(==(:id), props))
         halos[:haloid] = nothing # preallocate for thread-safe
     end
