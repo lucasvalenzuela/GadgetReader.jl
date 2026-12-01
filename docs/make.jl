@@ -1,9 +1,13 @@
 using GadgetReader
 using Documenter
+using DocumenterInterLinks
 
 include("doctestsetup.jl")
 
+links = InterLinks("Julia" => "https://docs.julialang.org/en/v1/")
+
 makedocs(;
+    plugins=[links],
     modules=[GadgetReader],
     authors="Lucas Valenzuela",
     sitename="GadgetReader.jl",
