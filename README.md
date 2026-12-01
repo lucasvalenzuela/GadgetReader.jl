@@ -1,9 +1,10 @@
 # GadgetReader
 
-[![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://juliacosmosims.gitlab.io/GadgetReader.jl/dev)
-[![Build Status](https://gitlab.com/juliacosmosims/GadgetReader.jl/badges/main/pipeline.svg)](https://gitlab.com/juliacosmosims/GadgetReader.jl/pipelines)
-[![Coverage](https://gitlab.com/juliacosmosims/GadgetReader.jl/badges/main/coverage.svg)](https://gitlab.com/juliacosmosims/GadgetReader.jl/commits/main)
-[![Coverage](https://codecov.io/gh/juliacosmosims/GadgetReader.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/juliacosmosims/GadgetReader.jl)
+[![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://lucasvalenzuela.github.io/GadgetReader.jl/stable/)
+[![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://lucasvalenzuela.github.io/GadgetReader.jl/dev/)
+[![Build Status](https://github.com/lucasvalenzuela/GadgetReader.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/lucasvalenzuela/GadgetReader.jl/actions/workflows/CI.yml?query=branch%3Amain)
+[![Coverage](https://codecov.io/gh/lucasvalenzuela/GadgetReader.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/lucasvalenzuela/GadgetReader.jl)
+[![Aqua](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 
 ## Installation
 
