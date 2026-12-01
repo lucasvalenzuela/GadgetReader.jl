@@ -18,5 +18,19 @@ Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 UnitfulAstro = "6112ee07-acf9-5e0f-b108-d242c714bf9f"
 
 [compat]
-julia = "1.7"
-GadgetIO = "≥ 0.8"
+CosmoParticles = "0.2, 0.3"
+CosmoReaderBase = "0.2"
+Cosmology = "1"
+FillArrays = "1"
+GadgetIO = "0.8"
+GadgetTrees = "0.2"
+MappedArrays = "0.4"
+Memoize = "0.4"
+NamedRowArrays = "0.1"
+Reexport = "1"
+Unitful = "1"
+UnitfulAstro = "1"
+julia = "1.12"
+
+[workspace]
+projects = ["docs", "test"]

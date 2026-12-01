@@ -105,7 +105,8 @@ end
 
 function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloOrPoorMansTreeManager; type=nothing)
     if isnothing(type)
-        CosmoReaderBase.has_tree(sim, manager.lhalo_manager) || CosmoReaderBase.has_tree(sim, manager.poormans_manager)
+        CosmoReaderBase.has_tree(sim, manager.lhalo_manager) ||
+            CosmoReaderBase.has_tree(sim, manager.poormans_manager)
     elseif type === :poormanstree
         CosmoReaderBase.has_tree(sim, manager.poormans_manager)
     elseif type === :lhalotree
@@ -113,7 +114,12 @@ function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloOrPoorMan
     end
 end
 
-function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::LHaloOrPoorMansTreeManager; type=nothing, kwargs...)
+function CosmoReaderBase.get_tree(
+    sim::GadgetSimulation,
+    manager::LHaloOrPoorMansTreeManager;
+    type=nothing,
+    kwargs...,
+)
     if isnothing(type) && CosmoReaderBase.has_tree(sim, manager.poormans_manager)
         type = :poormanstree
     elseif isnothing(type)

@@ -50,7 +50,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
         # prevent duplicate typeprops from interfering with each other, like the following causing problems for mass:
         # props = [:id, :pos, :vel, :mass]
         # [:gas => props, :stars => props]
-        props = copy(props_tmp) 
+        props = copy(props_tmp)
 
         p = Particles(ptype)
 
@@ -66,12 +66,10 @@ function CosmoReaderBase.read_particles_in_cuboid(
         if config.format isa GadgetFormat1
             infolines = _set_infolines_format1(snapbase, config.format)
             propints = _get_infoline_index.(propstrings, (infolines,))
-            pdict = Dict([propstring => read_block.(
-                snapbase,
-                propint;
-                parttype=ptypeint,
-                info=infolines[propint],
-            ) for (propstring, propint) in zip(propstrings, propints)])
+            pdict = Dict([
+                propstring => read_block.(snapbase, propint; parttype=ptypeint, info=infolines[propint])
+                for (propstring, propint) in zip(propstrings, propints)
+            ])
         else
             pdict = read_particles_in_box(
                 snapbase,
@@ -205,7 +203,7 @@ function CosmoReaderBase.read_particles(
         # prevent duplicate typeprops from interfering with each other, like the following causing problems for mass:
         # props = [:id, :pos, :vel, :mass]
         # [:gas => props, :stars => props]
-        props = copy(props_tmp) 
+        props = copy(props_tmp)
 
         # get file internal properties: particle type number and property names
         ptypeint = config.particle_types[ptype]
@@ -220,12 +218,7 @@ function CosmoReaderBase.read_particles(
             if config.format isa GadgetFormat1
                 infolines = _set_infolines_format1(snapbase, config.format)
                 propint = _get_infoline_index(propstring, infolines)
-                val = read_block(
-                    snapbase,
-                    propint;
-                    parttype=ptypeint,
-                    info=infolines[propint],
-                )
+                val = read_block(snapbase, propint; parttype=ptypeint, info=infolines[propint])
             else
                 val = read_snap(snapbase, propstring, ptypeint)
             end
@@ -271,7 +264,7 @@ function CosmoReaderBase.read_particles(
         # prevent duplicate typeprops from interfering with each other, like the following causing problems for mass:
         # props = [:id, :pos, :vel, :mass]
         # [:gas => props, :stars => props]
-        props = copy(props_tmp) 
+        props = copy(props_tmp)
 
         p = Particles(ptype)
 
@@ -309,7 +302,7 @@ end
 
 function _read_particles_from_files(s::GadgetSnapshot, typeprops, nfiles::Integer; kwargs...)
     nfilesmax = GadgetReader.GadgetIO.read_header(s).num_files
-    return _read_particles_from_files(s, typeprops, 0:(min(nfiles, nfilesmax)-1); kwargs...)
+    return _read_particles_from_files(s, typeprops, 0:(min(nfiles, nfilesmax) - 1); kwargs...)
 end
 
 function _read_particles_from_files(s::GadgetSnapshot, typeprops, files; kwargs...)

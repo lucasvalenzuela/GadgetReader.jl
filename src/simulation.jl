@@ -165,9 +165,11 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
     cache::GadgetCache
 end
 
-CosmoReaderBase.particle_properties(config::GadgetReaderConfig) = ConfigManager.properties(config.particle_config)
+CosmoReaderBase.particle_properties(config::GadgetReaderConfig) =
+    ConfigManager.properties(config.particle_config)
 CosmoReaderBase.halo_properties(config::GadgetReaderConfig) = ConfigManager.properties(config.halo_config)
-CosmoReaderBase.subhalo_properties(config::GadgetReaderConfig) = ConfigManager.properties(config.subhalo_config)
+CosmoReaderBase.subhalo_properties(config::GadgetReaderConfig) =
+    ConfigManager.properties(config.subhalo_config)
 
 """
     GadgetSimulation{T}
@@ -195,9 +197,11 @@ This method generally does not need to be called by the user, instead use `get_t
 """
 function CosmoReaderBase.get_tree(::GadgetSimulation, ::AbstractMergerTreeManager) end
 
-CosmoReaderBase.has_tree(sim::GadgetSimulation; kwargs...) = has_tree(sim, CosmoReaderBase.get_config(sim).mergertree_manager; kwargs...)
+CosmoReaderBase.has_tree(sim::GadgetSimulation; kwargs...) =
+    has_tree(sim, CosmoReaderBase.get_config(sim).mergertree_manager; kwargs...)
 
-CosmoReaderBase.get_tree(sim::GadgetSimulation; kwargs...) = get_tree(sim, CosmoReaderBase.get_config(sim).mergertree_manager; kwargs...)
+CosmoReaderBase.get_tree(sim::GadgetSimulation; kwargs...) =
+    get_tree(sim, CosmoReaderBase.get_config(sim).mergertree_manager; kwargs...)
 
 function CosmoReaderBase.get_snapshot(sim::GadgetSimulation, snapid)
     CosmoReaderBase.get_config(sim).snapshot_manager.get_snapshot(sim, snapid)
