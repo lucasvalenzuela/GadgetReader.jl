@@ -74,7 +74,13 @@ function Base.show(io::IO, mime::MIME"text/plain", s::GadgetSnapshot)
     if is_cosmological(get_simulation(s))
         println(io, " of ", CosmoReaderBase.get_name(sim), " at z=", round(redshift(s); sigdigits=4))
     else
-        println(io, " of ", CosmoReaderBase.get_name(sim), " at t=", round(typeof(1.0u"Gyr"), simulation_time(s; unitful=true); sigdigits=4))
+        println(
+            io,
+            " of ",
+            CosmoReaderBase.get_name(sim),
+            " at t=",
+            round(typeof(1.0u"Gyr"), simulation_time(s; unitful=true); sigdigits=4),
+        )
     end
 
     # print available files

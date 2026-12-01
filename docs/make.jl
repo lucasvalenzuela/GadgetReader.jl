@@ -16,10 +16,7 @@ makedocs(;
         canonical="https://lucasvalenzuela.github.io/GadgetReader.jl",
         assets=String[],
     ),
-    pages=[
-        "Home" => "index.md",
-        "Gadget Reader" => "gadgetreader.md",
-    ],
+    pages=["Home" => "index.md", "Gadget Reader" => "gadgetreader.md"],
 )
 
 deploydocs(; repo="github.com/lucasvalenzuela/GadgetReader.jl", devbranch="main")

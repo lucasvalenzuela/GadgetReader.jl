@@ -69,7 +69,7 @@ function CosmoReaderBase.get_tree_node(tree::PoorMansTree, h::Subhalo)
 end
 
 
-function get_descendant_file(dir, snap; padding=3) 
+function get_descendant_file(dir, snap; padding=3)
     snappad = lpad(snap, padding, '0')
     return joinpath(dir, "sub_desc_$snappad")
 end
@@ -79,7 +79,7 @@ function get_first_progenitor_file(dir, snap; padding=3)
     return joinpath(dir, "sub_firstprog_$snappad")
 end
 
-function get_next_progenitor_file(dir, snap; padding=3) 
+function get_next_progenitor_file(dir, snap; padding=3)
     snappad = lpad(snap, padding, '0')
     return joinpath(dir, "sub_nextprog_$snappad")
 end

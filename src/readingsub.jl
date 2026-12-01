@@ -1,15 +1,15 @@
 # function get_haloid(halo::AbstractHalo{<:GadgetSnapshot}, prop; verbose=false)
-    # if haskey(halo.props, :haloid)
-        # id = halo.props[:haloid]
-    # else
-        # s = get_snapshot(halo)
-        # subbase = string(s.subbase)
-        # h = read_subfind_header(subbase)
-        # _, id = read_halo_prop_and_id(subbase, prop, CosmoReaderBase.get_id(halo); verbose)
-        # halo.props[:haloid] = id
-    # end
+# if haskey(halo.props, :haloid)
+# id = halo.props[:haloid]
+# else
+# s = get_snapshot(halo)
+# subbase = string(s.subbase)
+# h = read_subfind_header(subbase)
+# _, id = read_halo_prop_and_id(subbase, prop, CosmoReaderBase.get_id(halo); verbose)
+# halo.props[:haloid] = id
+# end
 # 
-    # return id
+# return id
 # end
 
 # get_haloid(halo::Halo{<:GadgetSnapshot}; verbose=false) = get_haloid(halo, "FSUB"; verbose)
@@ -61,11 +61,11 @@ function _get_subhalo_id(haloid::HaloID, s::GadgetSnapshot)
 end
 
 function _get_halo_id(haloid::HaloID, s::GadgetSnapshot, arr::AbstractVector)
-    arr[haloid.file+1] + haloid.id - 1
+    arr[haloid.file + 1] + haloid.id - 1
 end
 
 function _get_halo_id(haloid::HaloID, s::GadgetSnapshot, arr::AbstractMatrix)
-    arr[s.id+1, haloid.file+1] + haloid.id - 1
+    arr[s.id + 1, haloid.file + 1] + haloid.id - 1
 end
 
 function _get_halo_haloid(id, s::GadgetSnapshot)
@@ -96,8 +96,8 @@ function _get_haloid(id, s::GadgetSnapshot, nhalos::AbstractVector)
     return HaloID(ind - 1, ind_in_file)
 end
 function _get_haloid(id, s::GadgetSnapshot, nhalos::AbstractMatrix)
-    ind = searchsortedlast(@view(nhalos[s.id+1,:]), id)
-    ind_in_file = id - nhalos[s.id+1,ind] + 1
+    ind = searchsortedlast(@view(nhalos[s.id + 1, :]), id)
+    ind_in_file = id - nhalos[s.id + 1, ind] + 1
     return HaloID(ind - 1, ind_in_file)
 end
 
@@ -192,8 +192,8 @@ function _read_halo_subhalo_start_indices!(nhalos, nsubhalos, nfilecurrent, s::G
 
     for i in eachindex(tmp_nhalos, tmp_nsubhalos)
         ifile = nfilecurrent + i
-        nhalos[ifile+1] = nhalos[ifile] + tmp_nhalos[i]
-        nsubhalos[ifile+1] = nsubhalos[ifile] + tmp_nsubhalos[i]
+        nhalos[ifile + 1] = nhalos[ifile] + tmp_nhalos[i]
+        nsubhalos[ifile + 1] = nsubhalos[ifile] + tmp_nsubhalos[i]
     end
 end
 
@@ -205,12 +205,12 @@ _read_subhalo_start_indices(s::GadgetSnapshot, nfile::Integer) = _read_halo_subh
 function _read_halo_subhalo_start_indices_for_halo_id(s::GadgetSnapshot, id::Integer)
     nhalos, nsubhalos, nfilecurrent = _read_halo_subhalo_start_indices_arrays(s)
 
-    if nhalos[nfilecurrent[1]+1] < id + 1 && nfilecurrent[1] + 1 < length(nhalos)
+    if nhalos[nfilecurrent[1] + 1] < id + 1 && nfilecurrent[1] + 1 < length(nhalos)
         ifile = nfilecurrent[1]
-        while nhalos[ifile+1] < id + 1 && ifile + 1 < length(nhalos)
+        while nhalos[ifile + 1] < id + 1 && ifile + 1 < length(nhalos)
             h = read_subfind_header(s.subbase * ".$ifile")
-            nhalos[ifile+2] = nhalos[ifile+1] + h.nhalos
-            nsubhalos[ifile+2] = nsubhalos[ifile+1] + h.nsubhalos
+            nhalos[ifile + 2] = nhalos[ifile + 1] + h.nhalos
+            nsubhalos[ifile + 2] = nsubhalos[ifile + 1] + h.nsubhalos
             ifile += 1
         end
         nfilecurrent[1] = ifile
@@ -221,12 +221,12 @@ end
 function _read_halo_subhalo_start_indices_for_subhalo_id(s::GadgetSnapshot, id::Integer)
     nhalos, nsubhalos, nfilecurrent = _read_halo_subhalo_start_indices_arrays(s)
 
-    if nsubhalos[nfilecurrent[1]+1] < id + 1 && nfilecurrent[1] + 1 < length(nsubhalos)
+    if nsubhalos[nfilecurrent[1] + 1] < id + 1 && nfilecurrent[1] + 1 < length(nsubhalos)
         ifile = nfilecurrent[1]
-        while nsubhalos[ifile+1] < id + 1 && ifile + 1 < length(nsubhalos)
+        while nsubhalos[ifile + 1] < id + 1 && ifile + 1 < length(nsubhalos)
             h = read_subfind_header(s.subbase * ".$ifile")
-            nhalos[ifile+2] = nhalos[ifile+1] + h.nhalos
-            nsubhalos[ifile+2] = nsubhalos[ifile+1] + h.nsubhalos
+            nhalos[ifile + 2] = nhalos[ifile + 1] + h.nhalos
+            nsubhalos[ifile + 2] = nsubhalos[ifile + 1] + h.nsubhalos
             ifile += 1
         end
         nfilecurrent[1] = ifile
@@ -294,7 +294,7 @@ function create_halo_subhalo_start_indices(sim::GadgetSimulation, destdir)
 
         nhalos[imatrix, 1] = 0
         nsubhalos[imatrix, 1] = 0
-        for ifile in 0:(nfiles-2)
+        for ifile in 0:(nfiles - 2)
             iarr = ifile + 2
             h = read_subfind_header(snapshot.subbase * ".$ifile")
             nhalos[imatrix, iarr] = nhalos[imatrix, iarr - 1] + h.nhalos
@@ -319,7 +319,8 @@ function create_halo_subhalo_start_indices(sim::GadgetSimulation, destdir)
     close(io_subhalos)
 end
 
-create_halo_subhalo_start_indices(sim::GadgetSimulation) = create_halo_subhalo_start_indices(sim, sim.config.cache.dir)
+create_halo_subhalo_start_indices(sim::GadgetSimulation) =
+    create_halo_subhalo_start_indices(sim, sim.config.cache.dir)
 
 
 function CosmoReaderBase.read_particle_ids(halo::Halo{<:GadgetSnapshot}; verbose=false)
@@ -410,7 +411,7 @@ function CosmoReaderBase.get_subhalos(halo::Halo{<:GadgetSnapshot})
     nsub = read_prop(halo, "NSUB")
 
     snapshot = get_snapshot(halo)
-    return Subhalo.((snapshot,), fsub:(fsub+nsub-1))
+    return Subhalo.((snapshot,), fsub:(fsub + nsub - 1))
 end
 
 function CosmoReaderBase.get_halo(subhalo::Subhalo{<:GadgetSnapshot})
@@ -491,7 +492,7 @@ function _read_halos!(
     end
 
     if addid
-        halos[:id] = collect(0:(CosmoParticles.particle_number(halos)-1))
+        halos[:id] = collect(0:(CosmoParticles.particle_number(halos) - 1))
     end
 
     return halos

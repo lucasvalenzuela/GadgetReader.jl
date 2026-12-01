@@ -2,7 +2,14 @@ module DefaultSnapshotManager
 
 import CosmoReaderBase
 using ..GadgetReader:
-    GadgetSimulation, GadgetSnapshot, GadgetSnapshotManager, redshift, get_simulation, get_snapshotid, simulation_time, is_cosmological
+    GadgetSimulation,
+    GadgetSnapshot,
+    GadgetSnapshotManager,
+    redshift,
+    get_simulation,
+    get_snapshotid,
+    simulation_time,
+    is_cosmological
 using MappedArrays
 
 
@@ -99,7 +106,7 @@ end
 get_subnames(files; subdirprefix="groups_", kwargs...) = filter(matches_prefix(subdirprefix), files)
 
 matches_prefix(str, prefix) =
-    startswith(str, prefix) && !isnothing(tryparse(Int, @view str[length(prefix)+1:end]))
+    startswith(str, prefix) && !isnothing(tryparse(Int, @view str[(length(prefix) + 1):end]))
 matches_prefix(prefix) = str -> matches_prefix(str, prefix)
 
 function get_snapbaseids(files; kwargs...)
@@ -186,7 +193,13 @@ function get_nearest_snapshot(sim::GadgetSimulation, val::Number; kwargs...)
     end
 end
 
-function _get_nearest_snapshot_redshift(sim::GadgetSimulation, z::Real; forcesnap=false, forcesub=false, kwargs...)
+function _get_nearest_snapshot_redshift(
+    sim::GadgetSimulation,
+    z::Real;
+    forcesnap=false,
+    forcesub=false,
+    kwargs...,
+)
     snapids = get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)
     snap_zs = mappedarray(id -> redshift(get_snapshot(sim, id; kwargs...)), snapids)
     i = searchsortedlast(snap_zs, z; rev=true)
@@ -196,16 +209,23 @@ function _get_nearest_snapshot_redshift(sim::GadgetSimulation, z::Real; forcesna
     i == length(snapids) && return get_snapshot(sim, snapids[end]; kwargs...)
 
     a1 = 1 / (1 + snap_zs[i])
-    a2 = 1 / (1 + snap_zs[i+1])
+    a2 = 1 / (1 + snap_zs[i + 1])
     a = 1 / (1 + z)
     if abs(a1 - a) < abs(a2 - a)
         return get_snapshot(sim, snapids[i]; kwargs...)
     else
-        return get_snapshot(sim, snapids[i+1]; kwargs...)
+        return get_snapshot(sim, snapids[i + 1]; kwargs...)
     end
 end
 
-function _get_nearest_snapshot_time(sim::GadgetSimulation, time::Number; units=:physical, forcesnap=false, forcesub=false, kwargs...)
+function _get_nearest_snapshot_time(
+    sim::GadgetSimulation,
+    time::Number;
+    units=:physical,
+    forcesnap=false,
+    forcesub=false,
+    kwargs...,
+)
     unitful = !(time isa Real)
 
     snapids = get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)
@@ -217,11 +237,11 @@ function _get_nearest_snapshot_time(sim::GadgetSimulation, time::Number; units=:
     i == length(snapids) && return get_snapshot(sim, snapids[end]; kwargs...)
 
     t1 = snap_times[i]
-    t2 = snap_times[i+1]
+    t2 = snap_times[i + 1]
     if abs(t1 - time) < abs(t2 - time)
         return get_snapshot(sim, snapids[i]; kwargs...)
     else
-        return get_snapshot(sim, snapids[i+1]; kwargs...)
+        return get_snapshot(sim, snapids[i + 1]; kwargs...)
     end
 end
 
