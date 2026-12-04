@@ -18,13 +18,12 @@ AbstractGadgetFormat
 GadgetFormat1
 GadgetFormat2
 GadgetSnapshotManager
-MergerTreeManager
 GadgetCache
 GadgetSnapshot
 ```
 
-There are default implementations for `GadgetSnapshotManager` and `MergerTreeManager` (using `GadgetTrees`) in the
-source folder of this package (see [`DefaultSnapshotManager.get_snapshot_manager`](@ref).
+There are default implementations for `GadgetSnapshotManager` and `AbstractMergerTreeManager` in the source folder
+of this package (see [`DefaultSnapshotManager.get_snapshot_manager`](@ref) and [Gadget Trees](@ref)).
 Packages like `CASTSims.jl` use these.
 
 The only difference for the default `GadgetSnapshotManager` are the additional keyword arguments `forcesnap` and

@@ -23,27 +23,6 @@ struct GadgetSnapshotManager{F1,F2,F3,F4,F5,F6,F7}
 end
 
 """
-    struct MergerTreeManager{F1,F2}
-        has_tree::F1
-        get_tree::F2
-        tree_props::Dict{Symbol,Symbol}
-        tree_units::Dict{Symbol,<:Tuple}
-    end
-
-Struct that provides merger tree methods and the properties saved for the halo nodes and their units.
-
-# Fields
-- `tree_config::PropertyConfig{Symbol}`: configuration for the subhalo data in the tree output
-
-This is not exported.
-"""
-struct MergerTreeManager{F1,F2}
-    has_tree::F1
-    get_tree::F2
-    tree_config::PropertyConfig{Symbol}
-end
-
-"""
     abstract type AbstractMergerTreeManager end
 
 Abstract type representing a merger tree manager for GadgetReader.
@@ -147,7 +126,7 @@ Config for Gadget simulations in format 2.
 - `halo_config::PropertyConfig{String}`: configuration for the halo data in the subfind output
 - `subhalo_config::PropertyConfig{String}`: configuration for the subhalo data in the subfind output
 - `snapshot_manager::GadgetSnapshotManager`: manager for the directory structure of snapshots
-- `mergertree_manager::MergerTreeManager`: manager for the merger tree
+- `mergertree_manager::AbstractMergerTreeManager`: manager for the merger tree
 - `cache::GadgetCache`: cache for the simulation
 """
 struct GadgetReaderConfig <: AbstractCosmoReaderConfig
