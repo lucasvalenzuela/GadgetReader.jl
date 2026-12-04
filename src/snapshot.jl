@@ -97,8 +97,10 @@ function Base.:(==)(s1::GadgetSnapshot, s2::GadgetSnapshot)
     s1.sim == s2.sim && s1.id == s2.id && s1.snapbase == s2.snapbase && s1.subbase == s2.subbase
 end
 
+# Equal snapshots have equal files and IDs, so the hash leaves out the simulation, which would be hashed as a whole.
 Base.hash(s::GadgetSnapshot, h::UInt) =
-    hash(s.subbase, hash(s.snapbase, hash(s.id, hash(s.sim, hash(:GadgetSnapshot, h)))))
+    hash(s.subbase, hash(s.snapbase, hash(s.id, h ⊻ _GADGET_SNAPSHOT_SEED)))
+const _GADGET_SNAPSHOT_SEED = 0x3d8f1c07a2b94e65 % UInt
 
 function Base.show(io::IO, mime::MIME"text/plain", s::GadgetSnapshot)
     printstyled(io, "Snapshot $(s.id)"; bold=true)
