@@ -2,6 +2,7 @@ module PoorMansTrees
 
 using CosmoReaderBase
 using CosmoReaderBase: AbstractMergerTree, AbstractSimulationMergerTreeNode
+using CosmoParticles: redshift
 
 """
     struct PoorMansTree{S<:CosmoReaderBase.AbstractCosmoSimulation,D} <: AbstractMergerTree{S}
@@ -19,19 +20,20 @@ struct PoorMansTree{S<:CosmoReaderBase.AbstractCosmoSimulation,D} <: AbstractMer
 end
 
 """
-    struct PoorMansTreeNode{S<:CosmoReaderBase.AbstractCosmoSimulation,D,I1,I2} <: AbstractSimulationMergerTreeNode
-        snap::I1
-        id::I2
-        tree::PoorMansTree{S,D}
+    struct PoorMansTreeNode{T<:PoorMansTree} <: AbstractSimulationMergerTreeNode
+        snap::Int
+        id::Int
+        tree::T
     end
 
-Simple representative of a subhalo in a given snapshot (similar to `Subhalo`) to be used in a
-[`PoorMansTree`](@ref).
+Node of a [`PoorMansTree`](@ref): the subhalo with the ID `id` at the snapshot with the ID `snap`.
+
+Two nodes are equal if their trees are identical (`===`) and they have the same snapshot and subhalo ID.
 """
-struct PoorMansTreeNode{S<:CosmoReaderBase.AbstractCosmoSimulation,D,I1,I2} <: AbstractSimulationMergerTreeNode
-    snap::I1
-    id::I2
-    tree::PoorMansTree{S,D}
+struct PoorMansTreeNode{T<:PoorMansTree} <: AbstractSimulationMergerTreeNode
+    snap::Int
+    id::Int
+    tree::T
 end
 
 function Base.show(io::IO, mime::MIME"text/plain", t::PoorMansTree)
@@ -47,91 +49,60 @@ function Base.show(io::IO, mime::MIME"text/plain", node::PoorMansTreeNode)
     print(io, " at z = ", round(redshift(snapshot); sigdigits=4), " in ", CosmoReaderBase.get_name(sim))
 end
 
-function Base.:(==)(n1::PoorMansTreeNode, n2::PoorMansTreeNode)
-    n1.snap == n2.snap && n1.id == n2.id #&& n1.tree == n2.tree # not comparing trees as there is no use case of comparing nodes of different trees
-end
+Base.:(==)(n1::PoorMansTreeNode, n2::PoorMansTreeNode) =
+    n1.tree === n2.tree && n1.snap == n2.snap && n1.id == n2.id
+# equal nodes have identical trees, so the hash leaves out the tree
+Base.hash(n::PoorMansTreeNode, h::UInt) = hash(n.id, hash(n.snap, hash(:PoorMansTreeNode, h)))
 
-CosmoReaderBase.get_snapshot(h::PoorMansTreeNode) = get_snapshot(h.tree.simulation, h.snap)
+CosmoReaderBase.get_snapshotid(h::PoorMansTreeNode) = h.snap
 
-CosmoReaderBase.has_prop(h::PoorMansTreeNode, prop) = false
+CosmoReaderBase.get_tree_subhalo_identifiers(h::PoorMansTreeNode) = (; subhaloid=h.id)
 
-function CosmoReaderBase.read_prop_simunits(h::PoorMansTreeNode, prop::Symbol)
-    error("Properties are not available for Poor Man's Trees (why do you think it's called that?!)")
-end
+CosmoReaderBase.has_prop(::PoorMansTreeNode, prop) = false
+
+_throw_no_props() = throw(ArgumentError("the nodes of a Poor Man's Tree have no properties"))
+
+CosmoReaderBase.read_prop_simunits(::PoorMansTreeNode, prop) = _throw_no_props()
+
+CosmoReaderBase.convert_halonode_prop(val, prop, ::PoorMansTree, snapshotid; units::Symbol, unitful::Bool) =
+    _throw_no_props()
 
 CosmoReaderBase.get_subhalo(h::PoorMansTreeNode) = Subhalo(get_snapshot(h), h.id)
 
 function CosmoReaderBase.get_tree_node(tree::PoorMansTree, h::Subhalo)
-    snap = get_snapshotid(get_snapshot(h))
-    id = CosmoReaderBase.get_id(h)
-
-    return PoorMansTreeNode(snap, id, tree)
+    snapshot = get_snapshot(h)
+    get_simulation(snapshot) == tree.simulation ||
+        throw(ArgumentError("the subhalo is not a subhalo of the simulation of the merger tree"))
+    return PoorMansTreeNode(Int(get_snapshotid(snapshot)), Int(CosmoReaderBase.get_id(h)), tree)
 end
 
 
-function get_descendant_file(dir, snap; padding=3)
-    snappad = lpad(snap, padding, '0')
-    return joinpath(dir, "sub_desc_$snappad")
+_relation_file(dir, name, snap, padding) = joinpath(dir, "sub_$(name)_$(lpad(snap, padding, '0'))")
+
+# The ID and snapshot ID of the related subhalo of the subhalo `isub` at the snapshot `snap`, which are -1 if there is
+# none. The file holds the number of subhalos, their related IDs, and their related snapshot IDs as `Int32`s.
+function _read_relation(tree::PoorMansTree, name, snap, isub)
+    file = _relation_file(tree.dir, name, snap, tree.padding)
+    isfile(file) || error("The file $file of the Poor Man's Tree does not exist")
+    return open(file) do f
+        nsub = read(f, Int32)
+        0 <= isub < nsub || error("The subhalo $isub is not one of the $nsub subhalos in $file")
+        skip(f, 4isub)
+        id = read(f, Int32)
+        skip(f, 4(nsub - 1))
+        relsnap = read(f, Int32)
+        return Int(id), Int(relsnap)
+    end
 end
 
-function get_first_progenitor_file(dir, snap; padding=3)
-    snappad = lpad(snap, padding, '0')
-    return joinpath(dir, "sub_firstprog_$snappad")
-end
-
-function get_next_progenitor_file(dir, snap; padding=3)
-    snappad = lpad(snap, padding, '0')
-    return joinpath(dir, "sub_nextprog_$snappad")
-end
-
-function get_id_and_snap(file, isub)
-    isfile(file) || return Int32(-1), Int32(-1)
-    f = open(file)
-    slenhalos = read(f, Int32)
-    skip(f, 4isub)
-    id = read(f, Int32)
-    skip(f, 4(slenhalos - 1))
-    snap = read(f, Int32)
-    close(f)
-    return id, snap
-end
-
-function get_first_progenitor(dir, snap, id, padding)
-    file = get_first_progenitor_file(dir, snap; padding)
-    return get_id_and_snap(file, id)
-end
-
-function get_next_progenitor(dir, snap, id, padding)
-    file = get_next_progenitor_file(dir, snap; padding)
-    return get_id_and_snap(file, id)
-end
-
-function get_descendant(dir, snap, id, padding)
-    file = get_descendant_file(dir, snap; padding)
-    return get_id_and_snap(file, id)
-end
-
-function CosmoReaderBase.first_progenitor(h::PoorMansTreeNode)
-    tree = h.tree
-    id, snap = get_first_progenitor(tree.dir, h.snap, h.id, tree.padding)
+function _related_node(h::PoorMansTreeNode, name)
+    id, snap = _read_relation(h.tree, name, h.snap, h.id)
     id == -1 && return nothing
-    return PoorMansTreeNode(snap, id, tree)
+    return PoorMansTreeNode(snap, id, h.tree)
 end
 
-function CosmoReaderBase.descendant(h::PoorMansTreeNode)
-    tree = h.tree
-    id, snap = get_descendant(tree.dir, h.snap, h.id, tree.padding)
-    id == -1 && return nothing
-    return PoorMansTreeNode(snap, id, tree)
-end
-
-function CosmoReaderBase.next_progenitor_sibling(h::PoorMansTreeNode)
-    tree = h.tree
-    id, snap = get_next_progenitor(tree.dir, h.snap, h.id, tree.padding)
-    id == -1 && return nothing
-    return PoorMansTreeNode(snap, id, tree)
-end
-
-
+CosmoReaderBase.first_progenitor(h::PoorMansTreeNode) = _related_node(h, "firstprog")
+CosmoReaderBase.descendant(h::PoorMansTreeNode) = _related_node(h, "desc")
+CosmoReaderBase.next_progenitor_sibling(h::PoorMansTreeNode) = _related_node(h, "nextprog")
 
 end # module
