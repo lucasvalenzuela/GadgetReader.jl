@@ -57,12 +57,20 @@ function _get_halo_id(haloid::HaloID, s::GadgetSnapshot, arr::AbstractMatrix)
 end
 
 function _get_halo_haloid(id, s::GadgetSnapshot)
+    _check_id(id, read_subfind_header(s).tothalos, "halo", s)
     inds = _cached_halo_start_indices(CosmoReaderBase.get_config(get_simulation(s)).cache)
     return _get_haloid(id, s, isnothing(inds) ? _read_halo_subhalo_start_indices_for_halo_id(s, id) : inds)
 end
 function _get_subhalo_haloid(id, s::GadgetSnapshot)
+    _check_id(id, read_subfind_header(s).totsubhalos, "subhalo", s)
     inds = _cached_subhalo_start_indices(CosmoReaderBase.get_config(get_simulation(s)).cache)
     return _get_haloid(id, s, isnothing(inds) ? _read_halo_subhalo_start_indices_for_subhalo_id(s, id) : inds)
+end
+
+function _check_id(id, total, what, s::GadgetSnapshot)
+    0 <= id < total ||
+        throw(ArgumentError("the $what ID $id is outside of the IDs 0:$(total - 1) of snapshot $(s.id)"))
+    return nothing
 end
 
 function _get_haloid(id, s::GadgetSnapshot, nhalos::AbstractVector)
