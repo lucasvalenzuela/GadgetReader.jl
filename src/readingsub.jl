@@ -212,7 +212,10 @@ function _read_halo_subhalo_start_indices_for_subhalo_id(s::GadgetSnapshot, id::
     return nsubhalos
 end
 
-@memoize function _read_halo_subhalo_start_indices_arrays(s::GadgetSnapshot)
+_read_halo_subhalo_start_indices_arrays(s::GadgetSnapshot) =
+    @lock MEMOIZE_LOCK _memoized_halo_subhalo_start_indices_arrays(s)
+
+@memoize function _memoized_halo_subhalo_start_indices_arrays(s::GadgetSnapshot)
     h1 = read_subfind_header(s.subbase)
     nfiles = h1.num_files
     nfiles == 1 && return Int64[0], Int64[0], [0]

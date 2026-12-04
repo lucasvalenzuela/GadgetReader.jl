@@ -22,6 +22,10 @@ struct GadgetSnapshotManager{F1,F2,F3,F4,F5,F6,F7}
     next_snapshot::F7
 end
 
+# Lock for the caches of the functions memoized with `@memoize`, which are not thread-safe themselves. The memoized
+# functions are called through methods that hold the lock.
+const MEMOIZE_LOCK = ReentrantLock()
+
 """
     abstract type AbstractMergerTreeManager end
 
@@ -219,7 +223,9 @@ function CosmoReaderBase.snapshots(sim::GadgetSimulation; kwargs...)
     CosmoReaderBase.get_config(sim).snapshot_manager.snapshots(sim; kwargs...)
 end
 
-@memoize function Cosmology.cosmology(sim::GadgetSimulation)
+Cosmology.cosmology(sim::GadgetSimulation) = @lock MEMOIZE_LOCK _memoized_cosmology(sim)
+
+@memoize function _memoized_cosmology(sim::GadgetSimulation)
     snapshot = get_first_snapshot(sim)
     h = read_header(snapshot)
     omega_k = 1 - h.omega_l - h.omega_0
