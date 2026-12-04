@@ -194,7 +194,7 @@ Returns whether the tree manager is able to find a tree for the simulation.
 
 This method generally does not need to be called by the user, instead use `has_tree(sim)`.
 """
-function CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager) end
+CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager)
 
 """
     CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::AbstractMergerTreeManager)
@@ -203,7 +203,7 @@ Returns the tree of the simulation using the given tree manager.
 
 This method generally does not need to be called by the user, instead use `get_tree(sim)`.
 """
-function CosmoReaderBase.get_tree(::GadgetSimulation, ::AbstractMergerTreeManager) end
+CosmoReaderBase.get_tree(::GadgetSimulation, ::AbstractMergerTreeManager)
 
 CosmoReaderBase.has_tree(sim::GadgetSimulation; kwargs...) =
     has_tree(sim, CosmoReaderBase.get_config(sim).mergertree_manager; kwargs...)
