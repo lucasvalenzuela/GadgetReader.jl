@@ -159,6 +159,8 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
     cache::GadgetCache
 end
 
+CosmoReaderBase.particle_types(config::GadgetReaderConfig) =
+    sort!(collect(keys(config.particle_types.identifiers)); by=t -> particleindex(config.particle_types, t))
 CosmoReaderBase.particle_properties(config::GadgetReaderConfig) =
     ConfigManager.properties(config.particle_config)
 CosmoReaderBase.halo_properties(config::GadgetReaderConfig) = ConfigManager.properties(config.halo_config)

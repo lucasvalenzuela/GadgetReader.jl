@@ -386,20 +386,22 @@ function CosmoReaderBase.read_prop_simunits(
     return val
 end
 
-function CosmoReaderBase.convert_halo_prop(val, prop::Symbol, halo::AbstractHalo{<:GadgetSnapshot}; kwargs...)
+function CosmoReaderBase.convert_halo_prop(
+    val,
+    prop::Symbol,
+    halo::AbstractHalo{<:GadgetSnapshot};
+    units::Symbol,
+    unitful::Bool,
+)
     s = get_snapshot(halo)
-    config = s |> get_simulation |> CosmoReaderBase.get_config
     snapparams = _get_snapparams(s)
-    propexp = _get_halo_config(halo, config).dist_exponents
-    return CosmoReaderBase.convert_sim_to(
-        val,
-        prop,
-        _get_halo_config(halo, config).units,
-        snapparams;
-        propexp,
-        kwargs...,
-    )
+    halo_config = _get_halo_config(halo)
+    propexp = halo_config.dist_exponents
+    return CosmoReaderBase.convert_sim_to(val, prop, halo_config.units, snapparams; propexp, units, unitful)
 end
+
+CosmoReaderBase.has_prop(halo::AbstractHalo{<:GadgetSnapshot}, prop::Symbol) =
+    haskey(_get_halo_config(halo), prop)
 
 
 function CosmoReaderBase.get_subhalos(halo::Halo{<:GadgetSnapshot})
@@ -488,9 +490,9 @@ function _read_halos!(
         halos[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
     end
 
-    if addid
-        halos[:id] = collect(0:(CosmoParticles.particle_number(halos) - 1))
-    end
+    # the IDs are the 0-based indices of the (sub)halos in the snapshot
+    h = read_subfind_header(s)
+    halos[:id] = collect(0:((halos isa Halos ? h.tothalos : h.totsubhalos) - 1))
 
     return halos
 end
@@ -551,9 +553,7 @@ function _read_halos!(
         halos[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
     end
 
-    if addid
-        halos[:id] = collect(ids)
-    end
+    halos[:id] = collect(ids)
 
     return halos
 end

@@ -99,7 +99,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
             end
 
             ind = findfirst(==(propstring), propstrings)
-            prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
+            prop = isnothing(ind) ? propertyidentifier(config.particle_config, propstring) : props[ind]
             vals = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
             rownames = get(config.particle_config.rownames, prop, nothing)
             p[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
@@ -113,7 +113,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
         pc[ptype] = p
     end
 
-    return pc
+    return CosmoReaderBase.record_units!(pc, units, unitful)
 end
 
 function _assert_prop_available(c::PropertyConfig, prop)
@@ -224,7 +224,7 @@ function CosmoReaderBase.read_particles(
             end
 
             ind = findfirst(==(propstring), propstrings)
-            prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
+            prop = isnothing(ind) ? propertyidentifier(config.particle_config, propstring) : props[ind]
             vals = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
             rownames = get(config.particle_config.rownames, prop, nothing)
             p[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
@@ -238,7 +238,7 @@ function CosmoReaderBase.read_particles(
         pc[ptype] = p
     end
 
-    return pc
+    return CosmoReaderBase.record_units!(pc, units, unitful)
 end
 
 function CosmoReaderBase.read_particles(
@@ -257,7 +257,8 @@ function CosmoReaderBase.read_particles(
     simunits = config.particle_config.units
     propexp = config.particle_config.dist_exponents
 
-    @assert config.format != 1 "Reading Gadget format 1 snapshots by particle ID is not supported at the moment."
+    config.format isa GadgetFormat1 &&
+        throw(ArgumentError("reading particles by their IDs is not supported for Gadget format 1"))
 
     pc = SimulationParticleCollection(s)
     for (ptype, props_tmp) in typeprops
@@ -278,7 +279,7 @@ function CosmoReaderBase.read_particles(
 
         for (propstring, val) in pairs(pdict)
             ind = findfirst(==(propstring), propstrings)
-            prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
+            prop = isnothing(ind) ? propertyidentifier(config.particle_config, propstring) : props[ind]
             vals = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
             rownames = get(config.particle_config.rownames, prop, nothing)
             p[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
@@ -292,7 +293,7 @@ function CosmoReaderBase.read_particles(
         pc[ptype] = p
     end
 
-    return pc
+    return CosmoReaderBase.record_units!(pc, units, unitful)
 end
 
 function CosmoReaderBase.read_particles(snapshot::GadgetSnapshot, type::Symbol=:type)
@@ -301,17 +302,17 @@ end
 
 
 function _read_particles_from_files(s::GadgetSnapshot, typeprops, nfiles::Integer; kwargs...)
-    nfilesmax = GadgetReader.GadgetIO.read_header(s).num_files
+    nfilesmax = read_header(s).num_files
     return _read_particles_from_files(s, typeprops, 0:(min(nfiles, nfilesmax) - 1); kwargs...)
 end
 
-function _read_particles_from_files(s::GadgetSnapshot, typeprops, files; kwargs...)
+function _read_particles_from_files(s::GadgetSnapshot, typeprops, files; units, unitful, verbose)
     pcs = SimulationParticleCollection[]
     for i in files
         snapfile = has_snapdata(s) ? s.snapbase * ".$i" : nothing
         subfile = has_subdata(s) ? s.subbase * ".$i" : nothing
         sfile = GadgetSnapshot(s.sim, s.id, snapfile, subfile)
-        push!(pcs, read_particles(sfile, typeprops; kwargs...))
+        push!(pcs, read_particles(sfile, typeprops; units, unitful, verbose))
     end
 
     pc = SimulationParticleCollection(s)
@@ -326,7 +327,7 @@ function _read_particles_from_files(s::GadgetSnapshot, typeprops, files; kwargs.
         end
     end
 
-    return pc
+    return CosmoReaderBase.record_units!(pc, units, unitful)
 end
 
 _convert_namedrowarray(a, _) = a
