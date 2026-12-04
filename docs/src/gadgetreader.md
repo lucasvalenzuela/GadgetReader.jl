@@ -128,5 +128,4 @@ create_halo_subhalo_start_indices
 ```@docs
 _get_halo
 _get_subhalo
-_read_halo_subhalo_start_indices
 ```

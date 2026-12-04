@@ -1,13 +1,12 @@
 module GadgetReaderTrees
 
-using ..GadgetReader:
-    GadgetSimulation, GadgetSnapshot, get_haloid, _get_subhalo, _get_subhalo_id, _get_snapparams
+using ..GadgetReader: GadgetSimulation, GadgetSnapshot, get_haloid, _get_subhalo, _get_snapparams
 
 using CosmoReaderBase:
     CosmoReaderBase, AbstractMergerTree, AbstractSimulationMergerTreeNode, SimulationMergerTreeNode
 using CosmoReaderBase: Subhalo, get_simulation, get_snapshot, get_snapshotid
 using CosmoReaderBase.ConfigManager: PropertyConfig
-using GadgetIO: HaloID, read_subfind_header
+using GadgetIO: HaloID
 using LHaloTreeReader: LHaloTreeReader, LHaloTree
 
 """
@@ -75,25 +74,8 @@ function CosmoReaderBase.get_subhalo(
     identifiers::NamedTuple,
 )
     _check_simulation(tree, snapshot)
-    filenr = identifiers.filenr
-    index = identifiers.subhalo_index
-    h = read_subfind_header(snapshot)
-    0 <= filenr < h.num_files || throw(
-        ArgumentError(
-            "file number $filenr is outside of the $(h.num_files) subfind files of snapshot $(snapshot.id)",
-        ),
-    )
-    index >= 0 || throw(ArgumentError("subhalo index $index in file $filenr is negative"))
-    haloid = HaloID(filenr, index + 1)
-    subhalo = _get_subhalo(haloid, snapshot)
-    # the 0-based ID of the first subhalo of the next file, or the number of subhalos for the last file
-    nextstart = filenr == h.num_files - 1 ? h.totsubhalos : _get_subhalo_id(HaloID(filenr + 1, 1), snapshot)
-    CosmoReaderBase.get_id(subhalo) < nextstart || throw(
-        ArgumentError(
-            "subhalo index $index is beyond the subhalos of subfind file $filenr of snapshot $(snapshot.id)",
-        ),
-    )
-    return subhalo
+    # the identifiers are checked against the subfind output when the ID of the subhalo is computed
+    return _get_subhalo(HaloID(identifiers.filenr, identifiers.subhalo_index + 1), snapshot)
 end
 
 function _check_simulation(tree::GadgetMergerTree, snapshot::GadgetSnapshot)

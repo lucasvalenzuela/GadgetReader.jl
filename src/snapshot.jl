@@ -25,13 +25,13 @@ end
 
 @memoize _memoized_read_header(s::GadgetSnapshot) =
     read_header(isnothing(s.snapbase) ? s.subbase : s.snapbase)
-@memoize _memoized_read_subfind_header(s::GadgetSnapshot) =
-    read_subfind_header(isnothing(s.subbase) ? s.snapbase : s.subbase)
 
 GadgetIO.read_header(s::GadgetSnapshot) = @lock MEMOIZE_LOCK _memoized_read_header(s)
-GadgetIO.read_subfind_header(s::GadgetSnapshot) = @lock MEMOIZE_LOCK _memoized_read_subfind_header(s)
+# The header of the subfind output is cached with the other subfind information of the snapshot.
+GadgetIO.read_subfind_header(s::GadgetSnapshot) =
+    has_subdata(s) ? _subfind_info(s).header : read_subfind_header(string(s.snapbase))
 
-CosmoParticles.redshift(s::GadgetSnapshot) = read_header(s).z
+CosmoParticles.redshift(s::GadgetSnapshot) = _get_snapparams(s).z
 
 function CosmoReaderBase.simulation_time_isolated(
     s::GadgetSnapshot;
@@ -64,35 +64,33 @@ function CosmoReaderBase.next_snapshot(s::GadgetSnapshot; kwargs...)
 end
 
 function _read_snapparams(s::GadgetSnapshot)
+    has_snapdata(s) ||
+        has_subdata(s) ||
+        error(
+            "Snapshot $(s.id) of $(CosmoReaderBase.get_name(get_simulation(s))) has no particle or subfind files to " *
+            "read its redshift and little h from",
+        )
     h = read_header(s)
     h0 = CosmoReaderBase.is_cosmological(get_simulation(s)) ? h.h0 : 1
     return CosmoReaderBase.SnapParams{Float64,Float64}(h0, h.z)
 end
 
 # The `CosmoReaderBase.SnapParams` of the snapshot for the conversion of units. They are read from the header of the
-# snapshot the first time they are needed for a snapshot ID and then taken from the cache of the simulation. The
-# header is read while holding the lock of the cache, so that each header is read once.
-function _cached_snapparams(read, sim::GadgetSimulation, snapshotid::Integer)
-    cache = CosmoReaderBase.get_config(sim).cache
-    return @lock cache.lock get!(read, cache.snapparams, Int(snapshotid))
-end
-
+# snapshot the first time they are needed for a snapshot ID and then taken from the cache of the simulation.
 function _get_snapparams(sim::GadgetSimulation, snapshotid::Integer)
-    return _cached_snapparams(sim, snapshotid) do
-        s = get_snapshot(sim, snapshotid)
-        has_snapdata(s) ||
-            has_subdata(s) ||
-            error(
-                "Snapshot $snapshotid of $(CosmoReaderBase.get_name(sim)) has no particle or subfind files to read " *
-                "its redshift and little h from",
-            )
-        return _read_snapparams(s)
-    end
+    cache = CosmoReaderBase.get_config(sim).cache
+    return _cached!(
+        () -> _read_snapparams(get_snapshot(sim, snapshotid)),
+        cache,
+        Val(:snapparams),
+        Int(snapshotid),
+    )
 end
 
 function _get_snapparams(s::GadgetSnapshot)
     s.id isa Integer || return _read_snapparams(s)
-    return _cached_snapparams(() -> _read_snapparams(s), get_simulation(s), s.id)
+    cache = CosmoReaderBase.get_config(get_simulation(s)).cache
+    return _cached!(() -> _read_snapparams(s), cache, Val(:snapparams), Int(s.id))
 end
 
 function Base.:(==)(s1::GadgetSnapshot, s2::GadgetSnapshot)

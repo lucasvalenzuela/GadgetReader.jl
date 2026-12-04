@@ -84,12 +84,25 @@ details.
 struct GadgetFormat2 <: AbstractGadgetFormat end
 
 
+# The header of the subfind output of a snapshot, the numbers of subfind files and of all halos and subhalos, and the
+# 0-based ID of the first halo and subhalo in each subfind file.
+struct SubfindInfo
+    header::SubfindHeader
+    num_files::Int
+    tothalos::Int
+    totsubhalos::Int
+    halo_starts::Vector{Int}
+    subhalo_starts::Vector{Int}
+end
+
 """
     mutable struct GadgetCache
         dir::Union{Nothing,String}
         halo_start_indices::Union{Nothing,Matrix{Int32}}
         subhalo_start_indices::Union{Nothing,Matrix{Int32}}
-        const snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
+        @atomic snapshots::Dict{Int,Any}
+        @atomic subfind::Dict{Int,SubfindInfo}
+        @atomic snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
         const lock::ReentrantLock
         const trees::IdDict{AbstractMergerTreeManager,Any}
         const treelock::ReentrantLock
@@ -107,11 +120,16 @@ The cache can be cleared using [`clear_cache!`](@ref).
   [`create_halo_subhalo_start_indices`](@ref)
   (both are loaded from `dir` when they are first needed; that `dir` has no such file is also stored, so a file
   created later is loaded after [`clear_cache!`](@ref))
-- `snapparams`: the parameters for the unit conversion (little h and redshift) of each snapshot ID that has been
-  converted, filled when they are needed
-- `lock`: lock for accessing `snapparams` and the index matrices, which can be filled by several threads
+- `snapshots`: the snapshot of each snapshot ID, as returned by the snapshot manager
+- `subfind`: the numbers of subfind files, halos, and subhalos of each snapshot ID, and the first IDs of the halos
+  and subhalos in each subfind file
+- `snapparams`: the parameters for the unit conversion (little h and redshift) of each snapshot ID
+- `lock`: lock for filling `snapshots`, `subfind`, `snapparams`, and the index matrices, which can be filled by
+  several threads
 - `trees`: the merger tree read by each merger tree manager, so that a tree is read once and its nodes compare equal
 - `treelock`: lock for accessing `trees`, which is held while a tree is read
+
+The entries of `snapshots`, `subfind`, and `snapparams` are added when they are first needed.
 
 Construct it with `GadgetCache(dir=nothing)`.
 
@@ -121,7 +139,9 @@ mutable struct GadgetCache
     dir::Union{Nothing,String}
     halo_start_indices::Union{Nothing,Matrix{Int32}}
     subhalo_start_indices::Union{Nothing,Matrix{Int32}}
-    const snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
+    @atomic snapshots::Dict{Int,Any}
+    @atomic subfind::Dict{Int,SubfindInfo}
+    @atomic snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
     const lock::ReentrantLock
     const trees::IdDict{AbstractMergerTreeManager,Any}
     const treelock::ReentrantLock
@@ -131,11 +151,37 @@ GadgetCache(dir=nothing) = GadgetCache(
     dir,
     nothing,
     nothing,
+    Dict{Int,Any}(),
+    Dict{Int,SubfindInfo}(),
     Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}(),
     ReentrantLock(),
     IdDict{AbstractMergerTreeManager,Any}(),
     ReentrantLock(),
 )
+
+# The value of `key` in the dictionary in the atomic field `field` of the cache, which `read()` returns if it is not
+# cached yet. The dictionaries are not changed once they are stored in the cache: a new value is added to a copy,
+# which then replaces the dictionary. A cached value is therefore looked up without a lock, and the lock is held only
+# to add a value, which is read once.
+@inline function _cached!(read, cache::GadgetCache, field::Val{F}, key) where {F}
+    val = get(getfield(cache, F, :acquire), key, nothing)
+    isnothing(val) || return val
+    return _add_cached!(read, cache, field, key)
+end
+
+@noinline function _add_cached!(read, cache::GadgetCache, ::Val{F}, key) where {F}
+    return @lock cache.lock begin
+        dict = getfield(cache, F, :acquire)::AbstractDict
+        val = get(dict, key, nothing)
+        if isnothing(val)
+            val = read()
+            newdict = copy(dict)
+            newdict[key] = val
+            setfield!(cache, F, newdict, :release)
+        end
+        val
+    end
+end
 
 """
     GadgetReaderConfig <: AbstractCosmoReaderConfig
@@ -215,6 +261,18 @@ CosmoReaderBase.get_tree(sim::GadgetSimulation; kwargs...) =
 
 function CosmoReaderBase.get_snapshot(sim::GadgetSimulation, snapid)
     CosmoReaderBase.get_config(sim).snapshot_manager.get_snapshot(sim, snapid)
+end
+
+# The snapshots of integer IDs are cached, since merger tree nodes construct the snapshot from its ID.
+function CosmoReaderBase.get_snapshot(sim::GadgetSimulation, snapid::Integer)
+    config = CosmoReaderBase.get_config(sim)
+    id = Int(snapid)
+    return _cached!(
+        () -> config.snapshot_manager.get_snapshot(sim, id),
+        config.cache,
+        Val(:snapshots),
+        id,
+    )::GadgetSnapshot
 end
 
 function CosmoReaderBase.get_nearest_snapshot(sim::GadgetSimulation, z::Real; kwargs...)
@@ -302,7 +360,9 @@ function clear_cache!(cache::GadgetCache)
     @lock cache.lock begin
         cache.halo_start_indices = nothing
         cache.subhalo_start_indices = nothing
-        empty!(cache.snapparams)
+        @atomic cache.snapshots = empty(cache.snapshots)
+        @atomic cache.subfind = empty(cache.subfind)
+        @atomic cache.snapparams = empty(cache.snapparams)
     end
     @lock cache.treelock empty!(cache.trees)
     return cache
