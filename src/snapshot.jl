@@ -66,21 +66,30 @@ function _read_snapparams(s::GadgetSnapshot)
 end
 
 # The `CosmoReaderBase.SnapParams` of the snapshot for the conversion of units. They are read from the header of the
-# snapshot the first time they are needed for a snapshot ID and then taken from the cache of the simulation, so that
-# the snapshot is not constructed again.
-function _get_snapparams(sim::GadgetSimulation, snapshotid::Integer)
+# snapshot the first time they are needed for a snapshot ID and then taken from the cache of the simulation. The
+# header is read while holding the lock of the cache, so that each header is read once.
+function _cached_snapparams(read, sim::GadgetSimulation, snapshotid::Integer)
     cache = CosmoReaderBase.get_config(sim).cache
-    id = Int(snapshotid)
-    params = @lock cache.lock get(cache.snapparams, id, nothing)
-    isnothing(params) || return params
-    # read without holding the lock; another thread may store the same parameters in the meantime
-    params = _read_snapparams(get_snapshot(sim, id))
-    @lock cache.lock cache.snapparams[id] = params
-    return params
+    return @lock cache.lock get!(read, cache.snapparams, Int(snapshotid))
 end
 
-_get_snapparams(s::GadgetSnapshot) =
-    s.id isa Integer ? _get_snapparams(get_simulation(s), s.id) : _read_snapparams(s)
+function _get_snapparams(sim::GadgetSimulation, snapshotid::Integer)
+    return _cached_snapparams(sim, snapshotid) do
+        s = get_snapshot(sim, snapshotid)
+        has_snapdata(s) ||
+            has_subdata(s) ||
+            error(
+                "Snapshot $snapshotid of $(CosmoReaderBase.get_name(sim)) has no particle or subfind files to read " *
+                "its redshift and little h from",
+            )
+        return _read_snapparams(s)
+    end
+end
+
+function _get_snapparams(s::GadgetSnapshot)
+    s.id isa Integer || return _read_snapparams(s)
+    return _cached_snapparams(() -> _read_snapparams(s), get_simulation(s), s.id)
+end
 
 function Base.:(==)(s1::GadgetSnapshot, s2::GadgetSnapshot)
     s1.sim == s2.sim && s1.id == s2.id && s1.snapbase == s2.snapbase && s1.subbase == s2.subbase
