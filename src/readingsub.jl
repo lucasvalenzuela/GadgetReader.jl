@@ -321,7 +321,7 @@ function CosmoReaderBase.read_prop_simunits(
     subbase = string(s.subbase)
 
     haloid = get_haloid(halo)
-    val = read_halo_prop(subbase, propstring, haloid; verbose=false)
+    val = read_halo_prop(subbase, propstring, haloid; verbose)
 
     return val
 end
