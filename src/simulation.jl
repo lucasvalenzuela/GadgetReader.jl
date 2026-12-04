@@ -105,9 +105,11 @@ The cache can be cleared using [`clear_cache!`](@ref).
   [`create_halo_subhalo_start_indices`](@ref)
 - `subhalo_start_indices::Union{Nothing,Matrix{Int32}}`: subhalo index matrix created by
   [`create_halo_subhalo_start_indices`](@ref)
+  (both are loaded from `dir` when they are first needed; that `dir` has no such file is also stored, so a file
+  created later is loaded after [`clear_cache!`](@ref))
 - `snapparams`: the parameters for the unit conversion (little h and redshift) of each snapshot ID that has been
   converted, filled when they are needed
-- `lock`: lock for accessing `snapparams`, which can be filled by several threads
+- `lock`: lock for accessing `snapparams` and the index matrices, which can be filled by several threads
 - `trees`: the merger tree read by each merger tree manager, so that a tree is read once and its nodes compare equal
 - `treelock`: lock for accessing `trees`, which is held while a tree is read
 
@@ -297,9 +299,11 @@ Clears the cached objects from the cache, including the merger trees.
 This is not exported.
 """
 function clear_cache!(cache::GadgetCache)
-    cache.halo_start_indices = nothing
-    cache.subhalo_start_indices = nothing
-    @lock cache.lock empty!(cache.snapparams)
+    @lock cache.lock begin
+        cache.halo_start_indices = nothing
+        cache.subhalo_start_indices = nothing
+        empty!(cache.snapparams)
+    end
     @lock cache.treelock empty!(cache.trees)
     return cache
 end

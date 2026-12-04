@@ -88,19 +88,24 @@ end
 
 # The matrix of the first indices of the halos or subhalos in the cache, which is loaded from the file in the cache
 # directory created by `create_halo_subhalo_start_indices` if it is not loaded yet, or `nothing` if there is none.
-function _cached_halo_start_indices(cache::GadgetCache)
-    inds = cache.halo_start_indices
-    isnothing(inds) || return inds
-    inds = _load_start_indices(cache.dir, "first_indices_halos")
-    cache.halo_start_indices = inds
-    return inds
-end
-function _cached_subhalo_start_indices(cache::GadgetCache)
-    inds = cache.subhalo_start_indices
-    isnothing(inds) || return inds
-    inds = _load_start_indices(cache.dir, "first_indices_subhalos")
-    cache.subhalo_start_indices = inds
-    return inds
+# That there is no file is stored as `NO_START_INDICES`, so that the file is looked for once until `clear_cache!`.
+_cached_halo_start_indices(cache::GadgetCache) =
+    _cached_start_indices(cache, :halo_start_indices, "first_indices_halos")
+_cached_subhalo_start_indices(cache::GadgetCache) =
+    _cached_start_indices(cache, :subhalo_start_indices, "first_indices_subhalos")
+
+const NO_START_INDICES = Matrix{Int32}(undef, 0, 0)
+
+function _cached_start_indices(cache::GadgetCache, field::Symbol, filename)
+    inds = @lock cache.lock begin
+        inds = getfield(cache, field)::Union{Nothing,Matrix{Int32}}
+        if isnothing(inds)
+            inds = something(_load_start_indices(cache.dir, filename), NO_START_INDICES)
+            setfield!(cache, field, inds)
+        end
+        inds
+    end
+    return inds === NO_START_INDICES ? nothing : inds
 end
 
 _load_start_indices(::Nothing, _) = nothing
