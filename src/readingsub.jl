@@ -199,7 +199,8 @@ Creates two files `first_indices_halos` and `first_indices_subhalos` at the dest
 index of halos and subhalos in each snapshot and subfile of the simulation.
 
 If only the simulation is passed, `sim.config.cache.dir` is used as the directory and the path
-is created if it does not exist.
+is created if it does not exist. The cache of the simulation then uses the new files, also if it has looked for
+them before.
 
 The values are saved as an `nsnapshots×nsubfiles` `Matrix{Int32}` and can be read as:
 ```julia
@@ -257,10 +258,25 @@ function create_halo_subhalo_start_indices(sim::GadgetSimulation, destdir)
     write(io_subhalos, Int32(h.num_files))
     write(io_subhalos, nsubhalos)
     close(io_subhalos)
+
+    # the cache loads the new files when it next needs the matrices
+    cache = CosmoReaderBase.get_config(sim).cache
+    @lock cache.lock begin
+        cache.halo_start_indices = nothing
+        cache.subhalo_start_indices = nothing
+    end
+    return nothing
 end
 
-create_halo_subhalo_start_indices(sim::GadgetSimulation) =
-    create_halo_subhalo_start_indices(sim, sim.config.cache.dir)
+function create_halo_subhalo_start_indices(sim::GadgetSimulation)
+    dir = CosmoReaderBase.get_config(sim).cache.dir
+    isnothing(dir) && throw(
+        ArgumentError(
+            "the simulation has no cache directory; pass the directory for the files as the second argument",
+        ),
+    )
+    return create_halo_subhalo_start_indices(sim, dir)
+end
 
 
 function CosmoReaderBase.read_particle_ids(halo::Halo{<:GadgetSnapshot}; verbose=false)
