@@ -13,7 +13,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
     CosmoReaderBase.assert_pos_of_unit_type(upperright, units, unitful)
 
     isnothing(s.snapbase) && error("There is no particle data available for snapshot $(s.id).")
-    snapbase = s.snapbase |> string
+    snapbase = string(s.snapbase)::String
 
     sim = s |> get_simulation
     config = sim |> CosmoReaderBase.get_config
@@ -189,7 +189,7 @@ function CosmoReaderBase.read_particles(
     !isnothing(files) && return _read_particles_from_files(s, typeprops, files; units, unitful, verbose)
 
     isnothing(s.snapbase) && error("There is no particle data available for snapshot $(s.id).")
-    snapbase = s.snapbase |> string
+    snapbase = string(s.snapbase)::String
 
     config = s |> get_simulation |> CosmoReaderBase.get_config
     params = _get_snapparams(s)
@@ -250,7 +250,7 @@ function CosmoReaderBase.read_particles(
     verbose::Bool=false,
 )
     isnothing(s.snapbase) && error("There is no particle data available for snapshot $(s.id).")
-    snapbase = s.snapbase |> string
+    snapbase = string(s.snapbase)::String
 
     config = s |> get_simulation |> CosmoReaderBase.get_config
     params = _get_snapparams(s)
@@ -309,8 +309,8 @@ end
 function _read_particles_from_files(s::GadgetSnapshot, typeprops, files; units, unitful, verbose)
     pcs = SimulationParticleCollection[]
     for i in files
-        snapfile = has_snapdata(s) ? s.snapbase * ".$i" : nothing
-        subfile = has_subdata(s) ? s.subbase * ".$i" : nothing
+        snapfile = has_snapdata(s) ? string(s.snapbase, ".", i) : nothing
+        subfile = has_subdata(s) ? string(s.subbase, ".", i) : nothing
         sfile = GadgetSnapshot(s.sim, s.id, snapfile, subfile)
         push!(pcs, read_particles(sfile, typeprops; units, unitful, verbose))
     end
@@ -336,16 +336,18 @@ _convert_namedrowarray(a, an::NamedRowArray) = NamedRowArray(a, an.rownames)
 
 
 function _set_infolines_format1(snapbase, format::GadgetFormat1)
-    !isnothing(format.infolines) && return format.infolines
+    infolines = format.infolines
+    isnothing(infolines) || return infolines
 
-    format.infolines = _get_default_infolines_format1(
-        read_header(snapbase),
-        format.is_inifile,
-        format.has_chem,
-        format.has_bh,
-    )
+    infolines =
+        format.infolines = _get_default_infolines_format1(
+            read_header(snapbase),
+            format.is_inifile,
+            format.has_chem,
+            format.has_bh,
+        )
 
-    return format.infolines
+    return infolines
 end
 
 function _get_default_infolines_format1(h, is_inifile, has_chem, has_bh)
@@ -390,5 +392,8 @@ function _get_default_infolines_format1(h, is_inifile, has_chem, has_bh)
 end
 
 function _get_infoline_index(prop::AbstractString, infos)
-    findfirst(info -> info.block_name == prop, infos)
+    ind = findfirst(info -> info.block_name == prop, infos)
+    isnothing(ind) &&
+        throw(ArgumentError("the block $prop is not in the info lines of the Gadget format 1 snapshot"))
+    return ind
 end
