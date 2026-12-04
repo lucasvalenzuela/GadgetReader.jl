@@ -1,7 +1,7 @@
 module PoorMansTrees
 
 using CosmoReaderBase
-using CosmoReaderBase: AbstractMergerTree, AbstractMergerTreeNode
+using CosmoReaderBase: AbstractMergerTree, AbstractSimulationMergerTreeNode
 
 """
     struct PoorMansTree{S<:CosmoReaderBase.AbstractCosmoSimulation,D} <: AbstractMergerTree{S}
@@ -19,7 +19,7 @@ struct PoorMansTree{S<:CosmoReaderBase.AbstractCosmoSimulation,D} <: AbstractMer
 end
 
 """
-    struct PoorMansTreeNode{S<:CosmoReaderBase.AbstractCosmoSimulation,D,I1,I2} <: AbstractMergerTreeNode
+    struct PoorMansTreeNode{S<:CosmoReaderBase.AbstractCosmoSimulation,D,I1,I2} <: AbstractSimulationMergerTreeNode
         snap::I1
         id::I2
         tree::PoorMansTree{S,D}
@@ -28,7 +28,7 @@ end
 Simple representative of a subhalo in a given snapshot (similar to `Subhalo`) to be used in a
 [`PoorMansTree`](@ref).
 """
-struct PoorMansTreeNode{S<:CosmoReaderBase.AbstractCosmoSimulation,D,I1,I2} <: AbstractMergerTreeNode
+struct PoorMansTreeNode{S<:CosmoReaderBase.AbstractCosmoSimulation,D,I1,I2} <: AbstractSimulationMergerTreeNode
     snap::I1
     id::I2
     tree::PoorMansTree{S,D}

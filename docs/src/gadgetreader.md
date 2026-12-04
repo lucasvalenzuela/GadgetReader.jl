@@ -87,7 +87,8 @@ DefaultMergerTreeManager.PoorMansTreeManager
 DefaultMergerTreeManager.LHaloOrPoorMansTreeManager
 ```
 
-The `GadgetTrees.jl` merger tree wrapper in `GadgetReader.jl` provides the following types:
+The merger trees created by `L-HaloTree` are read with
+[`LHaloTreeReader.jl`](https://github.com/lucasvalenzuela/LHaloTreeReader.jl) and provided by the following types:
 
 ```@docs
 GadgetReaderTrees.GadgetMergerTree
@@ -95,8 +96,8 @@ GadgetReaderTrees.GadgetMergerTreeNode
 ```
 
 The default LHalo merger tree manager checks for a folder in the simulation directory called `treedata` or
-`treedata.orig` and reads the respective first tree from there if it finds it (in the future, all trees will be
-read when needed, this is still a limitation).
+`treedata.orig` and reads the tree file `trees_<snapnum>.0` from there. Merger trees split over several files are
+not supported.
 
 The `PoorMansTrees.jl` merger tree wrapper in `GadgetReader.jl` provides the following types:
 

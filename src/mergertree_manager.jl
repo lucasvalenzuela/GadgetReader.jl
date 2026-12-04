@@ -1,13 +1,12 @@
 module DefaultMergerTreeManager
 
-import ..GadgetReader
 import ..GadgetReader: GadgetSimulation, AbstractMergerTreeManager
 import ..GadgetReaderTrees: GadgetMergerTree
 import ..PoorMansTrees: PoorMansTree
 import CosmoReaderBase
-using CosmoReaderBase.ConfigManager
-using GadgetTrees
-using Memoize
+using CosmoReaderBase.ConfigManager: PropertyConfig
+using LHaloTreeReader: LHaloTree, read_tree
+using Memoize: @memoize
 
 
 """
@@ -26,23 +25,28 @@ struct LHaloTreeManager <: AbstractMergerTreeManager
     tree_config::PropertyConfig{Symbol}
 end
 
-function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloTreeManager)
-    any(isfile.(joinpath.(sim.dir, ["treedata", "treedata.orig"])))
+# The directory of the merger tree files of the simulation, or `nothing` if there is none.
+function _treedir(sim::GadgetSimulation)
+    for name in ("treedata", "treedata.orig")
+        dir = joinpath(sim.dir, name)
+        isdir(dir) && return dir
+    end
+    return nothing
 end
 
+CosmoReaderBase.has_tree(sim::GadgetSimulation, ::LHaloTreeManager) = !isnothing(_treedir(sim))
+
 @memoize function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose=false)
-    dir = sim.dir
-    if isdir(joinpath(dir, "treedata"))
-        dir = joinpath(dir, "treedata")
-    elseif isdir(joinpath(dir, "treedata.orig"))
-        dir = joinpath(dir, "treedata.orig")
-    else
-        error("No tree available")
-    end
-    filename = readdir(dir; sort=false)[1]
-    filenamebase = split(filename, ".")[1]
-    gadget_tree = read_tree(joinpath(dir, filenamebase * ".0"); global_indices=false, verbose)
-    return GadgetMergerTree(sim, gadget_tree)
+    dir = _treedir(sim)
+    isnothing(dir) && error("There is no merger tree directory treedata or treedata.orig in $(sim.dir)")
+    files = filter(contains(r"^trees_\d+\.\d+$"), readdir(dir))
+    isempty(files) && error("There are no merger tree files trees_<snapnum>.<filenr> in $dir")
+    length(files) == 1 || error(
+        "The merger tree in $dir is split over the files $(join(files, ", ")), " *
+        "but only merger trees in a single file are supported",
+    )
+    lhalotree = read_tree(LHaloTree, joinpath(dir, only(files)); verbose)
+    return GadgetMergerTree(sim, lhalotree, manager.tree_config)
 end
 
 
@@ -62,14 +66,14 @@ struct PoorMansTreeManager <: AbstractMergerTreeManager
     padding::Int32
 end
 
-function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::PoorMansTreeManager)
-    zeropadded = '0'^manager.padding
+function CosmoReaderBase.has_tree(sim::GadgetSimulation, ::PoorMansTreeManager)
     cachedir = CosmoReaderBase.get_config(sim).cache.dir
-    return isfile(joinpath(cachedir, "poormanstree"))
+    return !isnothing(cachedir) && isfile(joinpath(cachedir, "poormanstree"))
 end
 
 @memoize function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::PoorMansTreeManager; kwargs...)
-    @assert CosmoReaderBase.has_tree(sim, manager) "There is no Poor Man's Tree available!"
+    CosmoReaderBase.has_tree(sim, manager) ||
+        error("There is no Poor Man's Tree in the cache directory of the simulation")
 
     cachedir = CosmoReaderBase.get_config(sim).cache.dir
     return PoorMansTree(sim, cachedir, manager.padding)
@@ -111,8 +115,14 @@ function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloOrPoorMan
         CosmoReaderBase.has_tree(sim, manager.poormans_manager)
     elseif type === :lhalotree
         CosmoReaderBase.has_tree(sim, manager.lhalo_manager)
+    else
+        _throw_tree_type(type)
     end
 end
+
+_throw_tree_type(type) = throw(
+    ArgumentError("the tree type has to be nothing, :poormanstree, or :lhalotree, but is $(repr(type))"),
+)
 
 function CosmoReaderBase.get_tree(
     sim::GadgetSimulation,
@@ -130,6 +140,8 @@ function CosmoReaderBase.get_tree(
         CosmoReaderBase.get_tree(sim, manager.poormans_manager; kwargs...)
     elseif type === :lhalotree
         CosmoReaderBase.get_tree(sim, manager.lhalo_manager; kwargs...)
+    else
+        _throw_tree_type(type)
     end
 end
 
