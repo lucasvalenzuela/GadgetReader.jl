@@ -2,8 +2,7 @@ module GadgetReaderTrees
 
 using ..GadgetReader: GadgetSimulation, GadgetSnapshot, get_haloid, _get_subhalo, _get_snapparams
 
-using CosmoReaderBase:
-    CosmoReaderBase, AbstractMergerTree, AbstractSimulationMergerTreeNode, SimulationMergerTreeNode
+using CosmoReaderBase: CosmoReaderBase, AbstractMergerTree, SimulationMergerTreeNode
 using CosmoReaderBase: Subhalo, get_simulation, get_snapshot, get_snapshotid
 using CosmoReaderBase.ConfigManager: PropertyConfig
 using GadgetIO: HaloID
@@ -112,13 +111,8 @@ function CosmoReaderBase.read_prop_simunits(halonodes::AbstractVector{<:GadgetMe
     isempty(halonodes) &&
         throw(ArgumentError("the values of no nodes cannot be read, since their type depends on the nodes"))
     tree = first(halonodes).tree
-    # nodes of different merger trees can name their properties differently
-    all(h -> h.tree === tree, halonodes) || return invoke(
-        CosmoReaderBase.read_prop_simunits,
-        Tuple{AbstractVector{<:AbstractSimulationMergerTreeNode},Any},
-        halonodes,
-        prop,
-    )
+    all(h -> h.tree === tree, halonodes) ||
+        throw(ArgumentError("the nodes have to be nodes of the same merger tree"))
     return _read_field(halonodes, Val(_checked_field(tree, prop)))
 end
 
