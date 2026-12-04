@@ -8,7 +8,6 @@ using ..GadgetReader:
     redshift,
     get_simulation,
     get_snapshotid,
-    simulation_time,
     is_cosmological
 using MappedArrays
 
@@ -185,12 +184,13 @@ function snapshots(sim::GadgetSimulation; rev=false, forcesnap=false, forcesub=f
     return Iterators.map(id -> get_snapshot(sim, id; kwargs...), snapids)
 end
 
-function get_nearest_snapshot(sim::GadgetSimulation, val::Number; kwargs...)
-    if is_cosmological(sim)
-        _get_nearest_snapshot_redshift(sim, val; kwargs...)
-    else
-        _get_nearest_snapshot_time(sim, val; kwargs...)
-    end
+function get_nearest_snapshot(sim::GadgetSimulation, z::Real; kwargs...)
+    is_cosmological(sim) || throw(
+        ArgumentError(
+            "a non-cosmological simulation has no redshifts; use get_nearest_snapshot(sim; time) for the simulation time",
+        ),
+    )
+    return _get_nearest_snapshot_redshift(sim, z; kwargs...)
 end
 
 function _get_nearest_snapshot_redshift(
@@ -212,33 +212,6 @@ function _get_nearest_snapshot_redshift(
     a2 = 1 / (1 + snap_zs[i + 1])
     a = 1 / (1 + z)
     if abs(a1 - a) < abs(a2 - a)
-        return get_snapshot(sim, snapids[i]; kwargs...)
-    else
-        return get_snapshot(sim, snapids[i + 1]; kwargs...)
-    end
-end
-
-function _get_nearest_snapshot_time(
-    sim::GadgetSimulation,
-    time::Number;
-    units=:physical,
-    forcesnap=false,
-    forcesub=false,
-    kwargs...,
-)
-    unitful = !(time isa Real)
-
-    snapids = get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)
-    snap_times = mappedarray(id -> simulation_time(get_snapshot(sim, id; kwargs...); units, unitful), snapids)
-    i = searchsortedlast(snap_times, time)
-
-    # cover border cases
-    i == 0 && return get_snapshot(sim, snapids[1]; kwargs...)
-    i == length(snapids) && return get_snapshot(sim, snapids[end]; kwargs...)
-
-    t1 = snap_times[i]
-    t2 = snap_times[i + 1]
-    if abs(t1 - time) < abs(t2 - time)
         return get_snapshot(sim, snapids[i]; kwargs...)
     else
         return get_snapshot(sim, snapids[i + 1]; kwargs...)
