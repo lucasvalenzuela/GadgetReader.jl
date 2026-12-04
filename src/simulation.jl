@@ -104,7 +104,7 @@ end
         @atomic subfind::Dict{Int,SubfindInfo}
         @atomic snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
         const lock::ReentrantLock
-        const trees::IdDict{AbstractMergerTreeManager,Any}
+        @atomic trees::IdDict{Any,Any}
         const treelock::ReentrantLock
     end
 
@@ -126,8 +126,9 @@ The cache can be cleared using [`clear_cache!`](@ref).
 - `snapparams`: the parameters for the unit conversion (little h and redshift) of each snapshot ID
 - `lock`: lock for filling `snapshots`, `subfind`, `snapparams`, and the index matrices, which can be filled by
   several threads
-- `trees`: the merger tree read by each merger tree manager, so that a tree is read once and its nodes compare equal
-- `treelock`: lock for accessing `trees`, which is held while a tree is read
+- `trees`: the merger trees read by the merger tree managers, by manager or by manager and tree type, so that a tree
+  is read once and its nodes compare equal
+- `treelock`: lock for adding to `trees`, which is held while a tree is read
 
 The entries of `snapshots`, `subfind`, and `snapparams` are added when they are first needed.
 
@@ -143,7 +144,7 @@ mutable struct GadgetCache
     @atomic subfind::Dict{Int,SubfindInfo}
     @atomic snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
     const lock::ReentrantLock
-    const trees::IdDict{AbstractMergerTreeManager,Any}
+    @atomic trees::IdDict{Any,Any}
     const treelock::ReentrantLock
 end
 
@@ -155,27 +156,27 @@ GadgetCache(dir=nothing) = GadgetCache(
     Dict{Int,SubfindInfo}(),
     Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}(),
     ReentrantLock(),
-    IdDict{AbstractMergerTreeManager,Any}(),
+    IdDict{Any,Any}(),
     ReentrantLock(),
 )
 
 # The value of `key` in the dictionary in the atomic field `field` of the cache, which `read()` returns if it is not
 # cached yet. The dictionaries are not changed once they are stored in the cache: a new value is added to a copy,
-# which then replaces the dictionary. A cached value is therefore looked up without a lock, and the lock is held only
+# which then replaces the dictionary. A cached value is therefore looked up without a lock, and `lock` is held only
 # to add a value, which is read once.
-@inline function _cached!(read, cache::GadgetCache, field::Val{F}, key) where {F}
+@inline function _cached!(read, cache::GadgetCache, field::Val{F}, key, lock=cache.lock) where {F}
     val = get(getfield(cache, F, :acquire), key, nothing)
     isnothing(val) || return val
-    return _add_cached!(read, cache, field, key)
+    return _add_cached!(read, cache, field, key, lock)
 end
 
-@noinline function _add_cached!(read, cache::GadgetCache, ::Val{F}, key) where {F}
-    return @lock cache.lock begin
-        dict = getfield(cache, F, :acquire)::AbstractDict
-        val = get(dict, key, nothing)
+@noinline function _add_cached!(read, cache::GadgetCache, ::Val{F}, key, lock) where {F}
+    return @lock lock begin
+        val = get(getfield(cache, F, :acquire)::AbstractDict, key, nothing)
         if isnothing(val)
             val = read()
-            newdict = copy(dict)
+            # `read` can add values to the same dictionary, e.g., a merger tree read through another manager
+            newdict = copy(getfield(cache, F, :acquire)::AbstractDict)
             newdict[key] = val
             setfield!(cache, F, newdict, :release)
         end
@@ -364,7 +365,7 @@ function clear_cache!(cache::GadgetCache)
         @atomic cache.subfind = empty(cache.subfind)
         @atomic cache.snapparams = empty(cache.snapparams)
     end
-    @lock cache.treelock empty!(cache.trees)
+    @lock cache.treelock @atomic cache.trees = empty(cache.trees)
     return cache
 end
 
