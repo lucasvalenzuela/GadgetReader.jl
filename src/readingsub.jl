@@ -238,7 +238,7 @@ end
 @memoize function _read_halo_subhalo_start_indices_arrays(s::GadgetSnapshot)
     h1 = read_subfind_header(s.subbase)
     nfiles = h1.num_files
-    nfiles == 1 && return Int64[0]
+    nfiles == 1 && return Int64[0], Int64[0], [0]
 
     nhalos = Vector{Int64}(undef, nfiles)
     nsubhalos = Vector{Int64}(undef, nfiles)
