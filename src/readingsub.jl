@@ -435,10 +435,30 @@ function _get_halo_config(
     return c.subhalo_config
 end
 
+# The first indices of the halos or subhalos in each subfind file of the snapshot, from the cache of the simulation if
+# it holds them, else read from the headers of all subfind files.
+function _all_start_indices(halos::AbstractHalos, s::GadgetSnapshot, config)
+    inds =
+        halos isa Halos ? _cached_halo_start_indices(config.cache) :
+        _cached_subhalo_start_indices(config.cache)
+    isnothing(inds) || return view(inds, s.id + 1, :)
+    nhalos, nsubhalos = _read_halo_subhalo_start_indices(s)
+    return halos isa Halos ? nhalos : nsubhalos
+end
+
+# The HaloID of the halo with the 0-based ID `id`, given the first indices of the halos in each subfind file.
+function _haloid_from_start_indices(id, starts)
+    ind = searchsortedlast(starts, id)
+    return HaloID(ind - 1, id - starts[ind] + 1)
+end
+
+# Reads the properties of all halos or subhalos (`ids === nothing`) or of those with the IDs `ids`, in their order.
+# The halos hold their IDs as `:id` and their `GadgetIO.HaloID`s as `:haloid`.
 function _read_halos!(
     halos::AbstractHalos,
     s::GadgetSnapshot,
     props::AbstractVector{Symbol},
+    ids::Union{Nothing,AbstractVector},
     config;
     units::Symbol=:physical,
     unitful::Bool=false,
@@ -451,32 +471,38 @@ function _read_halos!(
     simunits = halo_config.units
     propexp = halo_config.dist_exponents
 
-    # preallocate Dict (for thread-safe behavior)
-    for prop in props
-        halos[prop] = nothing
+    h = read_subfind_header(s)
+    total = halos isa Halos ? h.tothalos : h.totsubhalos
+    what = halos isa Halos ? "halo" : "subhalo"
+    if isnothing(ids)
+        haloids_of = 0:(total - 1)
+    else
+        foreach(id -> _check_id(id, total, what, s), ids)
+        haloids_of = ids
     end
+    starts = _all_start_indices(halos, s, config)
+    haloids = HaloID[_haloid_from_start_indices(id, starts) for id in haloids_of]
 
-    addid = :id in props
-    # preallocate for thread-safe behavior
-    addid && (halos[:haloid] = nothing)
-
-    Threads.@threads for prop in filter(!=(:id), props)
+    # each task writes the values of one property into its own slot
+    readprops = filter(!=(:id), props)
+    vals = Vector{Any}(undef, length(readprops))
+    Threads.@threads for i in eachindex(readprops, vals)
+        prop = readprops[i]
         propstring = halo_config[prop]
-
-        if (haskey(halos, :haloid) && !isnothing(halos[:haloid])) || !addid
-            val = read_subfind(subbase, propstring)
-        else
-            val, halos[:haloid] = read_subfind(subbase, propstring; return_haloid=true)
-        end
-
-        vals = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
+        val =
+            isnothing(ids) ? read_subfind(subbase, propstring) :
+            read_subfind(subbase, propstring, ids; verbose)
+        val = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
         rownames = get(halo_config.rownames, prop, nothing)
-        halos[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
+        vals[i] = isnothing(rownames) ? val : NamedRowArray(val, rownames)
     end
 
     # the IDs are the 0-based indices of the (sub)halos in the snapshot
-    h = read_subfind_header(s)
-    halos[:id] = collect(0:((halos isa Halos ? h.tothalos : h.totsubhalos) - 1))
+    halos[:id] = collect(haloids_of)
+    halos[:haloid] = haloids
+    for (prop, val) in zip(readprops, vals)
+        halos[prop] = val
+    end
 
     return halos
 end
@@ -484,58 +510,13 @@ end
 function CosmoReaderBase.read_halos(snapshot::GadgetSnapshot, props::AbstractVector{Symbol}; kwargs...)
     halos = Halos(snapshot)
     config = snapshot |> get_simulation |> CosmoReaderBase.get_config
-    return _read_halos!(halos, snapshot, props, config; kwargs...)
+    return _read_halos!(halos, snapshot, props, nothing, config; kwargs...)
 end
 
 function CosmoReaderBase.read_subhalos(snapshot::GadgetSnapshot, props::AbstractVector{Symbol}; kwargs...)
     subhalos = Subhalos(snapshot)
     config = snapshot |> get_simulation |> CosmoReaderBase.get_config
-    return _read_halos!(subhalos, snapshot, props, config; kwargs...)
-end
-
-function _read_halos!(
-    halos::AbstractHalos,
-    s::GadgetSnapshot,
-    props::AbstractVector{Symbol},
-    ids::AbstractVector,
-    config;
-    units::Symbol=:physical,
-    unitful::Bool=false,
-    verbose::Bool=false,
-)
-    subbase = string(s.subbase)::String
-
-    params = _get_snapparams(s)
-    halo_config = _get_halo_config(halos, config)
-    simunits = halo_config.units
-    propexp = halo_config.dist_exponents
-
-    # preallocate Dict (for thread-safe behavior)
-    for prop in props
-        halos[prop] = nothing
-    end
-
-    addid = :id in props
-    # preallocate for thread-safe behavior
-    addid && (halos[:haloid] = nothing)
-
-    Threads.@threads for prop in filter(!=(:id), props)
-        propstring = halo_config[prop]
-
-        if (haskey(halos, :haloid) && !isnothing(halos[:haloid])) || !addid
-            val = read_subfind(subbase, propstring, ids; verbose)
-        else
-            val, halos[:haloid] = read_subfind(subbase, propstring, ids; verbose, return_haloid=true)
-        end
-
-        vals = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
-        rownames = get(halo_config.rownames, prop, nothing)
-        halos[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
-    end
-
-    halos[:id] = collect(ids)
-
-    return halos
+    return _read_halos!(subhalos, snapshot, props, nothing, config; kwargs...)
 end
 
 function CosmoReaderBase.read_halos(
