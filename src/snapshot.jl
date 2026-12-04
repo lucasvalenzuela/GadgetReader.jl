@@ -68,6 +68,9 @@ function Base.:(==)(s1::GadgetSnapshot, s2::GadgetSnapshot)
     s1.sim == s2.sim && s1.id == s2.id && s1.snapbase == s2.snapbase && s1.subbase == s2.subbase
 end
 
+Base.hash(s::GadgetSnapshot, h::UInt) =
+    hash(s.subbase, hash(s.snapbase, hash(s.id, hash(s.sim, hash(:GadgetSnapshot, h)))))
+
 function Base.show(io::IO, mime::MIME"text/plain", s::GadgetSnapshot)
     printstyled(io, "Snapshot $(s.id)"; bold=true)
     sim = get_simulation(s)
