@@ -6,7 +6,6 @@ import ..PoorMansTrees: PoorMansTree
 import CosmoReaderBase
 using CosmoReaderBase.ConfigManager: PropertyConfig
 using LHaloTreeReader: LHaloTree, read_tree
-using Memoize: @memoize
 
 
 """
@@ -36,7 +35,17 @@ end
 
 CosmoReaderBase.has_tree(sim::GadgetSimulation, ::LHaloTreeManager) = !isnothing(_treedir(sim))
 
-@memoize function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose=false)
+# The merger tree of the manager in the cache of the simulation, which `read` reads if it is not cached yet. The lock
+# is held while the tree is read, so that it is read once and all its nodes belong to the same tree object.
+function _cached_tree(read, sim::GadgetSimulation, manager::AbstractMergerTreeManager)
+    cache = CosmoReaderBase.get_config(sim).cache
+    return @lock cache.treelock get!(read, cache.trees, manager)
+end
+
+CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose=false) =
+    _cached_tree(() -> _read_lhalotree(sim, manager; verbose), sim, manager)
+
+function _read_lhalotree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose)
     dir = _treedir(sim)
     isnothing(dir) && error("There is no merger tree directory treedata or treedata.orig in $(sim.dir)")
     files = filter(contains(r"^trees_\d+\.\d+$"), readdir(dir))
@@ -71,12 +80,14 @@ function CosmoReaderBase.has_tree(sim::GadgetSimulation, ::PoorMansTreeManager)
     return !isnothing(cachedir) && isfile(joinpath(cachedir, "poormanstree"))
 end
 
-@memoize function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::PoorMansTreeManager; kwargs...)
-    CosmoReaderBase.has_tree(sim, manager) ||
-        error("There is no Poor Man's Tree in the cache directory of the simulation")
-
-    cachedir = CosmoReaderBase.get_config(sim).cache.dir
-    return PoorMansTree(sim, cachedir, manager.padding)
+# `verbose` is accepted like for the other managers; the tree is not read from files when it is created.
+function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::PoorMansTreeManager; verbose=false)
+    return _cached_tree(sim, manager) do
+        CosmoReaderBase.has_tree(sim, manager) ||
+            error("There is no Poor Man's Tree in the cache directory of the simulation")
+        cachedir = CosmoReaderBase.get_config(sim).cache.dir
+        return PoorMansTree(sim, cachedir, manager.padding)
+    end
 end
 
 

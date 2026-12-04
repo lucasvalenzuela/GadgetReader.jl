@@ -91,6 +91,8 @@ struct GadgetFormat2 <: AbstractGadgetFormat end
         subhalo_start_indices::Union{Nothing,Matrix{Int32}}
         const snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
         const lock::ReentrantLock
+        const trees::IdDict{AbstractMergerTreeManager,Any}
+        const treelock::ReentrantLock
     end
 
 Struct that holds the cached objects of a simulation and where they can be read from.
@@ -106,6 +108,8 @@ The cache can be cleared using [`clear_cache!`](@ref).
 - `snapparams`: the parameters for the unit conversion (little h and redshift) of each snapshot ID that has been
   converted, filled when they are needed
 - `lock`: lock for accessing `snapparams`, which can be filled by several threads
+- `trees`: the merger tree read by each merger tree manager, so that a tree is read once and its nodes compare equal
+- `treelock`: lock for accessing `trees`, which is held while a tree is read
 
 Construct it with `GadgetCache(dir=nothing)`.
 
@@ -117,6 +121,8 @@ mutable struct GadgetCache
     subhalo_start_indices::Union{Nothing,Matrix{Int32}}
     const snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
     const lock::ReentrantLock
+    const trees::IdDict{AbstractMergerTreeManager,Any}
+    const treelock::ReentrantLock
 end
 
 GadgetCache(dir=nothing) = GadgetCache(
@@ -124,6 +130,8 @@ GadgetCache(dir=nothing) = GadgetCache(
     nothing,
     nothing,
     Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}(),
+    ReentrantLock(),
+    IdDict{AbstractMergerTreeManager,Any}(),
     ReentrantLock(),
 )
 
@@ -284,7 +292,7 @@ end
     clear_cache!(cache::GadgetCache)
     clear_cache!(cache::GadgetSimulation)
 
-Clears the cached objects from the cache.
+Clears the cached objects from the cache, including the merger trees.
 
 This is not exported.
 """
@@ -292,6 +300,7 @@ function clear_cache!(cache::GadgetCache)
     cache.halo_start_indices = nothing
     cache.subhalo_start_indices = nothing
     @lock cache.lock empty!(cache.snapparams)
+    @lock cache.treelock empty!(cache.trees)
     return cache
 end
 
