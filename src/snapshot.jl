@@ -59,10 +59,28 @@ function CosmoReaderBase.next_snapshot(s::GadgetSnapshot; kwargs...)
     CosmoReaderBase.get_config(sim).snapshot_manager.next_snapshot(s; kwargs...)
 end
 
-function _get_snapparams(s::GadgetSnapshot)
-    h0 = CosmoReaderBase.is_cosmological(get_simulation(s)) ? read_header(s).h0 : 1
-    return CosmoReaderBase.SnapParams(h0, redshift(s))
+function _read_snapparams(s::GadgetSnapshot)
+    h = read_header(s)
+    h0 = CosmoReaderBase.is_cosmological(get_simulation(s)) ? h.h0 : 1
+    return CosmoReaderBase.SnapParams{Float64,Float64}(h0, h.z)
 end
+
+# The `CosmoReaderBase.SnapParams` of the snapshot for the conversion of units. They are read from the header of the
+# snapshot the first time they are needed for a snapshot ID and then taken from the cache of the simulation, so that
+# the snapshot is not constructed again.
+function _get_snapparams(sim::GadgetSimulation, snapshotid::Integer)
+    cache = CosmoReaderBase.get_config(sim).cache
+    id = Int(snapshotid)
+    params = @lock cache.lock get(cache.snapparams, id, nothing)
+    isnothing(params) || return params
+    # read without holding the lock; another thread may store the same parameters in the meantime
+    params = _read_snapparams(get_snapshot(sim, id))
+    @lock cache.lock cache.snapparams[id] = params
+    return params
+end
+
+_get_snapparams(s::GadgetSnapshot) =
+    s.id isa Integer ? _get_snapparams(get_simulation(s), s.id) : _read_snapparams(s)
 
 function Base.:(==)(s1::GadgetSnapshot, s2::GadgetSnapshot)
     s1.sim == s2.sim && s1.id == s2.id && s1.snapbase == s2.snapbase && s1.subbase == s2.subbase

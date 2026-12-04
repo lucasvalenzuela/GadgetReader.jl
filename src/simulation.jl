@@ -85,6 +85,8 @@ struct GadgetFormat2 <: AbstractGadgetFormat end
         dir::Union{Nothing,String}
         halo_start_indices::Union{Nothing,Matrix{Int32}}
         subhalo_start_indices::Union{Nothing,Matrix{Int32}}
+        const snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
+        const lock::ReentrantLock
     end
 
 Struct that holds the cached objects of a simulation and where they can be read from.
@@ -97,6 +99,11 @@ The cache can be cleared using [`clear_cache!`](@ref).
   [`create_halo_subhalo_start_indices`](@ref)
 - `subhalo_start_indices::Union{Nothing,Matrix{Int32}}`: subhalo index matrix created by
   [`create_halo_subhalo_start_indices`](@ref)
+- `snapparams`: the parameters for the unit conversion (little h and redshift) of each snapshot ID that has been
+  converted, filled when they are needed
+- `lock`: lock for accessing `snapparams`, which can be filled by several threads
+
+Construct it with `GadgetCache(dir=nothing)`.
 
 This is not exported.
 """
@@ -104,9 +111,17 @@ mutable struct GadgetCache
     dir::Union{Nothing,String}
     halo_start_indices::Union{Nothing,Matrix{Int32}}
     subhalo_start_indices::Union{Nothing,Matrix{Int32}}
+    const snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
+    const lock::ReentrantLock
 end
 
-GadgetCache(dir=nothing) = GadgetCache(dir, nothing, nothing)
+GadgetCache(dir=nothing) = GadgetCache(
+    dir,
+    nothing,
+    nothing,
+    Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}(),
+    ReentrantLock(),
+)
 
 """
     GadgetReaderConfig <: AbstractCosmoReaderConfig
@@ -268,6 +283,7 @@ This is not exported.
 function clear_cache!(cache::GadgetCache)
     cache.halo_start_indices = nothing
     cache.subhalo_start_indices = nothing
+    @lock cache.lock empty!(cache.snapparams)
     return cache
 end
 
