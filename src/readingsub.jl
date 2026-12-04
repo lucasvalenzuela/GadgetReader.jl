@@ -369,11 +369,7 @@ function CosmoReaderBase.read_prop_simunits(halo::AbstractHalo{<:GadgetSnapshot}
 
     halo_config = _get_halo_config(halo)
     rownames = get(halo_config.rownames, prop, nothing)
-    val = isnothing(rownames) ? val : NamedRowArray(val, rownames)
-
-    # does not have to save copy since conversion copies the value later
-    halo.props[prop] = val
-    return val
+    return isnothing(rownames) ? val : NamedRowArray(val, rownames)
 end
 
 function CosmoReaderBase.read_prop_simunits(
@@ -473,6 +469,7 @@ function _read_halos!(
     addid = false
     if :id in props
         addid = true
+        props = copy(props)
         deleteat!(props, findfirst(==(:id), props))
         halos[:haloid] = nothing # preallocate for thread-safe
     end
