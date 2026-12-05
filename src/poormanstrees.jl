@@ -67,8 +67,6 @@ CosmoReaderBase.read_prop_simunits(::PoorMansTreeNode, prop) = _throw_no_props()
 CosmoReaderBase.convert_halonode_prop(val, prop, ::PoorMansTree, snapshotid; units::Symbol, unitful::Bool) =
     _throw_no_props()
 
-CosmoReaderBase.get_subhalo(h::PoorMansTreeNode) = Subhalo(get_snapshot(h), h.id)
-
 function CosmoReaderBase.get_tree_node(tree::PoorMansTree, h::Subhalo)
     snapshot = get_snapshot(h)
     get_simulation(snapshot) == tree.simulation ||
