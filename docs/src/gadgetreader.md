@@ -56,7 +56,7 @@ has_subdata
 ## Reading particles
 
 ```@docs
-CosmoReaderBase.read_particles(::GadgetSimulation, ::AbstractVector{<:Union{Tuple,Pair}})
+CosmoReaderBase.read_particles(::GadgetSnapshot, ::AbstractVector{<:Union{Tuple,Pair}})
 ```
 
 
