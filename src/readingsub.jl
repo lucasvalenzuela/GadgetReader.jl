@@ -475,6 +475,7 @@ function _get_halo_config(
 end
 
 # Reads the properties of all halos or subhalos (`ids === nothing`) or of those with the IDs `ids`, in their order.
+# The IDs can be unsorted and repeated.
 # The halos hold their IDs as `:id` and their `GadgetIO.HaloID`s as `:haloid`.
 function _read_halos!(
     halos::AbstractHalos,
@@ -497,33 +498,26 @@ function _read_halos!(
     total = halos isa Halos ? h.tothalos : h.totsubhalos
     what = halos isa Halos ? "halo" : "subhalo"
     field = halos isa Halos ? Val(:halos) : Val(:subhalos)
+    readprops = filter(prop -> prop !== :id && prop !== :haloid, props)
+    propstrings = String[halo_config[prop] for prop in readprops]
+
     if isnothing(ids)
-        haloids_of = 0:(total - 1)
+        idvals = 0:(total - 1)
+        haloids = _haloids_from_ids(s, idvals, field)
+        vals = _read_subfind_all(subbase, propstrings)
     else
         foreach(id -> _check_id(id, total, what, s), ids)
-        haloids_of = ids
-    end
-    haloids = _haloids_from_ids(s, haloids_of, field)
-
-    # each task writes the values of one property into its own slot
-    readprops = filter(!=(:id), props)
-    vals = Vector{Any}(undef, length(readprops))
-    Threads.@threads for i in eachindex(readprops, vals)
-        prop = readprops[i]
-        propstring = halo_config[prop]
-        val =
-            isnothing(ids) ? read_subfind(subbase, propstring) :
-            read_subfind(subbase, propstring, ids; verbose)
-        val = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
-        rownames = get(halo_config.rownames, prop, nothing)
-        vals[i] = isnothing(rownames) ? val : NamedRowArray(val, rownames)
+        idvals = ids
+        haloids, vals = _read_subfind_ids(subbase, propstrings, ids, s, field; verbose)
     end
 
     # the IDs are the 0-based indices of the (sub)halos in the snapshot
-    halos[:id] = collect(haloids_of)
+    halos[:id] = collect(idvals)
     halos[:haloid] = haloids
     for (prop, val) in zip(readprops, vals)
-        halos[prop] = val
+        val = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
+        rownames = get(halo_config.rownames, prop, nothing)
+        halos[prop] = isnothing(rownames) ? val : NamedRowArray(val, rownames)
     end
 
     return halos
@@ -561,4 +555,67 @@ function CosmoReaderBase.read_subhalos(
     subhalos = Subhalos(snapshot)
     config = snapshot |> get_simulation |> CosmoReaderBase.get_config
     return _read_halos!(subhalos, snapshot, props, ids, config; kwargs...)
+end
+
+# The values of the blocks `propstrings` of all halos or subhalos.
+function _read_subfind_all(subbase, propstrings)
+    # each task writes the values of one block into its own slot
+    vals = Vector{Any}(undef, length(propstrings))
+    Threads.@threads for i in eachindex(propstrings, vals)
+        vals[i] = read_subfind(subbase, propstrings[i])
+    end
+    return vals
+end
+
+# The HaloIDs of the halos or subhalos with the 0-based IDs `ids` and the values of the blocks `propstrings` of them,
+# in the order of `ids`. All blocks are read at once at the positions in the files that the HaloIDs give.
+function _read_subfind_ids(subbase, propstrings, ids, s::GadgetSnapshot, field::Val; verbose)
+    sortedids = issorted(ids) && allunique(ids) ? ids : sort!(unique(ids))
+    sortedhaloids = _haloids_from_ids(s, sortedids, field)
+    parttype = _subfind_parttype(subbase, propstrings)
+    read_positions = _read_positions(sortedhaloids)
+    data =
+        isempty(propstrings) ? Dict{String,Any}() :
+        read_blocks_filtered(subbase, copy(propstrings); read_positions, parttype, verbose)
+    vals = Any[data[propstring] for propstring in propstrings]
+    sortedids === ids && return sortedhaloids, vals
+    inds = [searchsortedfirst(sortedids, id) for id in ids]
+    return sortedhaloids[inds], Any[ndims(val) == 1 ? val[inds] : val[:, inds] for val in vals]
+end
+
+# The particle type under which the blocks are stored in the subfind files, which is the same for all blocks of halos
+# or of subhalos.
+function _subfind_parttype(subbase, propstrings)
+    isempty(propstrings) && return 0
+    info = read_info(isfile(subbase) ? subbase : string(subbase, ".0"))
+    parttypes = map(propstrings) do propstring
+        i = findfirst(line -> line.block_name == propstring, info)
+        isnothing(i) && throw(ArgumentError("the block $propstring is not in the subfind files $subbase"))
+        return findfirst(==(1), info[i].is_present) - 1
+    end
+    allequal(parttypes) || throw(
+        ArgumentError(
+            "the blocks $(join(propstrings, ", ")) belong to different types of halos in the subfind files",
+        ),
+    )
+    return first(parttypes)
+end
+
+# The positions to read in each subfind file in the format of `GadgetIO.read_blocks_filtered`, i.e., the 0-based
+# indices at which runs of consecutive halos start and the lengths of the runs, for the HaloIDs sorted by file and
+# index.
+function _read_positions(haloids::AbstractVector{HaloID})
+    read_positions = Dict{Any,Any}("N_part" => length(haloids))
+    for haloid in haloids
+        positions = get!(() -> Dict("index" => Int[], "n_to_read" => Int[]), read_positions, haloid.file)
+        index = positions["index"]
+        n_to_read = positions["n_to_read"]
+        if !isempty(index) && last(index) + last(n_to_read) == haloid.id - 1
+            n_to_read[end] += 1
+        else
+            push!(index, haloid.id - 1)
+            push!(n_to_read, 1)
+        end
+    end
+    return read_positions
 end
