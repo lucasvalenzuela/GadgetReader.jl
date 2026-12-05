@@ -84,16 +84,21 @@ details.
 struct GadgetFormat2 <: AbstractGadgetFormat end
 
 
-# The header of the subfind output of a snapshot, the numbers of subfind files and of all halos and subhalos, and the
-# 0-based ID of the first halo and subhalo in each subfind file.
-struct SubfindInfo
-    header::SubfindHeader
-    num_files::Int
-    tothalos::Int
-    totsubhalos::Int
-    halo_starts::Vector{Int}
-    subhalo_starts::Vector{Int}
+# The 0-based IDs of the first halo and subhalo in each subfind file of a snapshot. Unless they are taken from the
+# matrices created by `create_halo_subhalo_start_indices`, they are read from the headers of the files in the order of
+# the files and only as far as they are needed. The first IDs of the files `0:nknown-1` are known. `halos` and
+# `subhalos` have one entry per file and are set before `nknown` becomes positive, and their entries are not changed
+# once they are known, so that known entries are read without a lock. `lock` is held to read more headers.
+mutable struct StartIndices
+    halos::Vector{Int}
+    subhalos::Vector{Int}
+    @atomic nknown::Int
+    const lock::ReentrantLock
 end
+
+StartIndices() = StartIndices(Int[], Int[], 0, ReentrantLock())
+StartIndices(halos::Vector{Int}, subhalos::Vector{Int}) =
+    StartIndices(halos, subhalos, length(halos), ReentrantLock())
 
 """
     mutable struct GadgetCache
@@ -101,7 +106,8 @@ end
         halo_start_indices::Union{Nothing,Matrix{Int32}}
         subhalo_start_indices::Union{Nothing,Matrix{Int32}}
         @atomic snapshots::Dict{Int,Any}
-        @atomic subfind::Dict{Int,SubfindInfo}
+        @atomic subfindheaders::Dict{Int,SubfindHeader}
+        @atomic startindices::Dict{Int,StartIndices}
         @atomic snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
         const lock::ReentrantLock
         @atomic trees::IdDict{Any,Any}
@@ -121,16 +127,17 @@ The cache can be cleared using [`clear_cache!`](@ref).
   (both are loaded from `dir` when they are first needed; that `dir` has no such file is also stored, so a file
   created later is loaded after [`clear_cache!`](@ref))
 - `snapshots`: the snapshot of each snapshot ID, as returned by the snapshot manager
-- `subfind`: the numbers of subfind files, halos, and subhalos of each snapshot ID, and the first IDs of the halos
-  and subhalos in each subfind file
+- `subfindheaders`: the header of the subfind output of each snapshot ID
+- `startindices`: the first IDs of the halos and subhalos in each subfind file of each snapshot ID, which are read
+  from the headers of the subfind files as far as they are needed
 - `snapparams`: the parameters for the unit conversion (little h and redshift) of each snapshot ID
-- `lock`: lock for filling `snapshots`, `subfind`, `snapparams`, and the index matrices, which can be filled by
+- `lock`: lock for filling `snapshots`, `subfindheaders`, `startindices`, `snapparams`, and the index matrices, which can be filled by
   several threads
 - `trees`: the merger trees read by the merger tree managers, by manager or by manager and tree type, so that a tree
   is read once and its nodes compare equal
 - `treelock`: lock for adding to `trees`, which is held while a tree is read
 
-The entries of `snapshots`, `subfind`, and `snapparams` are added when they are first needed.
+The entries of `snapshots`, `subfindheaders`, `startindices`, and `snapparams` are added when they are first needed.
 
 Construct it with `GadgetCache(dir=nothing)`.
 
@@ -141,7 +148,8 @@ mutable struct GadgetCache
     halo_start_indices::Union{Nothing,Matrix{Int32}}
     subhalo_start_indices::Union{Nothing,Matrix{Int32}}
     @atomic snapshots::Dict{Int,Any}
-    @atomic subfind::Dict{Int,SubfindInfo}
+    @atomic subfindheaders::Dict{Int,SubfindHeader}
+    @atomic startindices::Dict{Int,StartIndices}
     @atomic snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
     const lock::ReentrantLock
     @atomic trees::IdDict{Any,Any}
@@ -153,7 +161,8 @@ GadgetCache(dir=nothing) = GadgetCache(
     nothing,
     nothing,
     Dict{Int,Any}(),
-    Dict{Int,SubfindInfo}(),
+    Dict{Int,SubfindHeader}(),
+    Dict{Int,StartIndices}(),
     Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}(),
     ReentrantLock(),
     IdDict{Any,Any}(),
@@ -362,7 +371,8 @@ function clear_cache!(cache::GadgetCache)
         cache.halo_start_indices = nothing
         cache.subhalo_start_indices = nothing
         @atomic cache.snapshots = empty(cache.snapshots)
-        @atomic cache.subfind = empty(cache.subfind)
+        @atomic cache.subfindheaders = empty(cache.subfindheaders)
+        @atomic cache.startindices = empty(cache.startindices)
         @atomic cache.snapparams = empty(cache.snapparams)
     end
     @lock cache.treelock @atomic cache.trees = empty(cache.trees)

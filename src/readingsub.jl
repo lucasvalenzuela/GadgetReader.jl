@@ -14,8 +14,6 @@
 
 # get_haloid(halo::Halo{<:GadgetSnapshot}; verbose=false) = get_haloid(halo, "FSUB"; verbose)
 # get_haloid(halo::Subhalo{<:GadgetSnapshot}; verbose=false) = get_haloid(halo, "GRNR"; verbose)
-_get_haloid(halo::Halo{<:GadgetSnapshot}) = _get_halo_haloid(halo.id, get_snapshot(halo))
-_get_haloid(halo::Subhalo{<:GadgetSnapshot}) = _get_subhalo_haloid(halo.id, get_snapshot(halo))
 
 
 """
@@ -30,7 +28,7 @@ This is not exported.
 """
 function get_haloid(halo::AbstractHalo{<:GadgetSnapshot})
     if haskey(halo.props, :haloid)
-        haloid = halo.props[:haloid]
+        haloid = halo.props[:haloid]::HaloID
     else
         haloid = _get_haloid(halo)
         halo.props[:haloid] = haloid
@@ -39,47 +37,148 @@ function get_haloid(halo::AbstractHalo{<:GadgetSnapshot})
     return haloid
 end
 
-# The subfind information of the snapshot, which is read the first time it is needed for a snapshot ID and then taken
-# from the cache of the simulation. Snapshots of the same ID have the same subfind output.
-function _subfind_info(s::GadgetSnapshot)
+# The header of the subfind output of the snapshot, which is read the first time it is needed for a snapshot ID and
+# then taken from the cache of the simulation. Snapshots of the same ID have the same subfind output.
+function _subfind_header(s::GadgetSnapshot)
+    _check_subdata(s)
+    s.id isa Integer || return _read_subfind_header(s)
     cache = CosmoReaderBase.get_config(get_simulation(s)).cache
-    s.id isa Integer || return _read_subfind_info(s, cache)
-    return _cached!(() -> _read_subfind_info(s, cache), cache, Val(:subfind), Int(s.id))
+    return _cached!(() -> _read_subfind_header(s), cache, Val(:subfindheaders), Int(s.id))
 end
 
-function _read_subfind_info(s::GadgetSnapshot, cache::GadgetCache)
+_read_subfind_header(s::GadgetSnapshot) = read_subfind_header(string(s.subbase)::String)
+
+function _check_subdata(s::GadgetSnapshot)
     has_subdata(s) || throw(ArgumentError("snapshot $(s.id) has no subfind output"))
-    subbase = string(s.subbase)::String
-    h = read_subfind_header(subbase)
-    nfiles = Int(h.num_files)
-    halo_starts = _start_indices_row(_cached_halo_start_indices(cache), s.id, nfiles)
-    subhalo_starts = _start_indices_row(_cached_subhalo_start_indices(cache), s.id, nfiles)
-    if isnothing(halo_starts) || isnothing(subhalo_starts)
-        halo_starts, subhalo_starts = _read_start_indices(subbase, nfiles)
-    end
-    return SubfindInfo(h, nfiles, h.tothalos, h.totsubhalos, halo_starts, subhalo_starts)
+    return nothing
+end
+
+# The first IDs of the halos and subhalos in the subfind files of the snapshot, which are kept in the cache of the
+# simulation for each snapshot ID.
+function _start_indices(s::GadgetSnapshot)
+    cache = CosmoReaderBase.get_config(get_simulation(s)).cache
+    s.id isa Integer || return _new_start_indices(s, cache)
+    return _cached!(() -> _new_start_indices(s, cache), cache, Val(:startindices), Int(s.id))
+end
+
+function _new_start_indices(s::GadgetSnapshot, cache::GadgetCache)
+    halo_starts = _start_indices_row(_cached_halo_start_indices(cache), s.id)
+    subhalo_starts = _start_indices_row(_cached_subhalo_start_indices(cache), s.id)
+    (isnothing(halo_starts) || isnothing(subhalo_starts)) && return StartIndices()
+    return StartIndices(halo_starts, subhalo_starts)
 end
 
 # The first indices of the snapshot in the matrix created by `create_halo_subhalo_start_indices`, or `nothing` if the
 # matrix does not hold them.
-_start_indices_row(::Nothing, _, _) = nothing
-function _start_indices_row(inds::AbstractMatrix, id, nfiles)
+_start_indices_row(::Nothing, _) = nothing
+function _start_indices_row(inds::AbstractMatrix, id)
     row = id + 1
-    (row in axes(inds, 1) && size(inds, 2) == nfiles && inds[row, 1] != -1) || return nothing
+    (row in axes(inds, 1) && inds[row, 1] != -1) || return nothing
     return Vector{Int}(inds[row, :])
 end
 
-# The first indices of the halos and subhalos in each subfind file, read from the headers of the files.
-function _read_start_indices(subbase::String, nfiles::Int)
-    nhalos = zeros(Int, nfiles)
-    nsubhalos = zeros(Int, nfiles)
-    # the halos of the last file are not needed for the first indices
-    Threads.@threads for ifile in 0:(nfiles - 2)
-        h = read_subfind_header(string(subbase, ".", ifile))
-        nhalos[ifile + 2] = h.nhalos
-        nsubhalos[ifile + 2] = h.nsubhalos
+# Makes the first IDs of the subfind files `0:file` known. The headers of the files that are not known yet are read
+# in parallel.
+function _read_start_indices!(si::StartIndices, s::GadgetSnapshot, file)
+    file < @atomic(:acquire, si.nknown) && return nothing
+    @lock si.lock begin
+        nknown = @atomic :monotonic si.nknown
+        file < nknown && return nothing
+        nknown == 0 && (nknown = _init_start_indices!(si, s))
+        halos = si.halos
+        subhalos = si.subhalos
+        nfiles = length(halos)
+        file < nfiles || throw(
+            ArgumentError(
+                "the file number $file is outside of the $nfiles subfind files of snapshot $(s.id)",
+            ),
+        )
+        if file >= nknown
+            _read_numbers_of_halos!(halos, subhalos, string(s.subbase)::String, (nknown - 1):(file - 1))
+            for i in (nknown + 1):(file + 1)
+                halos[i] += halos[i - 1]
+                subhalos[i] += subhalos[i - 1]
+            end
+            @atomic :release si.nknown = file + 1
+        end
     end
-    return cumsum!(nhalos, nhalos), cumsum!(nsubhalos, nsubhalos)
+    return nothing
+end
+
+# Sets the vectors of the first IDs from the header of the snapshot, which is the header of the first file, and
+# returns the number of files whose first IDs are known.
+function _init_start_indices!(si::StartIndices, s::GadgetSnapshot)
+    header = _subfind_header(s)
+    nfiles = Int(header.num_files)
+    halos = zeros(Int, nfiles)
+    subhalos = zeros(Int, nfiles)
+    if nfiles > 1
+        halos[2] = header.nhalos
+        subhalos[2] = header.nsubhalos
+    end
+    si.halos = halos
+    si.subhalos = subhalos
+    nknown = min(2, nfiles)
+    @atomic :release si.nknown = nknown
+    return nknown
+end
+
+# Stores the numbers of halos and subhalos of each subfind file `ifile` in `files` at the index `ifile + 2`, where
+# they are added up to the first IDs of the next files.
+function _read_numbers_of_halos!(halos, subhalos, subbase, files)
+    Threads.@threads for ifile in files
+        header = read_subfind_header(string(subbase, ".", ifile))
+        halos[ifile + 2] = header.nhalos
+        subhalos[ifile + 2] = header.nsubhalos
+    end
+    return nothing
+end
+
+# The 0-based ID of the first halo (`F = :halos`) or subhalo (`F = :subhalos`) in the subfind file `file`.
+function _first_id(s::GadgetSnapshot, file, ::Val{F}) where {F}
+    _check_subdata(s)
+    file == 0 && return 0
+    si = _start_indices(s)
+    _read_start_indices!(si, s, file)
+    return getfield(si, F)[file + 1]
+end
+
+# The HaloID of the halo (`F = :halos`) or subhalo (`F = :subhalos`) with the 0-based ID `id`, which has to be smaller
+# than the number of halos or subhalos of the snapshot. The headers of the files are read in batches of one file per
+# thread until the first ID of a file exceeds `id`.
+function _haloid_from_id(s::GadgetSnapshot, id, f::Val{F}) where {F}
+    si = _start_indices(s)
+    batch = Threads.nthreads()
+    while true
+        nknown = @atomic :acquire si.nknown
+        if nknown == 0
+            _read_start_indices!(si, s, 0)
+            continue
+        end
+        starts = getfield(si, F)::Vector{Int}
+        nfiles = length(starts)
+        if nknown == nfiles || starts[nknown] > id
+            return _haloid_from_start_indices(id, view(starts, 1:nknown))
+        end
+        _read_start_indices!(si, s, min(nknown - 1 + batch, nfiles - 1))
+    end
+end
+
+# The HaloIDs of the halos or subhalos with the 0-based IDs `ids`, which have to be smaller than the number of halos
+# or subhalos of the snapshot. The headers are read up to the file of the largest ID.
+function _haloids_from_ids(s::GadgetSnapshot, ids, f::Val{F}) where {F}
+    isempty(ids) && return HaloID[]
+    _haloid_from_id(s, maximum(ids), f)
+    si = _start_indices(s)
+    starts = view(getfield(si, F)::Vector{Int}, 1:@atomic(:acquire, si.nknown))
+    return HaloID[_haloid_from_start_indices(id, starts) for id in ids]
+end
+
+# The HaloID of the halo with the 0-based ID `id`, given the first IDs of the halos in the subfind files up to the
+# file of the halo.
+function _haloid_from_start_indices(id, starts)
+    ind = searchsortedlast(starts, id)
+    return HaloID(ind - 1, id - starts[ind] + 1)
 end
 
 function _check_id(id, total, what, s::GadgetSnapshot)
@@ -88,51 +187,20 @@ function _check_id(id, total, what, s::GadgetSnapshot)
     return nothing
 end
 
-# The HaloID of the halo with the 0-based ID `id`, given the first IDs of the halos in each subfind file.
-function _haloid_from_start_indices(id, starts)
-    ind = searchsortedlast(starts, id)
-    return HaloID(ind - 1, id - starts[ind] + 1)
+function _get_haloid(halo::Halo{<:GadgetSnapshot})
+    s = get_snapshot(halo)
+    _check_id(halo.id, _subfind_header(s).tothalos, "halo", s)
+    return _haloid_from_id(s, halo.id, Val(:halos))
+end
+function _get_haloid(halo::Subhalo{<:GadgetSnapshot})
+    s = get_snapshot(halo)
+    _check_id(halo.id, _subfind_header(s).totsubhalos, "subhalo", s)
+    return _haloid_from_id(s, halo.id, Val(:subhalos))
 end
 
-# The 0-based ID of the halo with the HaloID, given the first IDs of the halos in each subfind file and their number.
-function _id_from_haloid(haloid::HaloID, starts, total, what, s::GadgetSnapshot)
-    file = haloid.file
-    nfiles = length(starts)
-    0 <= file < nfiles || throw(
-        ArgumentError("the file number $file is outside of the $nfiles subfind files of snapshot $(s.id)"),
-    )
-    haloid.id >= 1 || throw(
-        ArgumentError("the 1-based index $(haloid.id) of the $what in subfind file $file is not positive"),
-    )
-    id = starts[file + 1] + haloid.id - 1
-    nextstart = file == nfiles - 1 ? total : starts[file + 2]
-    id < nextstart || throw(
-        ArgumentError(
-            "the 1-based index $(haloid.id) is beyond the $(what)s of subfind file $file of snapshot $(s.id)",
-        ),
-    )
-    return id
-end
-
-function _get_halo_haloid(id, s::GadgetSnapshot)
-    info = _subfind_info(s)
-    _check_id(id, info.tothalos, "halo", s)
-    return _haloid_from_start_indices(id, info.halo_starts)
-end
-function _get_subhalo_haloid(id, s::GadgetSnapshot)
-    info = _subfind_info(s)
-    _check_id(id, info.totsubhalos, "subhalo", s)
-    return _haloid_from_start_indices(id, info.subhalo_starts)
-end
-
-function _get_halo_id(haloid::HaloID, s::GadgetSnapshot)
-    info = _subfind_info(s)
-    return _id_from_haloid(haloid, info.halo_starts, info.tothalos, "halo", s)
-end
-function _get_subhalo_id(haloid::HaloID, s::GadgetSnapshot)
-    info = _subfind_info(s)
-    return _id_from_haloid(haloid, info.subhalo_starts, info.totsubhalos, "subhalo", s)
-end
+# The 0-based ID of the halo or subhalo with the HaloID, which has to be one of the snapshot.
+_get_halo_id(haloid::HaloID, s::GadgetSnapshot) = _first_id(s, haloid.file, Val(:halos)) + haloid.id - 1
+_get_subhalo_id(haloid::HaloID, s::GadgetSnapshot) = _first_id(s, haloid.file, Val(:subhalos)) + haloid.id - 1
 
 
 # The matrix of the first indices of the halos or subhalos in the cache, which is loaded from the file in the cache
@@ -171,7 +239,8 @@ end
 """
     _get_halo(haloid::GadgetIO.HaloID, s::GadgetSnapshot)
 
-Returns the `Halo` of a given halo ID and a snapshot.
+Returns the `Halo` of a given halo ID and a snapshot. The halo ID has to be one of the snapshot: it is not checked
+against the subfind output.
 
 This is not exported.
 """
@@ -182,7 +251,8 @@ end
 """
     _get_subhalo(haloid::GadgetIO.HaloID, s::GadgetSnapshot)
 
-Returns the `Subhalo` of a given subhalo ID and a snapshot.
+Returns the `Subhalo` of a given subhalo ID and a snapshot. The subhalo ID has to be one of the snapshot: it is not
+checked against the subfind output.
 
 This is not exported.
 """
@@ -259,11 +329,12 @@ function create_halo_subhalo_start_indices(sim::GadgetSimulation, destdir)
     write(io_subhalos, nsubhalos)
     close(io_subhalos)
 
-    # the cache loads the new files when it next needs the matrices
+    # the cache loads the new files when it next needs the matrices, also for the snapshots it has looked up
     cache = CosmoReaderBase.get_config(sim).cache
     @lock cache.lock begin
         cache.halo_start_indices = nothing
         cache.subhalo_start_indices = nothing
+        @atomic cache.startindices = empty(cache.startindices)
     end
     return nothing
 end
@@ -422,17 +493,17 @@ function _read_halos!(
     simunits = halo_config.units
     propexp = halo_config.dist_exponents
 
-    info = _subfind_info(s)
-    total = halos isa Halos ? info.tothalos : info.totsubhalos
-    starts = halos isa Halos ? info.halo_starts : info.subhalo_starts
+    h = _subfind_header(s)
+    total = halos isa Halos ? h.tothalos : h.totsubhalos
     what = halos isa Halos ? "halo" : "subhalo"
+    field = halos isa Halos ? Val(:halos) : Val(:subhalos)
     if isnothing(ids)
         haloids_of = 0:(total - 1)
     else
         foreach(id -> _check_id(id, total, what, s), ids)
         haloids_of = ids
     end
-    haloids = HaloID[_haloid_from_start_indices(id, starts) for id in haloids_of]
+    haloids = _haloids_from_ids(s, haloids_of, field)
 
     # each task writes the values of one property into its own slot
     readprops = filter(!=(:id), props)

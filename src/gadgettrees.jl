@@ -73,7 +73,6 @@ function CosmoReaderBase.get_subhalo(
     identifiers::NamedTuple,
 )
     _check_simulation(tree, snapshot)
-    # the identifiers are checked against the subfind output when the ID of the subhalo is computed
     return _get_subhalo(HaloID(identifiers.filenr, identifiers.subhalo_index + 1), snapshot)
 end
 

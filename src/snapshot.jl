@@ -27,9 +27,9 @@ end
     read_header(isnothing(s.snapbase) ? s.subbase : s.snapbase)
 
 GadgetIO.read_header(s::GadgetSnapshot) = @lock MEMOIZE_LOCK _memoized_read_header(s)
-# The header of the subfind output is cached with the other subfind information of the snapshot.
+# The header of the subfind output is cached for each snapshot ID.
 GadgetIO.read_subfind_header(s::GadgetSnapshot) =
-    has_subdata(s) ? _subfind_info(s).header : read_subfind_header(string(s.snapbase))
+    has_subdata(s) ? _subfind_header(s) : read_subfind_header(string(s.snapbase))
 
 CosmoParticles.redshift(s::GadgetSnapshot) = _get_snapparams(s).z
 
