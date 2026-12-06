@@ -509,6 +509,8 @@ function _read_halos!(
 
     if isnothing(ids)
         idvals = 0:(total - 1)
+        # all headers are needed, so they are read in one parallel pass
+        _read_start_indices!(_start_indices(s), s, Int(h.num_files) - 1)
         haloids = _haloids_from_ids(s, idvals, field)
         vals = _read_subfind_all(subbase, propstrings)
     else
