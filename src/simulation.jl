@@ -273,8 +273,9 @@ function CosmoReaderBase.get_snapshot(sim::GadgetSimulation, snapid)
     CosmoReaderBase.get_config(sim).snapshot_manager.get_snapshot(sim, snapid)
 end
 
-# The snapshots of integer IDs are cached, since merger tree nodes construct the snapshot from its ID.
-function CosmoReaderBase.get_snapshot(sim::GadgetSimulation, snapid::Integer)
+# The snapshots of integer IDs are cached, since merger tree nodes construct the snapshot from its ID. The snapshot
+# manager is called with the ID as an `Int`, so that the snapshot is of the concrete type `GadgetSnapshot{P,Int}`.
+function CosmoReaderBase.get_snapshot(sim::GadgetSimulation{P}, snapid::Integer) where {P}
     config = CosmoReaderBase.get_config(sim)
     id = Int(snapid)
     return _cached!(
@@ -282,7 +283,7 @@ function CosmoReaderBase.get_snapshot(sim::GadgetSimulation, snapid::Integer)
         config.cache,
         Val(:snapshots),
         id,
-    )::GadgetSnapshot
+    )::GadgetSnapshot{P,Int}
 end
 
 function CosmoReaderBase.get_nearest_snapshot(sim::GadgetSimulation, z::Real; kwargs...)

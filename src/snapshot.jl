@@ -1,9 +1,9 @@
 """
-    struct GadgetSnapshot{P,T,P1,P2} <: AbstractSnapshot{GadgetSimulation}
+    struct GadgetSnapshot{P,T} <: AbstractSnapshot{GadgetSimulation}
         sim::GadgetSimulation{P}
         id::T
-        snapbase::P1
-        subbase::P2
+        snapbase::Union{Nothing,String}
+        subbase::Union{Nothing,String}
     end
 
 Holds a snapshot of a Gadget simulation in format 2.
@@ -11,16 +11,16 @@ Holds a snapshot of a Gadget simulation in format 2.
 # Fields
 - `sim::GadgetSimulation`: Simulation
 - `id::T`: ID of the snapshot, typically an integer
-- `snapbase::P1`: base file name of the particle data of the snapshot, always without the '.0', '.1', etc. (e.g.
+- `snapbase::Union{Nothing,String}`: base file name of the particle data of the snapshot, always without the '.0', '.1', etc. (e.g.
   `path/to/simulation/snapdir_123/snap_123`). This is `nothing` if there is no particle data for the snapshot.
-- `subbase::P2`: base file name of the subfind output, always without the '.0', '.1', etc. (e.g.
+- `subbase::Union{Nothing,String}`: base file name of the subfind output, always without the '.0', '.1', etc. (e.g.
   `path/to/simulation/groups_123/sub_123`). This is `nothing` if there is no subfind data for the snapshot.
 """
-struct GadgetSnapshot{P,T,P1,P2} <: AbstractSnapshot{GadgetSimulation}
+struct GadgetSnapshot{P,T} <: AbstractSnapshot{GadgetSimulation}
     sim::GadgetSimulation{P}
     id::T
-    snapbase::P1
-    subbase::P2
+    snapbase::Union{Nothing,String}
+    subbase::Union{Nothing,String}
 end
 
 @memoize _memoized_read_header(s::GadgetSnapshot) =
