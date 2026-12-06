@@ -53,9 +53,10 @@ CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::LHaloTreeManager; verbo
 
 function _read_lhalotree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose)
     dir = _treedir(sim)
-    isnothing(dir) && error("There is no merger tree directory treedata or treedata.orig in $(sim.dir)")
+    isnothing(dir) &&
+        throw(ArgumentError("there is no merger tree directory treedata or treedata.orig in $(sim.dir)"))
     files = _tree_files(dir)
-    isempty(files) && error("There are no merger tree files trees_<snapnum>.<filenr> in $dir")
+    isempty(files) && throw(ArgumentError("there are no merger tree files trees_<snapnum>.<filenr> in $dir"))
     length(files) == 1 || error(
         "The merger tree in $dir is split over the files $(join(files, ", ")), " *
         "but only merger trees in a single file are supported",
@@ -90,7 +91,7 @@ end
 function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::PoorMansTreeManager; verbose=false)
     return _cached_tree(sim, manager) do
         CosmoReaderBase.has_tree(sim, manager) ||
-            error("There is no Poor Man's Tree in the cache directory of the simulation")
+            throw(ArgumentError("there is no Poor Man's Tree in the cache directory of the simulation"))
         cachedir = CosmoReaderBase.get_config(sim).cache.dir
         return PoorMansTree(sim, cachedir, manager.padding)
     end
