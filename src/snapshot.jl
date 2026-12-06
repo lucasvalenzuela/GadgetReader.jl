@@ -6,7 +6,7 @@
         subbase::Union{Nothing,String}
     end
 
-Holds a snapshot of a Gadget simulation in format 2.
+Holds a snapshot of a Gadget simulation.
 
 # Fields
 - `sim::GadgetSimulation`: Simulation

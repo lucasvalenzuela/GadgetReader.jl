@@ -5,7 +5,7 @@ CurrentModule = GadgetReader
 # Gadget Reader
 
 `GadgetReader.jl` implements the API defined by
-[`CosmoReaderBase.jl`](https://gitlab.com/juliacosmosims/CosmoReaderBase.jl). Only additional information specific
+[`CosmoReaderBase.jl`](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/). Only additional information specific
 to `GadgetReader.jl` are shown here. For all other matters, refer to the documentation of `CosmoReaderBase.jl`.
 
 

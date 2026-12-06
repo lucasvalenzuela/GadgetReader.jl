@@ -10,7 +10,7 @@
     end
 
 Implementation of the snapshot methods defined by
-[`CosmoReaderBase`](https://juliacosmosims.gitlab.io/CosmoReaderBase.jl/dev/simulation/).
+[`CosmoReaderBase`](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/simulation/).
 """
 struct GadgetSnapshotManager{F1,F2,F3,F4,F5,F6,F7}
     get_snapshot::F1
@@ -48,7 +48,7 @@ Abstract type representing a Gadget output format.
 abstract type AbstractGadgetFormat end
 
 """
-    @kwdef struct GadgetFormat1 <: AbstractGadgetFormat
+    @kwdef mutable struct GadgetFormat1 <: AbstractGadgetFormat
         infolines::Union{Nothing,Vector{InfoLine}}=nothing
         is_inifile::Bool=false
         has_chem::Bool=false
@@ -196,7 +196,7 @@ end
 """
     GadgetReaderConfig <: AbstractCosmoReaderConfig
 
-Config for Gadget simulations in format 2.
+Config for Gadget simulations.
 
 # Fields
 - `name::String`: name of the simulation
@@ -204,8 +204,7 @@ Config for Gadget simulations in format 2.
 - `iszoom::Bool`: whether the simulation is a zoom simulation or not; affects the Peano-Hilbert key search because
   the coordinate system is shifted such that the zoomed region is at the origin of the coordinate system
 - `is_cosmological::Bool`: whether the simulation box is cosmological or not, that is whether redshift evolves
-- `format::AbstractGadgetFormat`: Gadget format that the snapshots are saved in
-  `is_inifile=false`, `has_chem=false`, `has_bh=false`
+- `format::AbstractGadgetFormat`: Gadget format that the snapshots are saved in, `GadgetFormat1` or `GadgetFormat2`
 - `particle_types::ParticleTypeConfig{Int}`: configuration for the particle types in the snapshot output
 - `particle_config::PropertyConfig{String}`: configuration for the particle data in the snapshot output
 - `halo_config::PropertyConfig{String}`: configuration for the halo data in the subfind output
@@ -240,7 +239,7 @@ CosmoReaderBase.subhalo_properties(config::GadgetReaderConfig) =
 """
     GadgetSimulation{T}
 
-Struct representing a Gadget simulation saved in format 2.
+Struct representing a Gadget simulation.
 """
 const GadgetSimulation{T} = CosmoSimulation{GadgetReaderConfig,T}
 GadgetSimulation(config, dir::T) where {T} = CosmoSimulation{GadgetReaderConfig,T}(config, dir)
