@@ -570,7 +570,8 @@ end
 # The HaloIDs of the halos or subhalos with the 0-based IDs `ids` and the values of the blocks `propstrings` of them,
 # in the order of `ids`. All blocks are read at once at the positions in the files that the HaloIDs give.
 function _read_subfind_ids(subbase, propstrings, ids, s::GadgetSnapshot, field::Val; verbose)
-    sortedids = issorted(ids) && allunique(ids) ? ids : sort!(unique(ids))
+    # strictly increasing IDs are read as they are
+    sortedids = issorted(ids; lt=(<=)) ? ids : sort!(unique(ids))
     sortedhaloids = _haloids_from_ids(s, sortedids, field)
     parttype = _subfind_parttype(subbase, propstrings)
     read_positions = _read_positions(sortedhaloids)
