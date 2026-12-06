@@ -71,7 +71,8 @@ function get_next_relevant_snapshot(
             snapid += 1
             # if running too long, check if already past last snapshot
             if i > 10 && isinf(lastid)
-                lastid = get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)[end]
+                snapids = get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)
+                lastid = isempty(snapids) ? -1 : last(snapids)
             end
             snapid > lastid && return nothing
         end
@@ -92,8 +93,17 @@ function get_next_relevant_snapshot(
     return GadgetSnapshot(sim, snapid, snapbase, subbase)
 end
 
-function get_first_snapshot(sim::GadgetSimulation; kwargs...)
-    get_next_relevant_snapshot(sim, -1; kwargs...)
+function get_first_snapshot(sim::GadgetSimulation; forcesnap=false, forcesub=false, kwargs...)
+    s = get_next_relevant_snapshot(sim, -1; forcesnap, forcesub, kwargs...)
+    isnothing(s) && _throw_no_snapshots(forcesnap, forcesub)
+    return s
+end
+
+function _throw_no_snapshots(forcesnap, forcesub)
+    forcesnap && forcesub && error("No snapshots with both particle and subfind outputs available!")
+    forcesnap && error("No particle outputs available!")
+    forcesub && error("No subfind outputs available!")
+    error("No snapshots available!")
 end
 
 get_id_from_filename(name) = parse(Int, split(name, "_")[end])
@@ -128,15 +138,15 @@ function get_last_snapshot(sim::GadgetSimulation; forcesnap=false, forcesub=fals
         snapids = get_snapbaseids(files; kwargs...)
         subids = get_subbaseids(files; kwargs...)
         allids = intersect(snapids, subids) |> sort!
-        isempty(allids) && error("No snapshots with both particle and subfind outputs available!")
+        isempty(allids) && _throw_no_snapshots(forcesnap, forcesub)
         snapid = allids[end]
     elseif forcesnap
         snapnames = get_snapnames(files; kwargs...) |> sort!
-        isempty(snapnames) && error("No particle outputs available!")
+        isempty(snapnames) && _throw_no_snapshots(forcesnap, forcesub)
         snapid = get_id_from_filename(snapnames[end])
     elseif forcesub
         subnames = get_subnames(files; kwargs...) |> sort!
-        isempty(subnames) && error("No subfind outputs available!")
+        isempty(subnames) && _throw_no_snapshots(forcesnap, forcesub)
         snapid = get_id_from_filename(subnames[end])
     else
         snapnames = get_snapnames(files; kwargs...) |> sort!
@@ -152,7 +162,7 @@ function get_last_snapshot(sim::GadgetSimulation; forcesnap=false, forcesub=fals
             subbaseid = get_id_from_filename(subnames[end])
         end
         snapid = max(snapbaseid, subbaseid)
-        snapid == -1 && error("No snapshots available!")
+        snapid == -1 && _throw_no_snapshots(forcesnap, forcesub)
     end
 
     return get_snapshot(sim, snapid; kwargs...)
