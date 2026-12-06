@@ -1,8 +1,12 @@
 [deps]
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
 ExplicitImports = "7d51a73a-1435-4ff3-83d9-f097790105c7"
+GadgetIO = "826b50da-1eb7-48f3-bd4b-d2350582c309"
 GadgetReader = "4205221d-1450-4d3d-a9ef-d63f09db1551"
 JET = "c3a54625-cd67-489e-a8e7-0a5a0ff4e31b"
+LHaloTreeReader = "c1561d54-c8fd-4b62-8cbe-9518d79986bf"
+Logging = "56ddb016-857b-54e1-b83d-db4d58db5568"
+StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 Unitful = "1986cc42-f94f-5a68-af5c-568840ba703d"
 
@@ -12,6 +16,10 @@ GadgetReader = {path = ".."}
 [compat]
 Aqua = "0.8.14"
 ExplicitImports = "1.15"
+GadgetIO = "0.8"
 JET = "0.13"
+LHaloTreeReader = "0.4"
+Logging = "1"
+StaticArrays = "1.9"
 Test = "1"
 Unitful = "1.29"

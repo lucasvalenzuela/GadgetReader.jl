@@ -19,7 +19,7 @@ UnitfulAstro = "6112ee07-acf9-5e0f-b108-d242c714bf9f"
 
 [compat]
 CosmoParticles = "0.4"
-CosmoReaderBase = "0.5"
+CosmoReaderBase = "0.5.1"
 Cosmology = "1"
 FillArrays = "1"
 GadgetIO = "0.8"
