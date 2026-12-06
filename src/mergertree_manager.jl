@@ -33,7 +33,12 @@ function _treedir(sim::GadgetSimulation)
     return nothing
 end
 
-CosmoReaderBase.has_tree(sim::GadgetSimulation, ::LHaloTreeManager) = !isnothing(_treedir(sim))
+_tree_files(dir) = filter(contains(r"^trees_\d+\.\d+$"), readdir(dir))
+
+function CosmoReaderBase.has_tree(sim::GadgetSimulation, ::LHaloTreeManager)
+    dir = _treedir(sim)
+    return !isnothing(dir) && !isempty(_tree_files(dir))
+end
 
 # The merger tree of `key`, the manager or the manager and the kind of tree, in the cache of the simulation, which
 # `read` reads if it is not cached yet. The lock is held while the tree is read, so that it is read once and all its
@@ -49,7 +54,7 @@ CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::LHaloTreeManager; verbo
 function _read_lhalotree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose)
     dir = _treedir(sim)
     isnothing(dir) && error("There is no merger tree directory treedata or treedata.orig in $(sim.dir)")
-    files = filter(contains(r"^trees_\d+\.\d+$"), readdir(dir))
+    files = _tree_files(dir)
     isempty(files) && error("There are no merger tree files trees_<snapnum>.<filenr> in $dir")
     length(files) == 1 || error(
         "The merger tree in $dir is split over the files $(join(files, ", ")), " *

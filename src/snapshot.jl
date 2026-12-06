@@ -23,13 +23,22 @@ struct GadgetSnapshot{P,T} <: AbstractSnapshot{GadgetSimulation}
     subbase::Union{Nothing,String}
 end
 
-@memoize _memoized_read_header(s::GadgetSnapshot) =
-    read_header(isnothing(s.snapbase) ? s.subbase : s.snapbase)
+# The header of the particle data, or of the subfind output if the snapshot has no particle data.
+@memoize _memoized_read_header(s::GadgetSnapshot) = read_header(_header_file(s))
+
+function _header_file(s::GadgetSnapshot)
+    has_snapdata(s) && return s.snapbase::String
+    has_subdata(s) && return s.subbase::String
+    throw(
+        ArgumentError(
+            "snapshot $(s.id) of $(CosmoReaderBase.get_name(get_simulation(s))) has no particle or subfind files",
+        ),
+    )
+end
 
 GadgetIO.read_header(s::GadgetSnapshot) = @lock MEMOIZE_LOCK _memoized_read_header(s)
 # The header of the subfind output is cached for each snapshot ID.
-GadgetIO.read_subfind_header(s::GadgetSnapshot) =
-    has_subdata(s) ? _subfind_header(s) : read_subfind_header(string(s.snapbase))
+GadgetIO.read_subfind_header(s::GadgetSnapshot) = _subfind_header(s)
 
 CosmoParticles.redshift(s::GadgetSnapshot) = _get_snapparams(s).z
 
@@ -64,12 +73,6 @@ function CosmoReaderBase.next_snapshot(s::GadgetSnapshot; kwargs...)
 end
 
 function _read_snapparams(s::GadgetSnapshot)
-    has_snapdata(s) ||
-        has_subdata(s) ||
-        error(
-            "Snapshot $(s.id) of $(CosmoReaderBase.get_name(get_simulation(s))) has no particle or subfind files to " *
-            "read its redshift and little h from",
-        )
     h = read_header(s)
     h0 = CosmoReaderBase.is_cosmological(get_simulation(s)) ? h.h0 : 1
     return CosmoReaderBase.SnapParams{Float64,Float64}(h0, h.z)

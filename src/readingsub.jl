@@ -361,11 +361,12 @@ function CosmoReaderBase.read_particle_ids(halo::Subhalo{<:GadgetSnapshot}; verb
 end
 
 """
-    CosmoReaderBase.read_prop(halo::AbstractHalo{<:GadgetSnapshot}, prop::AbstractString)
+    CosmoReaderBase.read_prop(halo::AbstractHalo{<:GadgetSnapshot}, block::AbstractString; units=:sim, unitful=false)
 
-Returns the halo property without unit conversion.
+Returns the value of the block of the subfind output of the halo in simulation units.
 
-This function does not cache the value.
+The block has no entry in the configuration of the halo properties that gives its units, so `units` has to be `:sim`
+and `unitful` has to be `false`. The value is not cached.
 
 # Keyword arguments
 - `verbose::Bool=false`: whether the output should be verbose or not
@@ -373,11 +374,16 @@ This function does not cache the value.
 function CosmoReaderBase.read_prop(
     halo::AbstractHalo{<:GadgetSnapshot},
     propstring::AbstractString;
-    units::Symbol=:physical, # leave this here so they don't get passed on to called methods
+    units::Symbol=:sim,
     unitful::Bool=false,
-    kwargs...,
+    verbose::Bool=false,
 )
-    CosmoReaderBase.read_prop_simunits(halo, propstring; kwargs...)
+    units === :sim || throw(
+        ArgumentError("the block $propstring can only be read in simulation units, not with units=:$units"),
+    )
+    unitful &&
+        throw(ArgumentError("the block $propstring can only be read without units, not with unitful=true"))
+    return CosmoReaderBase.read_prop_simunits(halo, propstring; verbose)
 end
 
 function get_propstring(halo::Halo{<:GadgetSnapshot}, prop::Symbol)
