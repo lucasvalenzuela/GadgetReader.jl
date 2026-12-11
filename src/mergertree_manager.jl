@@ -8,6 +8,14 @@ Manager of the merger tree of a simulation in the output of L-HaloTree, which is
 `trees_<snapnum>.<filenr>` are in the directory `dir`, which is relative to the directory of the simulation unless
 it is an absolute path. For `dir=nothing`, they are in `treedata` or, if that does not exist, in `treedata.orig` in
 the directory of the simulation.
+
+# Examples
+```jldoctest
+julia> manager = GadgetReader.LHaloTreeManager(GadgetReader.default_tree_config(); dir="treedata");
+
+julia> has_tree(sim, manager)
+true
+```
 """
 struct LHaloTreeManager <: AbstractMergerTreeManager
     tree_config::PropertyConfig{Symbol}
@@ -73,11 +81,19 @@ end
 """
     PoorMansTreeManager(; dir=nothing, padding=3)
 
-Manager of the Poor Man's Tree of a simulation, created by `PoorMansTrees.jl`.
+Manager of the Poor Man's Tree of a simulation, whose files are created by `PoorMansTrees.jl`.
 
 The files of the tree are in the directory `dir`, which is relative to the directory of the simulation unless it is
 an absolute path, or for `dir=nothing` in the directory `auxdir` of the config. The directory holds a file
 `poormanstree`. `padding` is the number of digits of the snapshot IDs in the names of the files.
+
+# Examples
+```jldoctest
+julia> manager = GadgetReader.PoorMansTreeManager(; dir="pmtcache");
+
+julia> get_tree(sim, manager) isa GadgetReader.PoorMansTree
+true
+```
 """
 struct PoorMansTreeManager <: AbstractMergerTreeManager
     dir::Union{Nothing,String}
@@ -123,6 +139,14 @@ Manager of both the merger tree of L-HaloTree and the Poor Man's Tree. The secon
 Both [`CosmoReaderBase.has_tree`](@ref) and [`CosmoReaderBase.get_tree`](@ref) take a keyword argument `type`:
 `type=nothing` uses the Poor Man's Tree if it exists and else the tree of L-HaloTree, and `type=:poormanstree` or
 `type=:lhalotree` uses that tree. This keyword argument can be passed to all the functions that traverse the tree.
+
+# Examples
+```jldoctest
+julia> manager = GadgetReader.LHaloOrPoorMansTreeManager(GadgetReader.default_tree_config());
+
+julia> get_tree(sim, manager; type=:lhalotree) isa GadgetReader.GadgetMergerTree
+true
+```
 """
 struct LHaloOrPoorMansTreeManager <: AbstractMergerTreeManager
     lhalo_manager::LHaloTreeManager

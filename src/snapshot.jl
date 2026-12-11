@@ -6,15 +6,19 @@
         subbase::Union{Nothing,String}
     end
 
-Holds a snapshot of a Gadget simulation.
+Snapshot of a [`GadgetSimulation`](@ref), returned by the snapshot functions of CosmoReaderBase, e.g.
+`get_snapshot(sim, id)`.
 
 # Fields
-- `sim::GadgetSimulation`: Simulation
-- `id::Int`: ID of the snapshot
-- `snapbase::Union{Nothing,String}`: base file name of the particle data of the snapshot, always without the '.0', '.1', etc. (e.g.
-  `path/to/simulation/snapdir_123/snap_123`). This is `nothing` if there is no particle data for the snapshot.
-- `subbase::Union{Nothing,String}`: base file name of the subfind output, always without the '.0', '.1', etc. (e.g.
-  `path/to/simulation/groups_123/sub_123`). This is `nothing` if there is no subfind data for the snapshot.
+- `sim`: the simulation
+- `id`: the ID of the snapshot
+- `snapbase`: the path of the particle files of the snapshot without the file numbers `.0`, `.1`, …, e.g.
+  `path/to/simulation/snapdir_123/snap_123`, or `nothing` if the snapshot has no particle files
+- `subbase`: the same for the subfind files, e.g. `path/to/simulation/groups_123/sub_123`, or `nothing` if the
+  snapshot has no subfind files
+
+The paths are the ones that [`snapbase`](@ref) and [`subbase`](@ref) return for the layout of the config of the
+simulation.
 """
 struct GadgetSnapshot{P} <: AbstractSnapshot{GadgetSimulation}
     sim::GadgetSimulation{P}
@@ -122,18 +126,30 @@ end
 """
     has_snapdata(s::GadgetSnapshot)
 
-Returns whether the snapshot has particle data available.
+Returns whether the snapshot has particle files.
 
 See also [`has_subdata`](@ref).
+
+# Examples
+```jldoctest
+julia> has_snapdata(get_snapshot(sim, 4))
+true
+```
 """
 has_snapdata(s::GadgetSnapshot) = !isnothing(s.snapbase)
 
 """
     has_subdata(s::GadgetSnapshot)
 
-Returns whether the snapshot has subfind data available on halos and subhalos.
+Returns whether the snapshot has subfind files, which hold the halos and subhalos.
 
 See also [`has_snapdata`](@ref).
+
+# Examples
+```jldoctest
+julia> has_subdata(get_snapshot(sim, 4))
+false
+```
 """
 has_subdata(s::GadgetSnapshot) = !isnothing(s.subbase)
 

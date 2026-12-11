@@ -229,24 +229,29 @@ end
         verbose::Bool=false,
     )
 
-Reads in all the particles in the snapshot, with the additional option of only reading in certain subfiles.
-
-This method implements the API defined by CosmoReaderBase.jl, but additionally makes it possible to restrict the
-reading to only a fraction of the simulation, given by the (effectively arbitrary) subfiles.
-
-The subfiles are read one after the other, so reading most of the subfiles this way takes longer than reading the full
+Reads the properties of the particle types of `typeprops`, a vector of pairs of a particle type and its properties,
+as defined by CosmoReaderBase. The keyword argument `files` restricts the reading to some of the files of the
 snapshot.
 
+A block that is requested under several identifiers is read once and returned under each of them.
+
 # Keyword arguments
-- `files=nothing`: if an integer, the first `n=files` subfiles are read, i.e. `0:(files-1)`. If an iterator of
-  integers, those subfiles are read
+- `files=nothing`: the files `.0`, `.1`, … of the snapshot that are read: for an integer `n`, the first `n` files
+  `0:(n-1)`, or at most all files; for a collection of integers, these files. The files are read one after the other,
+  which takes longer than reading the whole snapshot if most of the files are read.
+- `units`, `unitful`, `verbose`: as defined by CosmoReaderBase
 
 # Examples
-```julia
-snapshot::GadgetSnapshot
-typeprops = [:stars => [:id, :pos, :vel, :mass]]
-read_particles(snapshot, typeprops; files=4) # only reads the particles in the first four subfiles
-read_particles(snapshot, typeprops; files=0:2:15) # only reads the particles in the evenly numbered subfiles until 14
+```jldoctest
+julia> s = get_snapshot(sim, 2);
+
+julia> pc = read_particles(s, [:gas => [:id, :pos]]; files=1);
+
+julia> size(pc[:gas][:pos])
+(3, 28)
+
+julia> length(read_particles(s, [:gas => [:id]])[:gas][:id])
+55
 ```
 """
 function CosmoReaderBase.read_particles(
@@ -373,6 +378,18 @@ Reads the particles of all the types of the config, or of the type `type`, with 
 whose blocks the snapshot has for the type, and the masses if they are given by the header. Types without particles
 in the snapshot have no properties. The keyword arguments are the ones of
 [`read_particles(s, typeprops)`](@ref CosmoReaderBase.read_particles(::GadgetSnapshot, ::AbstractVector{<:Union{Tuple,Pair}})).
+
+# Examples
+```jldoctest
+julia> pc = read_particles(get_snapshot(sim, 2), :gas);
+
+julia> sort!(collect(keys(pc[:gas])))
+4-element Vector{Symbol}:
+ :id
+ :mass
+ :pos
+ :vel
+```
 """
 CosmoReaderBase.read_particles(s::GadgetSnapshot; kwargs...) = _read_all_properties(
     s,

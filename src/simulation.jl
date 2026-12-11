@@ -1,13 +1,19 @@
 """
     abstract type AbstractMergerTreeManager end
 
-Abstract type representing a merger tree manager for GadgetReader.
+Abstract type of the managers that find and read the merger trees of a [`GadgetSimulation`](@ref).
 
-Subtypes have to implement the following methods:
-- [`has_tree(::GadgetSimulation, ::AbstractMergerTreeManager)`](@ref)
-- [`get_tree(::GadgetSimulation, ::AbstractMergerTreeManager)`](@ref)
+Subtypes implement the methods
+- [`has_tree(sim::GadgetSimulation, manager)`](@ref CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager))
+- [`get_tree(sim::GadgetSimulation, manager)`](@ref CosmoReaderBase.get_tree(::GadgetSimulation, ::AbstractMergerTreeManager))
 
-This is not exported
+The manager of a simulation is the field `mergertree_manager` of its [`GadgetReaderConfig`](@ref).
+
+# Examples
+```jldoctest
+julia> GadgetReader.PoorMansTreeManager() isa GadgetReader.AbstractMergerTreeManager
+true
+```
 """
 abstract type AbstractMergerTreeManager end
 
@@ -15,7 +21,13 @@ abstract type AbstractMergerTreeManager end
 """
     abstract type AbstractGadgetFormat end
 
-Abstract type representing a Gadget output format.
+Abstract type of the formats of the output of Gadget, [`GadgetFormat1`](@ref) and [`GadgetFormat2`](@ref).
+
+# Examples
+```jldoctest
+julia> GadgetFormat2() isa GadgetReader.AbstractGadgetFormat
+true
+```
 """
 abstract type AbstractGadgetFormat end
 
@@ -27,17 +39,25 @@ abstract type AbstractGadgetFormat end
         has_bh::Bool=false
     end
 
-Struct representing Gadget format 1.
+Gadget format 1, whose files have no info block that lists their blocks.
 
-The respective info lines are saved here. If `infolines=nothing`, the default format 1 info lines are determined
-based on the following properties:
+`infolines` are the info lines of the blocks in the files. For `infolines=nothing`, the default info lines of format 1
+are determined from the other fields:
 
-- `is_inifile=false`: whether the files are initial condition files or not
-- `has_chem=false`: whether the simulation was run with chemistry (blocks `NE` and `NH`)
-- `has_bh=false`: whether the simulation was run with black holes (blocks `BHMA` and `BHMD`)
+- `is_inifile`: whether the files are initial conditions
+- `has_chem`: whether the simulation was run with chemistry (blocks `NE` and `NH`)
+- `has_bh`: whether the simulation was run with black holes (blocks `BHMA` and `BHMD`)
 
 See [GadgetIO.jl](https://ludwigboess.github.io/GadgetIO.jl/stable/read_snapshots/#Read-Snapshot-Data) for more
 details.
+
+# Examples
+```jldoctest
+julia> config = GadgetReaderConfig(; name="Box", format=GadgetFormat1(; has_bh=true));
+
+julia> config.format.has_bh
+true
+```
 """
 @kwdef mutable struct GadgetFormat1 <: AbstractGadgetFormat
     infolines::Union{Nothing,Vector{InfoLine}}=nothing
@@ -49,9 +69,17 @@ end
 """
     struct GadgetFormat2 <: AbstractGadgetFormat end
 
-Struct representing Gadget format 2. See
+Gadget format 2, whose files have an info block that lists their blocks. See
 [GadgetIO.jl](https://ludwigboess.github.io/GadgetIO.jl/stable/read_snapshots/#Read-Snapshot-Data) for more
 details.
+
+# Examples
+```jldoctest
+julia> config = GadgetReaderConfig(; name="Box", format=GadgetFormat2());
+
+julia> config.format
+GadgetFormat2()
+```
 """
 struct GadgetFormat2 <: AbstractGadgetFormat end
 
@@ -205,10 +233,14 @@ config with the keyword arguments of [`GadgetReaderConfig`](@ref).
 
 # Examples
 ```jldoctest
-julia> sim = GadgetSimulation(MOCK.dir; name="Mock", centered=true);
+julia> sim = GadgetSimulation(MOCK.dir; name="Mock", centered=true)
+Simulation: Mock
 
-julia> get_name(sim), boxcorners(sim)[1]
-("Mock", [-50.0, -50.0, -50.0])
+julia> first(boxcorners(sim))
+3-element Vector{Float64}:
+ -714.2857142857143
+ -714.2857142857143
+ -714.2857142857143
 ```
 """
 const GadgetSimulation{T} = CosmoSimulation{GadgetReaderConfig,T}
@@ -220,18 +252,30 @@ GadgetSimulation(dir; name=basename(normpath(dir)), kwargs...) =
 """
     CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::AbstractMergerTreeManager)
 
-Returns whether the tree manager is able to find a tree for the simulation.
+Returns whether the manager finds a merger tree of the simulation. `has_tree(sim)` uses the manager of the config of
+the simulation.
 
-This method generally does not need to be called by the user, instead use `has_tree(sim)`.
+# Examples
+```jldoctest
+julia> has_tree(sim, GadgetReader.PoorMansTreeManager())
+false
+```
 """
 CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager)
 
 """
     CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::AbstractMergerTreeManager)
 
-Returns the tree of the simulation using the given tree manager.
+Returns the merger tree of the simulation that the manager finds. `get_tree(sim)` uses the manager of the config of
+the simulation. The tree is read once and then taken from the cache of the simulation.
 
-This method generally does not need to be called by the user, instead use `get_tree(sim)`.
+# Examples
+```jldoctest
+julia> manager = GadgetReader.LHaloTreeManager(GadgetReader.default_tree_config());
+
+julia> get_tree(sim, manager) isa GadgetReader.GadgetMergerTree
+true
+```
 """
 CosmoReaderBase.get_tree(::GadgetSimulation, ::AbstractMergerTreeManager)
 

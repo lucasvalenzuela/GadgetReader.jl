@@ -119,7 +119,16 @@ Base.show(io::IO, ::GadgetCache) = print(io, "GadgetCache()")
     clear_cache!(cache::GadgetCache)
 
 Removes the cached objects, including the merger trees, so that they are read again from the files when they are
-next needed.
+next needed. Returns its argument.
+
+# Examples
+```jldoctest
+julia> get_tree(sim) === get_tree(sim)
+true
+
+julia> tree = get_tree(sim); GadgetReader.clear_cache!(sim); get_tree(sim) === tree
+false
+```
 """
 function clear_cache!(cache::GadgetCache)
     for name in fieldnames(GadgetCache)

@@ -9,7 +9,7 @@ Merger tree of a simulation, read from the output of `L-HaloTree` with
 [LHaloTreeReader](https://github.com/lucasvalenzuela/LHaloTreeReader.jl).
 
 Its nodes are [`GadgetMergerTreeNode`](@ref)s. `tree_config` names the fields of the halo data of the nodes (see
-`LHaloTreeReader.LHaloNodeData`) and gives their units.
+`LHaloTreeReader.LHaloNodeData`) and gives their units, see [`default_tree_config`](@ref).
 """
 struct GadgetMergerTree{T<:LHaloTree,D} <: AbstractMergerTree{GadgetSimulation{D}}
     simulation::GadgetSimulation{D}

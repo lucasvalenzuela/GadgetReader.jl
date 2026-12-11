@@ -21,3 +21,26 @@ The package requires Julia 1.12 or newer and can then be installed with:
 ```julia
 Pkg.add("GadgetReader")
 ```
+
+## Usage
+
+A simulation is created from its directory. The keyword arguments of `GadgetReaderConfig` describe the output, with
+defaults for OpenGadget3. The functions of
+[CosmoReaderBase.jl](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/) then return its snapshots and
+read their particles and halos:
+```julia
+using GadgetReader
+
+sim = GadgetSimulation("path/to/simulation"; name="Box")
+snapshot = get_last_snapshot(sim; forcesub=true)
+
+# particles in physical units
+pc = read_particles(snapshot, [:gas => [:id, :pos, :mass], :stars => [:id, :pos, :mass]])
+pc[:stars][:mass]
+
+# halos and subhalos from the subfind output
+halos = read_halos(snapshot, [:pos, :m200cri])
+subhalos = read_subhalos(snapshot, [:pos, :msub])
+```
+
+See the [documentation](https://lucasvalenzuela.github.io/GadgetReader.jl/stable/) for more details.

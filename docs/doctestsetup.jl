@@ -2,4 +2,20 @@
 using Documenter: DocMeta
 using GadgetReader
 
-DocMeta.setdocmeta!(GadgetReader, :DocTestSetup, :(using GadgetReader); recursive=true)
+# The mock output of a Gadget simulation of the tests, written once for all doctests.
+module GadgetReaderDocs
+using GadgetReader
+include(joinpath(@__DIR__, "..", "test", "mockdata.jl"))
+const MOCK = write_mockdata(mktempdir())
+end
+
+DocMeta.setdocmeta!(
+    GadgetReader,
+    :DocTestSetup,
+    quote
+        using GadgetReader
+        using Main.GadgetReaderDocs: MOCK, mock_simulation
+        sim = mock_simulation(MOCK.dir)
+    end;
+    recursive=true,
+)

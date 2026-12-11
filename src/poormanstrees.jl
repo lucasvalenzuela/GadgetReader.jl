@@ -5,7 +5,10 @@
         padding::Int
     end
 
-Tree provider for the poor man's merger tree created by `PoorMansTrees.jl`.
+Poor Man's Tree of a simulation: the merger tree of the subhalos in the files created by `PoorMansTrees.jl` in the
+directory `dir`, whose names have snapshot IDs with `padding` digits.
+
+Its nodes are [`PoorMansTreeNode`](@ref)s, which have no properties.
 """
 struct PoorMansTree{S<:CosmoReaderBase.AbstractCosmoSimulation,D} <: AbstractMergerTree{S}
     simulation::S

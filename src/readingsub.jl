@@ -6,7 +6,11 @@ Returns the `GadgetIO.HaloID` of the halo.
 The `HaloID` is taken from the halo if it was created with it, and otherwise found from the first IDs of the halos in
 the subfind files, which are kept in the cache of the simulation.
 
-This is not exported.
+# Examples
+```jldoctest
+julia> GadgetReader.get_haloid(Halo(get_snapshot(sim, 2), 1))
+GadgetIO.HaloID(0, 2)
+```
 """
 get_haloid(halo::AbstractHalo{<:GadgetSnapshot}) =
     haskey(halo.props, :haloid) ? halo.props[:haloid]::HaloID : _get_haloid(halo)
@@ -244,26 +248,14 @@ function _load_start_indices(dir::AbstractString, filename)
     end
 end
 
-"""
-    _get_halo(haloid::GadgetIO.HaloID, s::GadgetSnapshot)
-
-Returns the `Halo` of a given halo ID and a snapshot. The halo ID has to be one of the snapshot: it is not checked
-against the subfind output.
-
-This is not exported.
-"""
+# The `Halo` of the `GadgetIO.HaloID` in the snapshot. The halo ID has to be one of the snapshot: it is not checked
+# against the subfind output.
 function _get_halo(haloid::HaloID, s::GadgetSnapshot)
     Halo(s, _get_halo_id(haloid, s), Dict{Symbol,Any}(:haloid => haloid))
 end
 
-"""
-    _get_subhalo(haloid::GadgetIO.HaloID, s::GadgetSnapshot)
-
-Returns the `Subhalo` of a given subhalo ID and a snapshot. The subhalo ID has to be one of the snapshot: it is not
-checked against the subfind output.
-
-This is not exported.
-"""
+# The `Subhalo` of the `GadgetIO.HaloID` in the snapshot. The subhalo ID has to be one of the snapshot: it is not
+# checked against the subfind output.
 function _get_subhalo(haloid::HaloID, s::GadgetSnapshot)
     Subhalo(s, _get_subhalo_id(haloid, s), Dict{Symbol,Any}(:haloid => haloid))
 end
@@ -273,12 +265,13 @@ end
     create_halo_subhalo_start_indices(sim::GadgetSimulation)
     create_halo_subhalo_start_indices(sim::GadgetSimulation, destdir)
 
-Creates two files `first_indices_halos` and `first_indices_subhalos` at the destination directory containing the first
-index of halos and subhalos in each snapshot and subfile of the simulation.
+Creates the files `first_indices_halos` and `first_indices_subhalos` in the directory `destdir`, which hold the
+0-based IDs of the first halo and subhalo in each subfind file of each snapshot of the simulation. With these files
+in the directory `auxdir` of the config, the IDs of halos and subhalos are found without reading the headers of the
+subfind files.
 
-If only the simulation is passed, the directory `auxdir` of the config is used, which is created if it does not
-exist. The cache of the simulation then uses the new files, also if it has looked for
-them before.
+If only the simulation is passed, the files are created in the directory `auxdir` of the config, which is created if
+it does not exist. The cache of the simulation then uses the new files, also if it has looked for them before.
 
 The values are saved as an `nsnapshots×nsubfiles` `Matrix{Int32}`, where `nsnapshots` is the largest snapshot ID
 with subfind output plus one and `nsubfiles` is the largest number of subfind files of a snapshot. The row of a
@@ -294,6 +287,21 @@ close(io)
 # the first index of snapshot 10 in subfile 4, with 1-based indices of the matrix
 snap, subfile = 10, 4
 fi_halos[snap + 1, subfile + 1]
+```
+
+# Examples
+```jldoctest
+julia> dir = mktempdir();
+
+julia> GadgetReader.create_halo_subhalo_start_indices(sim, dir)
+[ Info: Reading snapshot 0
+[ Info: Reading snapshot 1
+[ Info: Reading snapshot 2
+
+julia> readdir(dir)
+2-element Vector{String}:
+ "first_indices_halos"
+ "first_indices_subhalos"
 ```
 """
 function create_halo_subhalo_start_indices(sim::GadgetSimulation, destdir)
@@ -359,13 +367,18 @@ end
 """
     CosmoReaderBase.read_prop(halo::AbstractHalo{<:GadgetSnapshot}, block::AbstractString; units=:sim, unitful=false)
 
-Returns the value of the block of the subfind output of the halo in simulation units.
-
-The block has no entry in the configuration of the halo properties that gives its units, so `units` has to be `:sim`
-and `unitful` has to be `false`. The value is not cached.
+Returns the value of the block of the subfind output of the halo in simulation units, also for blocks that the
+config of the halos or subhalos does not have. The units of the block are not known, so `units` has to be `:sim` and
+`unitful` has to be `false`. The value is not cached.
 
 # Keyword arguments
-- `verbose::Bool=false`: whether the output should be verbose or not
+- `verbose::Bool=false`: whether GadgetIO prints what it reads
+
+# Examples
+```jldoctest
+julia> read_prop(Halo(get_snapshot(sim, 2), 1), "MCRI")
+2.2f0
+```
 """
 function CosmoReaderBase.read_prop(
     halo::AbstractHalo{<:GadgetSnapshot},
