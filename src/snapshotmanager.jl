@@ -128,64 +128,35 @@ function get_subbaseids(files; kwargs...)
     return get_id_from_filename.(subnames) |> sort!
 end
 
-function get_last_snapshot(sim::GadgetSimulation; forcesnap=false, forcesub=false, kwargs...)
-    dir = CosmoReaderBase.get_dir(sim)
+# The IDs in the names of the particle and subfind outputs in the directory, which need not have files.
+function _named_snapids(dir; kwargs...)
     files = readdir(dir; sort=false)::Vector{String}
-
-    # get the last snapshot id depending on what files are needed to exist
-    snapid = -1
-    if forcesnap && forcesub
-        snapids = get_snapbaseids(files; kwargs...)
-        subids = get_subbaseids(files; kwargs...)
-        allids = intersect(snapids, subids) |> sort!
-        isempty(allids) && _throw_no_snapshots(forcesnap, forcesub)
-        snapid = allids[end]
-    elseif forcesnap
-        snapnames = get_snapnames(files; kwargs...) |> sort!
-        isempty(snapnames) && _throw_no_snapshots(forcesnap, forcesub)
-        snapid = get_id_from_filename(snapnames[end])
-    elseif forcesub
-        subnames = get_subnames(files; kwargs...) |> sort!
-        isempty(subnames) && _throw_no_snapshots(forcesnap, forcesub)
-        snapid = get_id_from_filename(subnames[end])
-    else
-        snapnames = get_snapnames(files; kwargs...) |> sort!
-        subnames = get_subnames(files; kwargs...) |> sort!
-        if isempty(snapnames)
-            snapbaseid = -1
-        else
-            snapbaseid = get_id_from_filename(snapnames[end])
-        end
-        if isempty(subnames)
-            subbaseid = -1
-        else
-            subbaseid = get_id_from_filename(subnames[end])
-        end
-        snapid = max(snapbaseid, subbaseid)
-        snapid == -1 && _throw_no_snapshots(forcesnap, forcesub)
-    end
-
-    return get_snapshot(sim, snapid; kwargs...)
+    return sort!(union(get_snapbaseids(files; kwargs...), get_subbaseids(files; kwargs...)))
 end
 
+# Whether the snapshot `snapid` has particle or subfind files, and both of them if `forcesnap` or `forcesub` require
+# them.
+function _has_outputs(dir, snapid, forcesnap, forcesub; kwargs...)
+    hassnap = !isnothing(get_snapbase(dir, snapid; kwargs...))
+    hassub = !isnothing(get_subbase(dir, snapid; kwargs...))
+    (forcesnap && !hassnap || forcesub && !hassub) && return false
+    return hassnap || hassub
+end
+
+# The last snapshot with the requested outputs; the snapshots are checked from the last one on.
+function get_last_snapshot(sim::GadgetSimulation; forcesnap=false, forcesub=false, kwargs...)
+    dir = CosmoReaderBase.get_dir(sim)
+    for snapid in Iterators.reverse(_named_snapids(dir; kwargs...))
+        _has_outputs(dir, snapid, forcesnap, forcesub; kwargs...) &&
+            return get_snapshot(sim, snapid; kwargs...)
+    end
+    _throw_no_snapshots(forcesnap, forcesub)
+end
+
+# The IDs of the snapshots with the requested outputs, in increasing order.
 function get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)
     dir = CosmoReaderBase.get_dir(sim)
-    files = readdir(dir; sort=false)::Vector{String}
-
-    # get the snapshot ids depending on what files are needed to exist
-    if forcesnap && forcesub
-        snapids = get_snapbaseids(files; kwargs...)
-        subids = get_subbaseids(files; kwargs...)
-        return intersect(snapids, subids) |> sort!
-    elseif forcesnap
-        return get_snapbaseids(files; kwargs...)
-    elseif forcesub
-        return get_subbaseids(files; kwargs...)
-    else
-        snapids = get_snapbaseids(files; kwargs...)
-        subids = get_subbaseids(files; kwargs...)
-        return union(snapids, subids) |> sort!
-    end
+    return filter(id -> _has_outputs(dir, id, forcesnap, forcesub; kwargs...), _named_snapids(dir; kwargs...))
 end
 
 function snapshots(sim::GadgetSimulation; rev=false, forcesnap=false, forcesub=false, kwargs...)

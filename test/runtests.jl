@@ -140,6 +140,21 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test [s.id for s in snapshots(sim; forcesnap=true)] == MOCK_SNAPSHOTS
             @test [s.id for s in snapshots(sim; forcesnap=true, forcesub=true)] == MOCK_SUBSNAPSHOTS
             @test nsnapshots(sim) == 4
+
+            # directories without files, e.g. of outputs that are being written, are not snapshots
+            dir = mock_copy("snapdir_000", "snapdir_001", "groups_000", "groups_001")
+            mkdir(joinpath(dir, "snapdir_002"))
+            mkdir(joinpath(dir, "groups_002"))
+            mkdir(joinpath(dir, "groups_003"))
+            esim = mock_simulation(dir)
+            @test get_last_snapshot(esim).id == 1
+            @test get_last_snapshot(esim; forcesnap=true, forcesub=true).id == 1
+            @test [s.id for s in snapshots(esim)] == [0, 1]
+            @test nsnapshots(esim) == 2
+            @test isnothing(next_snapshot(get_snapshot(esim, 1)))
+            emptydir = mktempdir()
+            mkdir(joinpath(emptydir, "snapdir_000"))
+            @test_throws "No snapshots available!" get_last_snapshot(mock_simulation(emptydir))
         end
 
         @testset "Previous and next snapshots" begin
