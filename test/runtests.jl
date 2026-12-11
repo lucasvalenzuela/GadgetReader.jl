@@ -4,6 +4,7 @@ using Aqua
 using ExplicitImports
 using JET
 using GadgetIO: read_header, read_subfind_header
+using OffsetArrays: OffsetVector
 
 include("mockdata.jl")
 
@@ -234,6 +235,8 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test read_subfind_header(s).num_files == MOCK_NSUBFILES
             cat = MOCK.catalogs[1]
             @test GR.get_haloid(Subhalo(s, 17)) == mock_subhalo_haloid(cat, 17)
+            @test read_subhalos(s, [:mass], [3, 20]; units=:sim)[:mass] == cat.msub[[4, 21]]
+            @test read_subhalos(s, [:mass]; units=:sim)[:mass] == cat.msub
         end
 
         @testset "show" begin
@@ -499,6 +502,11 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             # only the IDs
             @test read_subhalos(s, [:id], [4, 2])[:haloid] == mock_subhalo_haloid.((cat,), [4, 2])
             @test read_halos(s, [:id, :haloid], [3])[:id] == [3]
+            # the values of IDs with other indices are vectors in the order of the IDs
+            subhalos = read_subhalos(s, [:mass], OffsetVector([20, 3], 0:1); units=:sim)
+            @test subhalos[:id] == [20, 3]
+            @test subhalos[:mass] == cat.msub[[21, 4]]
+            @test subhalos[:haloid] == mock_subhalo_haloid.((cat,), [20, 3])
         end
 
         @testset "Halos and subhalos of Halos and Subhalos" begin
@@ -507,6 +515,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test halos[1].props[:haloid] == mock_halo_haloid(cat, 4)
             @test [h.id for h in halos] == [4, 2]
             @test GR.get_haloid(halos[2]) == mock_halo_haloid(cat, 2)
+            # the HaloID of a halo created without it is not stored in the halo
+            halo = Halo(s, 3)
+            @test GR.get_haloid(halo) == mock_halo_haloid(cat, 3)
+            @test !haskey(halo.props, :haloid)
             subhalos = read_subhalos(s, [:mass])
             @test collect(subhalos) == Subhalo.((s,), 0:(cat.nsubhalos - 1))
         end
@@ -537,6 +549,26 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 "MCRI";
                 unitful=true,
             )
+            # the blocks have to be blocks of the halos or subhalos
+            @test_throws ArgumentError(
+                "the block GPOS of the subfind output of snapshot 1 is not a block of subhalos",
+            ) read_prop(subhalo, "GPOS")
+            @test_throws "the block SPOS of the subfind output of snapshot 1 is not a block of halos" read_prop(
+                halo,
+                "SPOS",
+            )
+            @test_throws "the block XPOS is not in the subfind output of snapshot 1" read_prop(halo, "XPOS")
+            wsim = mock_simulation(MOCK.dir)
+            CRB.ConfigManager.add_property!(
+                CRB.get_config(wsim).subhalo_config,
+                "MCRI",
+                (nothing, nothing),
+                :mcri,
+            )
+            ws = get_snapshot(wsim, 1)
+            msg = "the block MCRI of the subfind output of snapshot 1 is not a block of subhalos"
+            @test_throws msg read_subhalos(ws, [:mcri], [0, 5])
+            @test_throws msg read_subhalos(ws, [:mcri])
         end
 
         @testset "Particle IDs" begin
@@ -597,8 +629,12 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             add_property!(hc, "R200", (nothing, nothing), :r200)
             add_property!(hc, "MSUB", (nothing, nothing), :msub)
             bs = get_snapshot(badsim, 1)
-            @test_throws "the block R200 is not in the subfind files" read_halos(bs, [:r200], [1])
-            @test_throws "the blocks MCRI, MSUB belong to different types of halos" read_halos(
+            @test_throws "the block R200 is not in the subfind output of snapshot 1" read_halos(
+                bs,
+                [:r200],
+                [1],
+            )
+            @test_throws "the block MSUB of the subfind output of snapshot 1 is not a block of halos" read_halos(
                 bs,
                 [:m200, :msub],
                 [1],
@@ -622,9 +658,6 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 @test GR.get_haloid(Halo(s, id)) == haloid
                 @test GR._get_halo(haloid, s) == Halo(s, id)
             end
-            halo = Halo(s, 5)
-            GR.get_haloid(halo)
-            @test halo.props[:haloid] == mock_halo_haloid(cat, 5)
             @test_throws "the file number 10 is outside of the 10 subfind files of snapshot 1" GR._get_subhalo(
                 HaloID(10, 1),
                 get_snapshot(mock_simulation(MOCK.dir), 1),
@@ -740,6 +773,30 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test_throws "the simulation has no cache directory" GR.create_halo_subhalo_start_indices(
                 mock_simulation(MOCK.dir),
             )
+
+            # the rows of snapshots with fewer subfind files than the matrix has columns end in -1
+            readinds(file) =
+                open(io -> read!(io, Matrix{Int32}(undef, read(io, Int32), read(io, Int32))), file)
+            paddir = mktempdir()
+            for filename in ("first_indices_halos", "first_indices_subhalos")
+                inds = readinds(joinpath(cachedir, filename))
+                GR._write_start_indices(joinpath(paddir, filename), [inds fill(Int32(-1), size(inds, 1), 2)])
+            end
+            ps = get_snapshot(mock_simulation(MOCK.dir; cachedir=paddir), 0)
+            cat0 = MOCK.catalogs[0]
+            lastid = cat0.nsubhalos - 1
+            @test GR.get_haloid(Subhalo(ps, lastid)) == mock_subhalo_haloid(cat0, lastid)
+            @test read_subhalos(ps, [:mass]; units=:sim)[:mass] == cat0.msub
+            # files that do not match the subfind output throw
+            staledir = mktempdir()
+            for filename in ("first_indices_halos", "first_indices_subhalos")
+                inds = readinds(joinpath(cachedir, filename))
+                inds[:, end] .= -1
+                GR._write_start_indices(joinpath(staledir, filename), inds)
+            end
+            ss = get_snapshot(mock_simulation(MOCK.dir; cachedir=staledir), 0)
+            @test_throws "the start index files in the cache directory hold 9 subfind files for snapshot 0, which " *
+                         "has 10 subfind files" GR.get_haloid(Subhalo(ss, 3))
         end
 
         @testset "clear_cache!" begin

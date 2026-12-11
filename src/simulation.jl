@@ -107,6 +107,7 @@ StartIndices(halos::Vector{Int}, subhalos::Vector{Int}) =
         subhalo_start_indices::Union{Nothing,Matrix{Int32}}
         @atomic snapshots::Dict{Int,Any}
         @atomic subfindheaders::Dict{Int,SubfindHeader}
+        @atomic subfindinfos::Dict{Int,Vector{InfoLine}}
         @atomic startindices::Dict{Int,StartIndices}
         @atomic snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
         const lock::ReentrantLock
@@ -128,16 +129,18 @@ The cache can be cleared using [`clear_cache!`](@ref).
   created later is loaded after [`clear_cache!`](@ref))
 - `snapshots`: the snapshot of each snapshot ID, as returned by the snapshot manager
 - `subfindheaders`: the header of the subfind output of each snapshot ID
+- `subfindinfos`: the info block of the subfind output of each snapshot ID, which lists its blocks
 - `startindices`: the first IDs of the halos and subhalos in each subfind file of each snapshot ID, which are read
   from the headers of the subfind files as far as they are needed
 - `snapparams`: the parameters for the unit conversion (little h and redshift) of each snapshot ID
-- `lock`: lock for filling `snapshots`, `subfindheaders`, `startindices`, `snapparams`, and the index matrices, which can be filled by
-  several threads
+- `lock`: lock for filling `snapshots`, `subfindheaders`, `subfindinfos`, `startindices`, `snapparams`, and the index
+  matrices, which can be filled by several threads
 - `trees`: the merger trees read by the merger tree managers, by manager or by manager and tree type, so that a tree
   is read once and its nodes compare equal
 - `treelock`: lock for adding to `trees`, which is held while a tree is read
 
-The entries of `snapshots`, `subfindheaders`, `startindices`, and `snapparams` are added when they are first needed.
+The entries of `snapshots`, `subfindheaders`, `subfindinfos`, `startindices`, and `snapparams` are added when they are
+first needed.
 
 Construct it with `GadgetCache(dir=nothing)`.
 
@@ -149,6 +152,7 @@ mutable struct GadgetCache
     subhalo_start_indices::Union{Nothing,Matrix{Int32}}
     @atomic snapshots::Dict{Int,Any}
     @atomic subfindheaders::Dict{Int,SubfindHeader}
+    @atomic subfindinfos::Dict{Int,Vector{InfoLine}}
     @atomic startindices::Dict{Int,StartIndices}
     @atomic snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
     const lock::ReentrantLock
@@ -162,6 +166,7 @@ GadgetCache(dir=nothing) = GadgetCache(
     nothing,
     Dict{Int,Any}(),
     Dict{Int,SubfindHeader}(),
+    Dict{Int,Vector{InfoLine}}(),
     Dict{Int,StartIndices}(),
     Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}(),
     ReentrantLock(),
@@ -372,6 +377,7 @@ function clear_cache!(cache::GadgetCache)
         cache.subhalo_start_indices = nothing
         @atomic cache.snapshots = empty(cache.snapshots)
         @atomic cache.subfindheaders = empty(cache.subfindheaders)
+        @atomic cache.subfindinfos = empty(cache.subfindinfos)
         @atomic cache.startindices = empty(cache.startindices)
         @atomic cache.snapparams = empty(cache.snapparams)
     end
