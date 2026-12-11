@@ -1,33 +1,46 @@
 """
-    struct GadgetSnapshot{P,T,P1,P2} <: AbstractSnapshot{GadgetSimulation}
+    struct GadgetSnapshot{P,T} <: AbstractSnapshot{GadgetSimulation}
         sim::GadgetSimulation{P}
         id::T
-        snapbase::P1
-        subbase::P2
+        snapbase::Union{Nothing,String}
+        subbase::Union{Nothing,String}
     end
 
-Holds a snapshot of a Gadget simulation in format 2.
+Holds a snapshot of a Gadget simulation.
 
 # Fields
 - `sim::GadgetSimulation`: Simulation
 - `id::T`: ID of the snapshot, typically an integer
-- `snapbase::P1`: base file name of the particle data of the snapshot, always without the '.0', '.1', etc. (e.g.
+- `snapbase::Union{Nothing,String}`: base file name of the particle data of the snapshot, always without the '.0', '.1', etc. (e.g.
   `path/to/simulation/snapdir_123/snap_123`). This is `nothing` if there is no particle data for the snapshot.
-- `subbase::P2`: base file name of the subfind output, always without the '.0', '.1', etc. (e.g.
+- `subbase::Union{Nothing,String}`: base file name of the subfind output, always without the '.0', '.1', etc. (e.g.
   `path/to/simulation/groups_123/sub_123`). This is `nothing` if there is no subfind data for the snapshot.
 """
-struct GadgetSnapshot{P,T,P1,P2} <: AbstractSnapshot{GadgetSimulation}
+struct GadgetSnapshot{P,T} <: AbstractSnapshot{GadgetSimulation}
     sim::GadgetSimulation{P}
     id::T
-    snapbase::P1
-    subbase::P2
+    snapbase::Union{Nothing,String}
+    subbase::Union{Nothing,String}
 end
 
-@memoize GadgetIO.read_header(s::GadgetSnapshot) = read_header(isnothing(s.snapbase) ? s.subbase : s.snapbase)
-@memoize GadgetIO.read_subfind_header(s::GadgetSnapshot) =
-    read_subfind_header(isnothing(s.subbase) ? s.snapbase : s.subbase)
+# The header of the particle data, or of the subfind output if the snapshot has no particle data.
+@memoize _memoized_read_header(s::GadgetSnapshot) = read_header(_header_file(s))
 
-CosmoParticles.redshift(s::GadgetSnapshot) = read_header(s).z
+function _header_file(s::GadgetSnapshot)
+    has_snapdata(s) && return s.snapbase::String
+    has_subdata(s) && return s.subbase::String
+    throw(
+        ArgumentError(
+            "snapshot $(s.id) of $(CosmoReaderBase.get_name(get_simulation(s))) has no particle or subfind files",
+        ),
+    )
+end
+
+GadgetIO.read_header(s::GadgetSnapshot) = @lock MEMOIZE_LOCK _memoized_read_header(s)
+# The header of the subfind output is cached for each snapshot ID.
+GadgetIO.read_subfind_header(s::GadgetSnapshot) = _subfind_header(s)
+
+CosmoParticles.redshift(s::GadgetSnapshot) = _get_snapparams(s).z
 
 function CosmoReaderBase.simulation_time_isolated(
     s::GadgetSnapshot;
@@ -59,14 +72,38 @@ function CosmoReaderBase.next_snapshot(s::GadgetSnapshot; kwargs...)
     CosmoReaderBase.get_config(sim).snapshot_manager.next_snapshot(s; kwargs...)
 end
 
+function _read_snapparams(s::GadgetSnapshot)
+    h = read_header(s)
+    h0 = CosmoReaderBase.is_cosmological(get_simulation(s)) ? h.h0 : 1
+    return CosmoReaderBase.SnapParams{Float64,Float64}(h0, h.z)
+end
+
+# The `CosmoReaderBase.SnapParams` of the snapshot for the conversion of units. They are read from the header of the
+# snapshot the first time they are needed for a snapshot ID and then taken from the cache of the simulation.
+function _get_snapparams(sim::GadgetSimulation, snapshotid::Integer)
+    cache = CosmoReaderBase.get_config(sim).cache
+    return _cached!(
+        () -> _read_snapparams(get_snapshot(sim, snapshotid)),
+        cache,
+        Val(:snapparams),
+        Int(snapshotid),
+    )
+end
+
 function _get_snapparams(s::GadgetSnapshot)
-    h0 = CosmoReaderBase.is_cosmological(get_simulation(s)) ? read_header(s).h0 : 1
-    return CosmoReaderBase.SnapParams(h0, redshift(s))
+    s.id isa Integer || return _read_snapparams(s)
+    cache = CosmoReaderBase.get_config(get_simulation(s)).cache
+    return _cached!(() -> _read_snapparams(s), cache, Val(:snapparams), Int(s.id))
 end
 
 function Base.:(==)(s1::GadgetSnapshot, s2::GadgetSnapshot)
     s1.sim == s2.sim && s1.id == s2.id && s1.snapbase == s2.snapbase && s1.subbase == s2.subbase
 end
+
+# Equal snapshots have equal files and IDs, so the hash leaves out the simulation, which would be hashed as a whole.
+Base.hash(s::GadgetSnapshot, h::UInt) =
+    hash(s.subbase, hash(s.snapbase, hash(s.id, h ⊻ _GADGET_SNAPSHOT_SEED)))
+const _GADGET_SNAPSHOT_SEED = 0x3d8f1c07a2b94e65 % UInt
 
 function Base.show(io::IO, mime::MIME"text/plain", s::GadgetSnapshot)
     printstyled(io, "Snapshot $(s.id)"; bold=true)

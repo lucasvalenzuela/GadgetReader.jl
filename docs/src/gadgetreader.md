@@ -5,7 +5,7 @@ CurrentModule = GadgetReader
 # Gadget Reader
 
 `GadgetReader.jl` implements the API defined by
-[`CosmoReaderBase.jl`](https://gitlab.com/juliacosmosims/CosmoReaderBase.jl). Only additional information specific
+[`CosmoReaderBase.jl`](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/). Only additional information specific
 to `GadgetReader.jl` are shown here. For all other matters, refer to the documentation of `CosmoReaderBase.jl`.
 
 
@@ -18,13 +18,12 @@ AbstractGadgetFormat
 GadgetFormat1
 GadgetFormat2
 GadgetSnapshotManager
-MergerTreeManager
 GadgetCache
 GadgetSnapshot
 ```
 
-There are default implementations for `GadgetSnapshotManager` and `MergerTreeManager` (using `GadgetTrees`) in the
-source folder of this package (see [`DefaultSnapshotManager.get_snapshot_manager`](@ref).
+There are default implementations for `GadgetSnapshotManager` and `AbstractMergerTreeManager` in the source folder
+of this package (see [`DefaultSnapshotManager.get_snapshot_manager`](@ref) and [Gadget Trees](@ref)).
 Packages like `CASTSims.jl` use these.
 
 The only difference for the default `GadgetSnapshotManager` are the additional keyword arguments `forcesnap` and
@@ -57,7 +56,7 @@ has_subdata
 ## Reading particles
 
 ```@docs
-CosmoReaderBase.read_particles(::GadgetSimulation, ::AbstractVector{<:Union{Tuple,Pair}})
+CosmoReaderBase.read_particles(::GadgetSnapshot, ::AbstractVector{<:Union{Tuple,Pair}})
 ```
 
 
@@ -88,7 +87,8 @@ DefaultMergerTreeManager.PoorMansTreeManager
 DefaultMergerTreeManager.LHaloOrPoorMansTreeManager
 ```
 
-The `GadgetTrees.jl` merger tree wrapper in `GadgetReader.jl` provides the following types:
+The merger trees created by `L-HaloTree` are read with
+[`LHaloTreeReader.jl`](https://github.com/lucasvalenzuela/LHaloTreeReader.jl) and provided by the following types:
 
 ```@docs
 GadgetReaderTrees.GadgetMergerTree
@@ -96,8 +96,8 @@ GadgetReaderTrees.GadgetMergerTreeNode
 ```
 
 The default LHalo merger tree manager checks for a folder in the simulation directory called `treedata` or
-`treedata.orig` and reads the respective first tree from there if it finds it (in the future, all trees will be
-read when needed, this is still a limitation).
+`treedata.orig` and reads the tree file `trees_<snapnum>.0` from there. Merger trees split over several files are
+not supported.
 
 The `PoorMansTrees.jl` merger tree wrapper in `GadgetReader.jl` provides the following types:
 
@@ -128,5 +128,4 @@ create_halo_subhalo_start_indices
 ```@docs
 _get_halo
 _get_subhalo
-_read_halo_subhalo_start_indices
 ```

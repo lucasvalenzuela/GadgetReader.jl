@@ -13,7 +13,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
     CosmoReaderBase.assert_pos_of_unit_type(upperright, units, unitful)
 
     isnothing(s.snapbase) && error("There is no particle data available for snapshot $(s.id).")
-    snapbase = s.snapbase |> string
+    snapbase = string(s.snapbase)::String
 
     sim = s |> get_simulation
     config = sim |> CosmoReaderBase.get_config
@@ -43,6 +43,8 @@ function CosmoReaderBase.read_particles_in_cuboid(
         upperrightsim_ph .+= simlengths
     end
 
+    period = isperiodic(sim) ? boxlengths(s; units=:sim) : nothing
+
     pc = SimulationParticleCollection(s)
     for typeprop in typeprops
         (ptype, props_tmp) = typeprop
@@ -52,42 +54,51 @@ function CosmoReaderBase.read_particles_in_cuboid(
         # [:gas => props, :stars => props]
         props = copy(props_tmp)
 
-        p = Particles(ptype)
-
-        # get file internal properties: particle type number and property names
+        # get file internal properties: particle type number and property names; the particle type is looked up
+        # before `Particles(ptype)`, which also accepts `AllParticles`, so that it is inferred as a `Symbol`
         ptypeint = config.particle_types[ptype]
+        p = Particles(ptype)
         for prop in props
             _assert_prop_available(config.particle_config, prop)
         end
         propstrings = getindex.((config.particle_config,), props)
 
-        massprop = _take_care_of_mass!(s, p, ptype, props, propstrings, config, params, units, unitful)
+        headermass = _header_mass!(s, ptype, props, propstrings, config, params, units, unitful)
 
+        # the positions select the particles, so they are read if only the mass from the header is requested
+        blocks = isempty(propstrings) ? ["POS"] : propstrings
         if config.format isa GadgetFormat1
-            infolines = _set_infolines_format1(snapbase, config.format)
-            propints = _get_infoline_index.(propstrings, (infolines,))
-            pdict = Dict([
-                propstring => read_block.(snapbase, propint; parttype=ptypeint, info=infolines[propint])
-                for (propstring, propint) in zip(propstrings, propints)
-            ])
-        else
+            pdict = _read_cuboid_format1(
+                snapbase,
+                config.format,
+                blocks,
+                lowerleftsim,
+                upperrightsim,
+                period,
+                ptypeint,
+            )
+        elseif use_keys
             pdict = read_particles_in_box(
                 snapbase,
-                propstrings,
+                blocks,
                 lowerleftsim_ph,
                 upperrightsim_ph;
                 parttype=ptypeint,
                 verbose,
                 use_keys,
             )
+        else
+            filter_function =
+                file -> _cuboid_indices_in_file(file, lowerleftsim, upperrightsim, period, ptypeint)
+            pdict = read_blocks_filtered(snapbase, blocks; filter_function, parttype=ptypeint, verbose)
         end
+        npart = size(pdict[first(blocks)], ndims(pdict[first(blocks)]))
 
         for (propstring, val) in pairs(pdict) |> collect
             # shift to center if necessary
             if propstring == "POS"
                 center = @. 1 // 2 * (lowerleftsim + upperrightsim)
-                if isperiodic(sim)
-                    period = boxlengths(sim; units=:sim)
+                if !isnothing(period)
                     if shift_to_center
                         @. val = CosmoParticles._translate_periodic(val, center, period, 0.5period) - center
                     else
@@ -99,22 +110,56 @@ function CosmoReaderBase.read_particles_in_cuboid(
             end
 
             ind = findfirst(==(propstring), propstrings)
-            prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
+            prop = isnothing(ind) ? propertyidentifier(config.particle_config, propstring) : props[ind]
             vals = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
             rownames = get(config.particle_config.rownames, prop, nothing)
             p[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
         end
 
-        # convert scalar mass to FillVector
-        if !isnothing(massprop)
-            p[massprop] = Fill(p[massprop], CosmoParticles.particle_number(p))
-        end
-
+        _set_header_mass!(p, headermass, npart)
         pc[ptype] = p
     end
 
-    return pc
+    return CosmoReaderBase.record_units!(pc, units, unitful)
 end
+
+# The indices of the particles of type `parttype` in the file whose positions are in the cuboid from `lowerleft` to
+# `upperright`, which is wrapped around the borders of a periodic box with the side lengths `period`, or not for
+# `period === nothing`.
+function _cuboid_indices_in_file(file::AbstractString, lowerleft, upperright, period, parttype)
+    iszero(read_header(file).npart[parttype + 1]) && return Int[]
+    pos = read_block(file, "POS"; parttype)
+    return _cuboid_indices(pos, lowerleft, upperright, period)
+end
+
+# The indices of the columns of the positions `pos` in the cuboid.
+function _cuboid_indices(pos, lowerleft, upperright, period)
+    return findall(axes(pos, 2)) do j
+        return all(axes(pos, 1)) do d
+            return _in_interval(pos[d, j], lowerleft[d], upperright[d], _period(period, d))
+        end
+    end
+end
+
+_period(::Nothing, _) = nothing
+_period(period, d) = period[d]
+
+_in_interval(x, lower, upper, ::Nothing) = lower <= x <= upper
+_in_interval(x, lower, upper, period) = mod(x - lower, period) <= upper - lower
+
+# The blocks of the particles in the cuboid, read from a snapshot in Gadget format 1, which has no information on
+# the positions of the blocks in the files that `read_blocks_filtered` could use.
+function _read_cuboid_format1(snapbase, format, blocks, lowerleft, upperright, period, parttype)
+    infolines = _set_infolines_format1(snapbase, format)
+    readblock(block) =
+        (i=_get_infoline_index(block, infolines); read_block(snapbase, i; parttype, info=infolines[i]))
+    pos = readblock("POS")
+    inds = _cuboid_indices(pos, lowerleft, upperright, period)
+    return Dict(block => _select_particles(block == "POS" ? pos : readblock(block), inds) for block in blocks)
+end
+
+_select_particles(a::AbstractVector, inds) = a[inds]
+_select_particles(a::AbstractMatrix, inds) = a[:, inds]
 
 function _assert_prop_available(c::PropertyConfig, prop)
     if !haskey(c, prop)
@@ -125,29 +170,25 @@ function _assert_prop_available(c::PropertyConfig, prop)
     return true
 end
 
-# If the mass array `massarr` is non-zero for the passed particle type, there is no mass array in the particle
-# data file and only the one value from `massarr` is read.
-function _take_care_of_mass!(s, p, ptype, props, propstrings, config, params, units, unitful)
+# If the mass array `massarr` of the header is non-zero for the particle type, there is no mass block for the
+# particle type in the files. The mass property is then removed from `props` and `propstrings` and returned with
+# the converted mass, which `_set_header_mass!` stores once the number of particles is known.
+function _header_mass!(s, ptype, props, propstrings, config, params, units, unitful)
+    ind = findfirst(==("MASS"), propstrings)
+    isnothing(ind) && return nothing
+    m = read_header(s).massarr[particleindex(config.particle_types, ptype)]
+    iszero(m) && return nothing
+    prop = props[ind]
     simunits = config.particle_config.units
     propexp = config.particle_config.dist_exponents
-
-    # check and remove mass if in massarr
-    if "MASS" in propstrings
-        h = read_header(s)
-        ptype_ind = particleindex(config.particle_types, ptype)
-        m = h.massarr[ptype_ind]
-        if m > 0
-            ind = findfirst(==("MASS"), propstrings)
-            prop = props[ind]
-            p[prop] = CosmoReaderBase.convert_sim_to(m, prop, simunits, params; units, unitful, propexp)
-            deleteat!(props, ind)
-            deleteat!(propstrings, ind)
-            return prop
-        end
-    end
-
-    return nothing
+    mass = CosmoReaderBase.convert_sim_to(m, prop, simunits, params; units, unitful, propexp)
+    deleteat!(props, ind)
+    deleteat!(propstrings, ind)
+    return prop => mass
 end
+
+_set_header_mass!(_, ::Nothing, _) = nothing
+_set_header_mass!(p, (prop, mass)::Pair, npart) = (p[prop] = Fill(mass, npart))
 
 """
     function CosmoReaderBase.read_particles(
@@ -189,7 +230,7 @@ function CosmoReaderBase.read_particles(
     !isnothing(files) && return _read_particles_from_files(s, typeprops, files; units, unitful, verbose)
 
     isnothing(s.snapbase) && error("There is no particle data available for snapshot $(s.id).")
-    snapbase = s.snapbase |> string
+    snapbase = string(s.snapbase)::String
 
     config = s |> get_simulation |> CosmoReaderBase.get_config
     params = _get_snapparams(s)
@@ -198,21 +239,21 @@ function CosmoReaderBase.read_particles(
 
     pc = SimulationParticleCollection(s)
     for (ptype, props_tmp) in typeprops
-        p = Particles(ptype)
-
         # prevent duplicate typeprops from interfering with each other, like the following causing problems for mass:
         # props = [:id, :pos, :vel, :mass]
         # [:gas => props, :stars => props]
         props = copy(props_tmp)
 
-        # get file internal properties: particle type number and property names
+        # get file internal properties: particle type number and property names; the particle type is looked up
+        # before `Particles(ptype)`, which also accepts `AllParticles`, so that it is inferred as a `Symbol`
         ptypeint = config.particle_types[ptype]
+        p = Particles(ptype)
         for prop in props
             _assert_prop_available(config.particle_config, prop)
         end
         propstrings = getindex.((config.particle_config,), props)
 
-        massprop = _take_care_of_mass!(s, p, ptype, props, propstrings, config, params, units, unitful)
+        headermass = _header_mass!(s, ptype, props, propstrings, config, params, units, unitful)
 
         for propstring in propstrings
             if config.format isa GadgetFormat1
@@ -224,21 +265,24 @@ function CosmoReaderBase.read_particles(
             end
 
             ind = findfirst(==(propstring), propstrings)
-            prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
+            prop = isnothing(ind) ? propertyidentifier(config.particle_config, propstring) : props[ind]
             vals = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
             rownames = get(config.particle_config.rownames, prop, nothing)
             p[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
         end
 
-        # convert scalar mass to FillVector
-        if !isnothing(massprop)
-            p[massprop] = Fill(p[massprop], CosmoParticles.particle_number(p))
-        end
-
+        _set_header_mass!(p, headermass, _number_of_particles(s, snapbase, ptypeint))
         pc[ptype] = p
     end
 
-    return pc
+    return CosmoReaderBase.record_units!(pc, units, unitful)
+end
+
+# The number of particles of type `parttype` in the file `snapbase`, or in all files of the snapshot if `snapbase` is
+# the base name of several files.
+function _number_of_particles(s, snapbase, parttype)
+    h = read_header(s)
+    return isfile(snapbase) ? Int(h.npart[parttype + 1]) : Int(get_total_particles(h, parttype))
 end
 
 function CosmoReaderBase.read_particles(
@@ -250,14 +294,15 @@ function CosmoReaderBase.read_particles(
     verbose::Bool=false,
 )
     isnothing(s.snapbase) && error("There is no particle data available for snapshot $(s.id).")
-    snapbase = s.snapbase |> string
+    snapbase = string(s.snapbase)::String
 
     config = s |> get_simulation |> CosmoReaderBase.get_config
     params = _get_snapparams(s)
     simunits = config.particle_config.units
     propexp = config.particle_config.dist_exponents
 
-    @assert config.format != 1 "Reading Gadget format 1 snapshots by particle ID is not supported at the moment."
+    config.format isa GadgetFormat1 &&
+        throw(ArgumentError("reading particles by their IDs is not supported for Gadget format 1"))
 
     pc = SimulationParticleCollection(s)
     for (ptype, props_tmp) in typeprops
@@ -266,33 +311,31 @@ function CosmoReaderBase.read_particles(
         # [:gas => props, :stars => props]
         props = copy(props_tmp)
 
-        p = Particles(ptype)
-
-        # get file internal properties: particle type number and property names
+        # get file internal properties: particle type number and property names; the particle type is looked up
+        # before `Particles(ptype)`, which also accepts `AllParticles`, so that it is inferred as a `Symbol`
         ptypeint = config.particle_types[ptype]
+        p = Particles(ptype)
         propstrings = getindex.((config.particle_config,), props)
 
-        massprop = _take_care_of_mass!(s, p, ptype, props, propstrings, config, params, units, unitful)
+        headermass = _header_mass!(s, ptype, props, propstrings, config, params, units, unitful)
 
+        # the IDs are always read
         pdict = read_particles_by_id(snapbase, ids, propstrings; parttype=ptypeint, verbose)
 
         for (propstring, val) in pairs(pdict)
             ind = findfirst(==(propstring), propstrings)
-            prop = isnothing(ind) ? config.particle_config[propstring] : props[ind]
+            prop = isnothing(ind) ? propertyidentifier(config.particle_config, propstring) : props[ind]
             vals = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
             rownames = get(config.particle_config.rownames, prop, nothing)
             p[prop] = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
         end
 
-        # convert scalar mass to FillVector
-        if !isnothing(massprop)
-            p[massprop] = Fill(p[massprop], CosmoParticles.particle_number(p))
-        end
+        _set_header_mass!(p, headermass, length(pdict["ID"]))
 
         pc[ptype] = p
     end
 
-    return pc
+    return CosmoReaderBase.record_units!(pc, units, unitful)
 end
 
 function CosmoReaderBase.read_particles(snapshot::GadgetSnapshot, type::Symbol=:type)
@@ -301,22 +344,22 @@ end
 
 
 function _read_particles_from_files(s::GadgetSnapshot, typeprops, nfiles::Integer; kwargs...)
-    nfilesmax = GadgetReader.GadgetIO.read_header(s).num_files
+    nfilesmax = read_header(s).num_files
     return _read_particles_from_files(s, typeprops, 0:(min(nfiles, nfilesmax) - 1); kwargs...)
 end
 
-function _read_particles_from_files(s::GadgetSnapshot, typeprops, files; kwargs...)
+function _read_particles_from_files(s::GadgetSnapshot, typeprops, files; units, unitful, verbose)
     pcs = SimulationParticleCollection[]
     for i in files
-        snapfile = has_snapdata(s) ? s.snapbase * ".$i" : nothing
-        subfile = has_subdata(s) ? s.subbase * ".$i" : nothing
+        snapfile = has_snapdata(s) ? string(s.snapbase, ".", i) : nothing
+        subfile = has_subdata(s) ? string(s.subbase, ".", i) : nothing
         sfile = GadgetSnapshot(s.sim, s.id, snapfile, subfile)
-        push!(pcs, read_particles(sfile, typeprops; kwargs...))
+        push!(pcs, read_particles(sfile, typeprops; units, unitful, verbose))
     end
 
     pc = SimulationParticleCollection(s)
     for ptype in keys(first(pcs))
-        pc[ptype] = p = Particles(ptype)
+        pc[ptype::Symbol] = p = Particles(ptype)
 
         pfile_first = first(pcs)[ptype]
         for prop in keys(pfile_first)
@@ -326,7 +369,7 @@ function _read_particles_from_files(s::GadgetSnapshot, typeprops, files; kwargs.
         end
     end
 
-    return pc
+    return CosmoReaderBase.record_units!(pc, units, unitful)
 end
 
 _convert_namedrowarray(a, _) = a
@@ -335,16 +378,18 @@ _convert_namedrowarray(a, an::NamedRowArray) = NamedRowArray(a, an.rownames)
 
 
 function _set_infolines_format1(snapbase, format::GadgetFormat1)
-    !isnothing(format.infolines) && return format.infolines
+    infolines = format.infolines
+    isnothing(infolines) || return infolines
 
-    format.infolines = _get_default_infolines_format1(
-        read_header(snapbase),
-        format.is_inifile,
-        format.has_chem,
-        format.has_bh,
-    )
+    infolines =
+        format.infolines = _get_default_infolines_format1(
+            read_header(snapbase),
+            format.is_inifile,
+            format.has_chem,
+            format.has_bh,
+        )
 
-    return format.infolines
+    return infolines
 end
 
 function _get_default_infolines_format1(h, is_inifile, has_chem, has_bh)
@@ -389,5 +434,8 @@ function _get_default_infolines_format1(h, is_inifile, has_chem, has_bh)
 end
 
 function _get_infoline_index(prop::AbstractString, infos)
-    findfirst(info -> info.block_name == prop, infos)
+    ind = findfirst(info -> info.block_name == prop, infos)
+    isnothing(ind) &&
+        throw(ArgumentError("the block $prop is not in the info lines of the Gadget format 1 snapshot"))
+    return ind
 end

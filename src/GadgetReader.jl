@@ -24,10 +24,10 @@ include("simulation.jl")
 include("snapshot.jl")
 include("snapshotmanager.jl")
 include("halos.jl")
+include("readingsub.jl")
+include("readingsnap.jl")
 include("gadgettrees.jl")
 include("poormanstrees.jl")
 include("mergertree_manager.jl")
-include("readingsub.jl")
-include("readingsnap.jl")
 
 end

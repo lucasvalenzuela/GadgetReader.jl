@@ -8,13 +8,12 @@ using ..GadgetReader:
     redshift,
     get_simulation,
     get_snapshotid,
-    simulation_time,
     is_cosmological
 using MappedArrays
 
 
 function get_snapbase(dir, padded::String; snapdirprefix="snapdir_", snapprefix="snap_", kwargs...)
-    snapbase = joinpath(dir, "$snapdirprefix$padded/$snapprefix$padded")
+    snapbase = joinpath(dir, "$snapdirprefix$padded", "$snapprefix$padded")
     (isfile(snapbase) || isfile(snapbase * ".0")) && return snapbase
 
     snapfile = joinpath(dir, "$snapprefix$padded")
@@ -30,7 +29,7 @@ end
 
 
 function get_subbase(dir, padded::String; subdirprefix="groups_", subprefix="sub_", kwargs...)
-    subbase = joinpath(dir, "$subdirprefix$padded/$subprefix$padded")
+    subbase = joinpath(dir, "$subdirprefix$padded", "$subprefix$padded")
     (isfile(subbase) || isfile(subbase * ".0")) && return subbase
 
     return nothing
@@ -72,7 +71,8 @@ function get_next_relevant_snapshot(
             snapid += 1
             # if running too long, check if already past last snapshot
             if i > 10 && isinf(lastid)
-                lastid = get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)[end]
+                snapids = get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)
+                lastid = isempty(snapids) ? -1 : last(snapids)
             end
             snapid > lastid && return nothing
         end
@@ -93,8 +93,17 @@ function get_next_relevant_snapshot(
     return GadgetSnapshot(sim, snapid, snapbase, subbase)
 end
 
-function get_first_snapshot(sim::GadgetSimulation; kwargs...)
-    get_next_relevant_snapshot(sim, -1; kwargs...)
+function get_first_snapshot(sim::GadgetSimulation; forcesnap=false, forcesub=false, kwargs...)
+    s = get_next_relevant_snapshot(sim, -1; forcesnap, forcesub, kwargs...)
+    isnothing(s) && _throw_no_snapshots(forcesnap, forcesub)
+    return s
+end
+
+function _throw_no_snapshots(forcesnap, forcesub)
+    forcesnap && forcesub && error("No snapshots with both particle and subfind outputs available!")
+    forcesnap && error("No particle outputs available!")
+    forcesub && error("No subfind outputs available!")
+    error("No snapshots available!")
 end
 
 get_id_from_filename(name) = parse(Int, split(name, "_")[end])
@@ -121,7 +130,7 @@ end
 
 function get_last_snapshot(sim::GadgetSimulation; forcesnap=false, forcesub=false, kwargs...)
     dir = CosmoReaderBase.get_dir(sim)
-    files = readdir(dir; sort=false)
+    files = readdir(dir; sort=false)::Vector{String}
 
     # get the last snapshot id depending on what files are needed to exist
     snapid = -1
@@ -129,15 +138,15 @@ function get_last_snapshot(sim::GadgetSimulation; forcesnap=false, forcesub=fals
         snapids = get_snapbaseids(files; kwargs...)
         subids = get_subbaseids(files; kwargs...)
         allids = intersect(snapids, subids) |> sort!
-        isempty(allids) && error("No snapshots with both particle and subfind outputs available!")
+        isempty(allids) && _throw_no_snapshots(forcesnap, forcesub)
         snapid = allids[end]
     elseif forcesnap
         snapnames = get_snapnames(files; kwargs...) |> sort!
-        isempty(snapnames) && error("No particle outputs available!")
+        isempty(snapnames) && _throw_no_snapshots(forcesnap, forcesub)
         snapid = get_id_from_filename(snapnames[end])
     elseif forcesub
         subnames = get_subnames(files; kwargs...) |> sort!
-        isempty(subnames) && error("No subfind outputs available!")
+        isempty(subnames) && _throw_no_snapshots(forcesnap, forcesub)
         snapid = get_id_from_filename(subnames[end])
     else
         snapnames = get_snapnames(files; kwargs...) |> sort!
@@ -153,7 +162,7 @@ function get_last_snapshot(sim::GadgetSimulation; forcesnap=false, forcesub=fals
             subbaseid = get_id_from_filename(subnames[end])
         end
         snapid = max(snapbaseid, subbaseid)
-        snapid == -1 && error("No snapshots available!")
+        snapid == -1 && _throw_no_snapshots(forcesnap, forcesub)
     end
 
     return get_snapshot(sim, snapid; kwargs...)
@@ -161,7 +170,7 @@ end
 
 function get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)
     dir = CosmoReaderBase.get_dir(sim)
-    files = readdir(dir; sort=false)
+    files = readdir(dir; sort=false)::Vector{String}
 
     # get the snapshot ids depending on what files are needed to exist
     if forcesnap && forcesub
@@ -185,12 +194,13 @@ function snapshots(sim::GadgetSimulation; rev=false, forcesnap=false, forcesub=f
     return Iterators.map(id -> get_snapshot(sim, id; kwargs...), snapids)
 end
 
-function get_nearest_snapshot(sim::GadgetSimulation, val::Number; kwargs...)
-    if is_cosmological(sim)
-        _get_nearest_snapshot_redshift(sim, val; kwargs...)
-    else
-        _get_nearest_snapshot_time(sim, val; kwargs...)
-    end
+function get_nearest_snapshot(sim::GadgetSimulation, z::Real; kwargs...)
+    is_cosmological(sim) || throw(
+        ArgumentError(
+            "a non-cosmological simulation has no redshifts; use get_nearest_snapshot(sim; time) for the simulation time",
+        ),
+    )
+    return _get_nearest_snapshot_redshift(sim, z; kwargs...)
 end
 
 function _get_nearest_snapshot_redshift(
@@ -212,33 +222,6 @@ function _get_nearest_snapshot_redshift(
     a2 = 1 / (1 + snap_zs[i + 1])
     a = 1 / (1 + z)
     if abs(a1 - a) < abs(a2 - a)
-        return get_snapshot(sim, snapids[i]; kwargs...)
-    else
-        return get_snapshot(sim, snapids[i + 1]; kwargs...)
-    end
-end
-
-function _get_nearest_snapshot_time(
-    sim::GadgetSimulation,
-    time::Number;
-    units=:physical,
-    forcesnap=false,
-    forcesub=false,
-    kwargs...,
-)
-    unitful = !(time isa Real)
-
-    snapids = get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)
-    snap_times = mappedarray(id -> simulation_time(get_snapshot(sim, id; kwargs...); units, unitful), snapids)
-    i = searchsortedlast(snap_times, time)
-
-    # cover border cases
-    i == 0 && return get_snapshot(sim, snapids[1]; kwargs...)
-    i == length(snapids) && return get_snapshot(sim, snapids[end]; kwargs...)
-
-    t1 = snap_times[i]
-    t2 = snap_times[i + 1]
-    if abs(t1 - time) < abs(t2 - time)
         return get_snapshot(sim, snapids[i]; kwargs...)
     else
         return get_snapshot(sim, snapids[i + 1]; kwargs...)

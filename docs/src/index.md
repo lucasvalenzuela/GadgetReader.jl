@@ -4,9 +4,9 @@ CurrentModule = GadgetReader
 
 # GadgetReader
 
-[`GadgetReader`](https://gitlab.com/juliacosmosims/GadgetReader.jl) provides an implementation of
-[`CosmoReaderBase.jl`](https://gitlab.com/juliacosmosims/CosmoReaderBase.jl) for reading the Gadget 2 output
-format for cosmological simulations, to enable working with particle and halo data.
+[`GadgetReader`](https://github.com/lucasvalenzuela/GadgetReader.jl) provides an implementation of
+[`CosmoReaderBase.jl`](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/) for reading the output of
+cosmological simulations run with Gadget, in the formats 1 and 2, to enable working with particle and halo data.
 Refer to the documentations of `CosmoReaderBase.jl` and
 [`CosmoParticles.jl`](https://github.com/lucasvalenzuela/CosmoParticles.jl) for details of reading in data and
 manipulating it.
@@ -18,12 +18,16 @@ Simulations that are commonly used in the CAST group of the University Observato
 
 ## Installation
 
-To install the package, make sure the JuliaCosmoSims registry is installed
-([JuliaCosmoSimsDocs](https://juliacosmosims.gitlab.io/JuliaCosmoSimsDocs/dev/installation)).
-
-The latest version of the package is available for Julia 1.7 and newer versions and can be installed with:
-
+This package is available through the public registry
+[CosmoAnalysisRegistry](https://github.com/lucasvalenzuela/CosmoAnalysisRegistry). Add the registry
+once per Julia installation, together with the General registry, which provides the dependencies:
 ```julia
 using Pkg
+Pkg.Registry.add("General")
+Pkg.Registry.add(url="https://github.com/lucasvalenzuela/CosmoAnalysisRegistry")
+```
+
+The package requires Julia 1.12 or newer and can then be installed with:
+```julia
 Pkg.add("GadgetReader")
 ```
