@@ -13,7 +13,7 @@ using MappedArrays
 
 
 function get_snapbase(dir, padded::String; snapdirprefix="snapdir_", snapprefix="snap_", kwargs...)
-    snapbase = joinpath(dir, "$snapdirprefix$padded/$snapprefix$padded")
+    snapbase = joinpath(dir, "$snapdirprefix$padded", "$snapprefix$padded")
     (isfile(snapbase) || isfile(snapbase * ".0")) && return snapbase
 
     snapfile = joinpath(dir, "$snapprefix$padded")
@@ -29,7 +29,7 @@ end
 
 
 function get_subbase(dir, padded::String; subdirprefix="groups_", subprefix="sub_", kwargs...)
-    subbase = joinpath(dir, "$subdirprefix$padded/$subprefix$padded")
+    subbase = joinpath(dir, "$subdirprefix$padded", "$subprefix$padded")
     (isfile(subbase) || isfile(subbase * ".0")) && return subbase
 
     return nothing
