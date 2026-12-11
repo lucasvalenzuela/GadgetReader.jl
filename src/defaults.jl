@@ -1,0 +1,377 @@
+# The conversions from the simulation units of OpenGadget3 to comoving units. The factors take the parameters `p` of a
+# snapshot, with the little h `p.h0` and the redshift `p.z`.
+const _MASS = (p -> 1e10 / p.h0, u"Msun")
+const _POS = (p -> 1 / p.h0, u"kpc")
+const _VEL = (p -> sqrt(1 + p.z), u"km/s")
+const _DENSITY = (p -> 1e10 * p.h0^2, u"Msun/kpc^3")
+const _SFR = (nothing, u"Msun/yr")
+const _TEMP = (nothing, u"K")
+const _NONE = (nothing, nothing)
+
+# the radii of the spherical overdensity masses of the halos, for blocks with a value per radius
+const _HALO_RADII = (:rvir, :rmea, :r500, :rcri, :r5cc, :r25k)
+# the photometric bands of the stellar luminosities of the subhalos
+const _BANDS = (:u, :V, :g, :r, :i, :z, :Y, :J, :H, :K, :L, :M)
+
+"""
+    default_time_units()
+
+Returns the units of the time of non-cosmological simulations in the header of OpenGadget3, `kpc / (km/s) / h`, as
+the conversion factor to Gyr and the unit.
+
+# Examples
+```jldoctest
+julia> f, unit = GadgetReader.default_time_units();
+
+julia> f((; h0=1.0, z=0.0)), unit
+(0.9777922216807892, Gyr)
+```
+"""
+default_time_units() = (p -> 0.9777922216807892 / p.h0, u"Gyr")
+
+"""
+    default_particle_types(; zoom=false)
+
+Returns the particle types of OpenGadget3: `:gas` (type 0), `:dm` (1), `:stars` (4), and `:bh` (5), and for
+`zoom=true` the low-resolution dark matter of zoom-in simulations, `:bound1` (2) and `:bound2` (3).
+
+# Examples
+```jldoctest
+julia> types = GadgetReader.default_particle_types(; zoom=true);
+
+julia> types[:stars]
+4
+```
+"""
+function default_particle_types(; zoom::Bool=false)
+    c = ParticleTypeConfig{Int}()
+    add_particle_type!(c, 0, :gas, 1)
+    add_particle_type!(c, 1, :dm, 2)
+    if zoom
+        add_particle_type!(c, 2, :bound1, 3)
+        add_particle_type!(c, 3, :bound2, 4)
+    end
+    add_particle_type!(c, 4, :stars, 5)
+    add_particle_type!(c, 5, :bh, 6)
+    return c
+end
+
+"""
+    default_particle_config()
+
+Returns the configuration of the blocks of the particles in the output of OpenGadget3.
+
+Each block has a lowercase identifier, e.g. `:pos` for `"POS"`, the name of the block, and the names of the
+corresponding datasets of the HDF5 output, e.g. `:Coordinates`. Blocks whose units are not known have no units.
+
+# Examples
+```jldoctest
+julia> c = GadgetReader.default_particle_config();
+
+julia> c[:Coordinates]
+"POS"
+```
+"""
+function default_particle_config()
+    c = PropertyConfig{String}()
+    add_property!(c, "POS", _POS, 1, :pos, :Coordinates, :POS)
+    add_property!(c, "VEL", _VEL, 1, :vel, :Velocities, :VEL)
+    add_property!(c, "ID", _NONE, :id, :ParticleIDs, :ID)
+    add_property!(c, "MASS", _MASS, :mass, :Masses, :MASS)
+    add_property!(c, "U", _NONE, :u, :InternalEnergy, :U)
+    add_property!(c, "RHO", _DENSITY, -3, :rho, :Density, :RHO)
+    add_property!(c, "NE", _NONE, :ne, :ElectronAbundance, :NE)
+    add_property!(c, "NH", _NONE, :nh, :NeutralHydrogenAbundance, :NH)
+    add_property!(c, "HSML", _POS, 1, :hsml, :StellarHsml, :HSML)
+    add_property!(c, "SFR", _SFR, :sfr, :StarFormationRate, :SFR)
+    add_property!(
+        c,
+        "AGE",
+        _NONE,
+        :a_form,
+        :GFM_StellarFormationTime,
+        :StellarFormationTime,
+        :BH_FormationTime,
+        :FormationTime,
+        :AGE,
+    )
+    add_property!(c, "HSMS", _POS, 1, :hsms, :ChemicalSpreading, :HSMS)
+    add_property!(c, "ACRS", _NONE, :acrs, :ACRS)
+    add_property!(c, "BHMA", _MASS, :bhma, :BH_Mass, :BHMA)
+    add_property!(c, "BHMD", _NONE, :bhmd, :BH_Mdot, :BHMD)
+    add_property!(c, "BHPC", _NONE, :bhpc, :BH_Progs, :BHPC)
+    add_property!(c, "ACRB", _NONE, :acrb, :BH_SphereOFInfluence, :ACRB)
+    add_property!(c, "POT", _NONE, :pot, :Potential, :POT)
+    add_property!(c, "PHID", _NONE, :phid, :Potentialdot, :PHID)
+    add_property!(c, "ABVC", _NONE, :abvc, :ArtificialBulkViscosityConstant, :ABVC)
+    add_property!(c, "VRMS", _VEL, 1, :vrms, :RMS_Velocity, :VRMS)
+    add_property!(c, "VBLK", _VEL, 1, :vblk, :MeanBulkVelocity, :VBLK)
+    add_property!(c, "TNGB", _NONE, :tngb, :TrueNumberOfNeighbors, :TNGB)
+    add_property!(c, "iM", _MASS, :im, :GFM_InitialMass, :InitialMass, :iM)
+    add_property!(c, "Zs", _MASS, :zs, :GFM_Metals, :Metals, :Zs)
+    add_property!(c, "CLDX", _NONE, :cldx, :ColdFraction, :CLDX)
+    add_property!(c, "HOTT", _TEMP, :hott, :HotTemperature, :HOTT)
+    add_property!(c, "TEMP", _TEMP, :temp, :Temperature, :TEMP)
+    add_property!(c, "DETI", _NONE, :deti, :DETI)
+    return c
+end
+
+"""
+    default_halo_config()
+
+Returns the configuration of the blocks of the halos in the subfind output of OpenGadget3.
+
+The blocks of masses and properties inside the radii of the spherical overdensities have the row names
+`(:rvir, :rmea, :r500, :rcri, :r5cc, :r25k)`.
+
+# Examples
+```jldoctest
+julia> c = GadgetReader.default_halo_config();
+
+julia> c[:m500cri]
+"M5CC"
+```
+"""
+function default_halo_config()
+    c = PropertyConfig{String}()
+    add_property!(c, "GLEN", _NONE, :glen, :GroupLen, :GroupLength, :GLEN)
+    add_property!(c, "GOFF", _NONE, :goff, :GroupOffset, :GOFF)
+    add_property!(c, "MTOT", _MASS, :mtot, :GroupMass, :MTOT)
+    add_property!(c, "GPOS", _POS, 1, :pos, :GroupPos, :GroupPosition, :Position, :GPOS)
+    add_property!(c, "MTOP", _MASS, :mtop, :Group_M_TopHat200, :M_TopHat200, :MTOP)
+    add_property!(c, "RTOP", _POS, 1, :rtop, :Group_R_TopHat200, :R_TopHat200, :RTOP)
+    add_property!(c, "MVIR", _MASS, :mvir, :Group_M_Virial, :M_Virial, :MVIR)
+    add_property!(c, "RVIR", _POS, 1, :rvir, :Group_R_Virial, :R_Virial, :RVIR)
+    add_property!(c, "MMEA", _MASS, :mmea, :Group_M_Mean, :M_Mean, :MMEA)
+    add_property!(c, "RMEA", _POS, 1, :rmea, :Group_R_Mean, :R_Mean, :RMEA)
+    add_property!(c, "M200", _MASS, :m200, :Group_M_Mean200, :M_Mean200, :M200)
+    add_property!(c, "R200", _POS, 1, :r200, :Group_R_Mean200, :R_Mean200, :R200)
+    add_property!(c, "MCRI", _MASS, :mcri, :Group_M_Crit200, :M_Crit200, :MCRI, :m200cri)
+    add_property!(c, "RCRI", _POS, 1, :rcri, :Group_R_Crit200, :R_Crit200, :RCRI, :r200cri)
+    add_property!(c, "M500", _MASS, :m500, :Group_M_Mean500, :M_Mean500, :M500)
+    add_property!(c, "R500", _POS, 1, :r500, :Group_R_Mean500, :R_Mean500, :R500)
+    add_property!(c, "M5CC", _MASS, :m5cc, :Group_M_Crit500, :M_Crit500, :M5CC, :m500cri)
+    add_property!(c, "R5CC", _POS, 1, :r5cc, :Group_R_Crit500, :R_Crit500, :R5CC, :r500cri)
+    add_property!(c, "M25K", _MASS, :m25k, :Group_M_Crit2500, :M_Crit2500, :M25K, :m2500cri)
+    add_property!(c, "R25K", _POS, 1, :r25k, :Group_R_Crit2500, :R_Crit2500, :R25K, :r2500cri)
+    add_property!(c, "MGAS", _MASS, _HALO_RADII, :mgas, :Group_M_Gas, :M_Gas, :MGAS)
+    add_property!(c, "MSTR", _MASS, _HALO_RADII, :mstr, :Group_M_Stars, :M_Stars, :MSTR, :mstar)
+    add_property!(c, "TGAS", (nothing, u"keV"), _HALO_RADII, :tgas, :Group_T_Gas, :T_Gas, :TGAS)
+    add_property!(c, "LGAS", (p -> 1e37, u"J/s"), _HALO_RADII, :lgas, :Group_L_Gas, :L_Gas, :LGAS)
+    add_property!(c, "YGAS", _NONE, _HALO_RADII, :ygas, :Group_Y_Gas, :Y_Gas, :YGAS)
+    add_property!(c, "NCON", _NONE, :ncon, :Group_N_Contaminating, :N_Contaminating, :NCON)
+    add_property!(c, "MCON", _MASS, :mcon, :Group_M_Contaminating, :M_Contaminating, :MCON)
+    add_property!(c, "NSUB", _NONE, :nsub, :GroupNsubs, :Nsubs, :NSUB)
+    add_property!(c, "FSUB", _NONE, :fsub, :GroupFirstSub, :FirstSub, :FSUB)
+    return c
+end
+
+"""
+    default_subhalo_config()
+
+Returns the configuration of the blocks of the subhalos in the subfind output of OpenGadget3.
+
+The masses by particle type have the row names `(:gas, :dm, :bound1, :bound2, :stars, :bh)`, and the luminosities
+the row names of the photometric bands `(:u, :V, :g, :r, :i, :z, :Y, :J, :H, :K, :L, :M)`.
+
+# Examples
+```jldoctest
+julia> c = GadgetReader.default_subhalo_config();
+
+julia> c[:SubhaloMassType]
+"SMST"
+```
+"""
+function default_subhalo_config()
+    c = PropertyConfig{String}()
+    add_property!(c, "SLEN", _NONE, :slen, :SubhaloLen, :SubhaloLength, :SLEN)
+    add_property!(c, "SOFF", _NONE, :soff, :SubhaloOffset, :SOFF)
+    add_property!(c, "SSUB", _NONE, :ssub, :SubhaloParent, :SSUB)
+    add_property!(c, "MSUB", _MASS, :msub, :SubhaloMass, :Mass, :MSUB)
+    add_property!(c, "SPOS", _POS, 1, :pos, :SubhaloPos, :SubhaloPosition, :Position, :SPOS)
+    # the velocities are physical
+    add_property!(
+        c,
+        "SVEL",
+        (p -> 1 + p.z, u"km/s"),
+        1,
+        :vel,
+        :SubhaloVel,
+        :SubhaloVelocity,
+        :Velocity,
+        :SVEL,
+    )
+    add_property!(c, "SCM", _POS, 1, :scm, :SubhaloCM, :SubhaloCenterOfMass, :CenterOfMass, :SCM)
+    add_property!(c, "SPIN", _NONE, :spin, :SubhaloSpin, :SPIN)
+    add_property!(
+        c,
+        "DSUB",
+        _NONE,
+        :dsub,
+        :SubhaloVelDisp,
+        :SubhaloVelocityDispersion,
+        :VelDisp,
+        :VelocityDispersion,
+        :DSUB,
+    )
+    add_property!(c, "VMAX", _VEL, 1, :vmax, :SubhaloVmax, :Vmax, :VMAX)
+    add_property!(c, "RMAX", _POS, 1, :rmax, :SubhaloVmaxRad, :VmaxRad, :RMAX)
+    add_property!(c, "RHMS", _POS, 1, :rhms, :SubhaloHalfmassRad, :HalfmassRad, :RHMS)
+    add_property!(c, "SHMR", _POS, 1, :shmr, :SubhaloHalfmassRadStars, :HalfmassRadStars, :SHMR)
+    # the effective radii are physical
+    add_property!(
+        c,
+        "REFF",
+        (p -> (1 + p.z) / p.h0, u"kpc"),
+        1,
+        :reff,
+        :SubhaloEffectiveRadius,
+        :SubhaloEffRad,
+        :EffectiveRadius,
+        :EffRad,
+        :REFF,
+    )
+    add_property!(c, "MBID", _NONE, :mbid, :SubhaloIDMostbound, :IDMostbound, :MBID)
+    add_property!(c, "GRNR", _NONE, :grnr, :SubhaloGrNr, :GrNr, :SubhaloGroupNumber, :GroupNumber, :GRNR)
+    add_property!(
+        c,
+        "SMST",
+        _MASS,
+        (:gas, :dm, :bound1, :bound2, :stars, :bh),
+        :smst,
+        :SubhaloMassType,
+        :MassType,
+        :SMST,
+    )
+    add_property!(
+        c,
+        "SLUM",
+        _NONE,
+        _BANDS,
+        :slum,
+        :SubhaloStellarPhotometrics,
+        :StellarPhotometrics,
+        :SubhaloStellarPhotometricsRest,
+        :StellarPhotometricsRest,
+        :SLUM,
+    )
+    add_property!(
+        c,
+        "SLAT",
+        _NONE,
+        _BANDS,
+        :slat,
+        :SubhaloStellarPhotometricsObs,
+        :StellarPhotometricsObs,
+        :SLAT,
+    )
+    add_property!(
+        c,
+        "SLOB",
+        _NONE,
+        _BANDS,
+        :slob,
+        :SubhaloStellarPhotometricsDust,
+        :StellarPhotometricsDust,
+        :SubhaloStellarPhotometricsDustRest,
+        :StellarPhotometricsDustRest,
+        :SLOB,
+    )
+    add_property!(c, "DUST", _NONE, :dust, :SubhaloDust, :Dust, :DUST)
+    add_property!(c, "SAGE", _NONE, :sage, :SubhaloStarAge, :StarAge, :SubhaloStellarAge, :StellarAge, :SAGE)
+    add_property!(
+        c,
+        "SZ",
+        _NONE,
+        :sz,
+        :SubhaloStarMetallicity,
+        :StarMetallicity,
+        :SubhaloStellarMetallicity,
+        :StellarMetallicity,
+        :SZ,
+    )
+    add_property!(c, "SSFR", _SFR, :sfr, :SubhaloSFR, :SSFR, :SFR)
+    add_property!(
+        c,
+        "SANG",
+        (nothing, u"kpc*km/s"),
+        :sang,
+        :SubhaloSpecificAngularMomentum,
+        :SpecificAngularMomentum,
+        :SANG,
+    )
+    return c
+end
+
+"""
+    default_tree_config()
+
+Returns the configuration of the fields of the halo data of the nodes of the merger trees of L-HaloTree, see
+`LHaloTreeReader.LHaloNodeData`.
+
+# Examples
+```jldoctest
+julia> c = GadgetReader.default_tree_config();
+
+julia> c[:mcri]
+:m_crit200
+```
+"""
+function default_tree_config()
+    c = PropertyConfig{Symbol}()
+    add_property!(
+        c,
+        :m_mean200,
+        _MASS,
+        :m200,
+        :mmea,
+        :Group_M_Mean200,
+        :M_Mean200,
+        :Group_M_Mean,
+        :M_Mean,
+        :M200,
+        :MMEA,
+        :m_mean200,
+    )
+    add_property!(c, :m_crit200, _MASS, :mcri, :Group_M_Crit200, :M_Crit200, :MCRI, :m200cri, :m_crit200)
+    add_property!(
+        c,
+        :m_tophat,
+        _MASS,
+        :mtop,
+        :mvir,
+        :Group_M_TopHat200,
+        :M_TopHat200,
+        :Group_M_Virial,
+        :M_Virial,
+        :MTOP,
+        :MVIR,
+        :m_tophat,
+    )
+    add_property!(
+        c,
+        :veldisp,
+        _NONE,
+        :dsub,
+        :SubhaloVelDisp,
+        :SubhaloVelocityDispersion,
+        :VelDisp,
+        :VelocityDispersion,
+        :DSUB,
+        :veldisp,
+    )
+    add_property!(c, :most_bound_id, _NONE, :mbid, :SubhaloIDMostbound, :IDMostbound, :MBID, :most_bound_id)
+    add_property!(c, :subhalf_mass, _POS, 1, :rhms, :SubhaloHalfmassRad, :HalfmassRad, :RHMS, :subhalf_mass)
+    add_property!(c, :submasstab, _MASS, :smst, :SubhaloMassType, :MassType, :SMST, :submasstab)
+    add_property!(c, :spin, _NONE, :spin, :SubhaloSpin, :SPIN)
+    add_property!(c, :snapnum, _NONE, :snapnum, :SnapNum)
+    add_property!(c, :filenr, _NONE, :filenr, :FileNr)
+    add_property!(c, :subhalo_index, _NONE, :subhalo_index, :SubfindIndex)
+    add_property!(c, :first_progenitor, _NONE, :first_progenitor, :FirstProgenitorID)
+    add_property!(c, :next_progenitor, _NONE, :next_progenitor, :NextProgenitorID)
+    add_property!(c, :descendant, _NONE, :descendant, :DescendantID)
+    add_property!(c, :first_halo_in_fof_group, _NONE, :first_halo_in_fof_group, :FirstSubhaloInFOFGroupID)
+    add_property!(c, :next_halo_in_fof_group, _NONE, :next_halo_in_fof_group, :NextSubhaloInFOFGroupID)
+    add_property!(c, :len, _NONE, :len, :Length)
+    return c
+end

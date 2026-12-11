@@ -1,0 +1,130 @@
+# The 0-based IDs of the first halo and subhalo in each subfind file of a snapshot. Unless they are taken from the
+# matrices created by `create_halo_subhalo_start_indices`, they are read from the headers of the files in the order of
+# the files and only as far as they are needed. The first IDs of the files `0:nknown-1` are known. `halos` and
+# `subhalos` have one entry per file and are set before `nknown` becomes positive, and their entries are not changed
+# once they are known, so that known entries are read without a lock. `lock` is held to read more headers.
+mutable struct StartIndices
+    halos::Vector{Int}
+    subhalos::Vector{Int}
+    @atomic nknown::Int
+    const lock::ReentrantLock
+end
+
+StartIndices() = StartIndices(Int[], Int[], 0, ReentrantLock())
+StartIndices(halos::Vector{Int}, subhalos::Vector{Int}) =
+    StartIndices(halos, subhalos, length(halos), ReentrantLock())
+
+# A value that is computed by the first task that needs it, while the other tasks that need it wait for it. If the
+# computation throws, the value stays unset and is computed again the next time it is needed.
+mutable struct Once{T}
+    @atomic isset::Bool
+    const lock::ReentrantLock
+    value::T
+    Once{T}() where {T} = new{T}(false, ReentrantLock())
+end
+
+@inline function _get!(compute, o::Once)
+    (@atomic :acquire o.isset) && return o.value
+    return _set!(compute, o)
+end
+
+@noinline function _set!(compute, o::Once)
+    return @lock o.lock begin
+        if !(@atomic :monotonic o.isset)
+            o.value = compute()
+            @atomic :release o.isset = true
+        end
+        o.value
+    end
+end
+
+# The values of keys, each computed once. The dictionary is not changed once it is stored: a new key is added to a
+# copy, which then replaces the dictionary. A key is therefore looked up without a lock, and the lock is held only
+# to add a key, not while its value is computed, so that the values of different keys are computed in parallel.
+mutable struct CacheDict{K,V}
+    @atomic entries::Dict{K,Once{V}}
+    const lock::ReentrantLock
+end
+
+CacheDict{K,V}() where {K,V} = CacheDict{K,V}(Dict{K,Once{V}}(), ReentrantLock())
+
+# The value of `key`, which `compute()` returns if it is not cached yet.
+@inline function _cached!(compute, c::CacheDict, key)
+    o = get(@atomic(:acquire, c.entries), key, nothing)
+    isnothing(o) && (o = _add_entry!(c, key))
+    return _get!(compute, o)
+end
+
+@noinline function _add_entry!(c::CacheDict{K,V}, key) where {K,V}
+    return @lock c.lock begin
+        entries = @atomic :acquire c.entries
+        o = get(entries, key, nothing)
+        if isnothing(o)
+            o = Once{V}()
+            newentries = copy(entries)
+            newentries[key] = o
+            @atomic :release c.entries = newentries
+        end
+        o
+    end
+end
+
+Base.isempty(c::CacheDict) = isempty(@atomic :acquire c.entries)
+
+Base.empty!(c::CacheDict{K,V}) where {K,V} = (@lock c.lock @atomic :release c.entries = Dict{K,Once{V}}(); c)
+
+
+"""
+    GadgetCache()
+
+The objects of a simulation that are read once and kept in memory: snapshots, headers, the info blocks and first
+halo and subhalo IDs of the subfind files, unit conversion parameters, and merger trees.
+
+Each [`GadgetReaderConfig`](@ref) creates its own cache, which belongs to the first simulation directory that uses
+it. [`copy`](@ref Base.copy(::GadgetReaderConfig)) creates a config with an empty cache for another directory.
+
+The cache can be cleared with [`clear_cache!`](@ref). Several tasks can use it at the same time: each object is read
+by the first task that needs it, and objects of different keys are read in parallel.
+"""
+mutable struct GadgetCache
+    @atomic dir::Union{Nothing,String}
+    const snapshots::CacheDict{Int,Any}
+    const headers::CacheDict{String,SnapshotHeader}
+    const firstheader::CacheDict{Nothing,SnapshotHeader}
+    const subfindheaders::CacheDict{Int,SubfindHeader}
+    const subfindinfos::CacheDict{Int,Vector{InfoLine}}
+    const startindexfiles::CacheDict{Symbol,Union{Nothing,Matrix{Int32}}}
+    const startindices::CacheDict{Int,StartIndices}
+    const snapparams::CacheDict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
+    const trees::CacheDict{Any,Any}
+end
+
+GadgetCache() = GadgetCache(
+    nothing,
+    CacheDict{Int,Any}(),
+    CacheDict{String,SnapshotHeader}(),
+    CacheDict{Nothing,SnapshotHeader}(),
+    CacheDict{Int,SubfindHeader}(),
+    CacheDict{Int,Vector{InfoLine}}(),
+    CacheDict{Symbol,Union{Nothing,Matrix{Int32}}}(),
+    CacheDict{Int,StartIndices}(),
+    CacheDict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}(),
+    CacheDict{Any,Any}(),
+)
+
+Base.show(io::IO, ::GadgetCache) = print(io, "GadgetCache()")
+
+"""
+    clear_cache!(sim::GadgetSimulation)
+    clear_cache!(cache::GadgetCache)
+
+Removes the cached objects, including the merger trees, so that they are read again from the files when they are
+next needed.
+"""
+function clear_cache!(cache::GadgetCache)
+    for name in fieldnames(GadgetCache)
+        c = getfield(cache, name)
+        c isa CacheDict && empty!(c)
+    end
+    return cache
+end

@@ -1,13 +1,3 @@
-module GadgetReaderTrees
-
-using ..GadgetReader: GadgetSimulation, GadgetSnapshot, get_haloid, _get_subhalo, _get_snapparams
-
-using CosmoReaderBase: CosmoReaderBase, AbstractMergerTree, SimulationMergerTreeNode
-using CosmoReaderBase: Subhalo, get_simulation, get_snapshot, get_snapshotid
-using CosmoReaderBase.ConfigManager: PropertyConfig
-using GadgetIO: HaloID
-using LHaloTreeReader: LHaloTreeReader, LHaloTree
-
 """
     struct GadgetMergerTree{T<:LHaloTree,D} <: AbstractMergerTree{GadgetSimulation{D}}
         simulation::GadgetSimulation{D}
@@ -135,5 +125,3 @@ function CosmoReaderBase.convert_halonode_prop(
     propexp = tree_config.dist_exponents
     return CosmoReaderBase.convert_sim_to(val, prop, tree_config.units, snapparams; propexp, units, unitful)
 end
-
-end # module

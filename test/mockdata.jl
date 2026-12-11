@@ -420,22 +420,22 @@ function mock_tree_config()
 end
 
 """
-    mock_simulation(dir; cachedir=nothing, trees=:both, name="Mock", cosmological=true, zoom=false,
-                    format=GadgetFormat2(), snapshot_manager=GadgetReader.DefaultSnapshotManager.snapshot_manager)
+    mock_simulation(dir; auxdir=nothing, trees=:both, name="Mock", cosmological=true, centered=false,
+                    format=GadgetFormat2(), layout=SnapshotLayout())
 
 The simulation of the mock data in `dir`. `trees` chooses the merger tree manager: `:both` for the manager of the
-L-HaloTree and the Poor Man's Tree (which uses the Poor Man's Tree if `cachedir` holds one), `:lhalotree`, or
+L-HaloTree and the Poor Man's Tree (which uses the Poor Man's Tree if `auxdir` holds one), `:lhalotree`, or
 `:poormanstree`.
 """
 function mock_simulation(
     dir;
-    cachedir=nothing,
+    auxdir=nothing,
     trees=:both,
     name="Mock",
     cosmological=true,
-    zoom=false,
+    centered=false,
     format=GadgetFormat2(),
-    snapshot_manager=GadgetReader.DefaultSnapshotManager.snapshot_manager,
+    layout=GadgetReader.SnapshotLayout(),
 )
     pt = ParticleTypeConfig{Int}()
     add_particle_type!(pt, 0, :gas, 1)
@@ -446,8 +446,6 @@ function mock_simulation(
     add_property!(pc, "VEL", (p -> sqrt(1 + p.z), u"km/s"), 1, :vel)
     add_property!(pc, "ID", (nothing, nothing), :id)
     add_property!(pc, "MASS", (p -> 1e10 / p.h0, u"Msun"), :mass)
-    # the unit of the time of non-cosmological simulations, which is not a block of the snapshots
-    add_property!(pc, "SIMTIME", (p -> 0.978 / p.h0, u"Gyr"), :simulation_time)
 
     hc = PropertyConfig()
     add_property!(hc, "GPOS", (p -> 1 / p.h0, u"kpc"), 1, :pos)
@@ -464,30 +462,30 @@ function mock_simulation(
     add_property!(sc, "SSUB", (nothing, nothing), :ssub)
     add_property!(sc, "SLEN", (nothing, nothing), :len)
 
-    M = GadgetReader.DefaultMergerTreeManager
+    M = GadgetReader
     manager = if trees === :both
-        M.LHaloOrPoorMansTreeManager(mock_tree_config(), 3)
+        M.LHaloOrPoorMansTreeManager(mock_tree_config())
     elseif trees === :lhalotree
         M.LHaloTreeManager(mock_tree_config())
     elseif trees === :poormanstree
-        M.PoorMansTreeManager(Int32(3))
+        M.PoorMansTreeManager()
     else
         throw(ArgumentError("unknown tree manager $(repr(trees))"))
     end
 
-    config = GadgetReaderConfig(
+    config = GadgetReaderConfig(;
         name,
-        true,
-        zoom,
-        cosmological,
+        centered,
+        is_cosmological=cosmological,
         format,
-        pt,
-        pc,
-        hc,
-        sc,
-        snapshot_manager,
-        manager,
-        GadgetReader.GadgetCache(cachedir),
+        particle_types=pt,
+        particle_config=pc,
+        halo_config=hc,
+        subhalo_config=sc,
+        time_units=(p -> 0.978 / p.h0, u"Gyr"),
+        layout,
+        mergertree_manager=manager,
+        auxdir,
     )
     return GadgetSimulation(config, dir)
 end

@@ -1,21 +1,3 @@
-# function get_haloid(halo::AbstractHalo{<:GadgetSnapshot}, prop; verbose=false)
-# if haskey(halo.props, :haloid)
-# id = halo.props[:haloid]
-# else
-# s = get_snapshot(halo)
-# subbase = string(s.subbase)
-# h = read_subfind_header(subbase)
-# _, id = read_halo_prop_and_id(subbase, prop, CosmoReaderBase.get_id(halo); verbose)
-# halo.props[:haloid] = id
-# end
-# 
-# return id
-# end
-
-# get_haloid(halo::Halo{<:GadgetSnapshot}; verbose=false) = get_haloid(halo, "FSUB"; verbose)
-# get_haloid(halo::Subhalo{<:GadgetSnapshot}; verbose=false) = get_haloid(halo, "GRNR"; verbose)
-
-
 """
     get_haloid(halo::AbstractHalo{<:GadgetSnapshot})
 
@@ -33,9 +15,7 @@ get_haloid(halo::AbstractHalo{<:GadgetSnapshot}) =
 # then taken from the cache of the simulation. Snapshots of the same ID have the same subfind output.
 function _subfind_header(s::GadgetSnapshot)
     _check_subdata(s)
-    s.id isa Integer || return _read_subfind_header(s)
-    cache = CosmoReaderBase.get_config(get_simulation(s)).cache
-    return _cached!(() -> _read_subfind_header(s), cache, Val(:subfindheaders), Int(s.id))
+    return _cached!(() -> _read_subfind_header(s), _cache(get_simulation(s)).subfindheaders, s.id)
 end
 
 _read_subfind_header(s::GadgetSnapshot) = read_subfind_header(string(s.subbase)::String)
@@ -44,9 +24,7 @@ _read_subfind_header(s::GadgetSnapshot) = read_subfind_header(string(s.subbase):
 # of subhalos, from the cache of the simulation like the header.
 function _subfind_info(s::GadgetSnapshot)
     _check_subdata(s)
-    s.id isa Integer || return _read_subfind_info(s)
-    cache = CosmoReaderBase.get_config(get_simulation(s)).cache
-    return _cached!(() -> _read_subfind_info(s), cache, Val(:subfindinfos), Int(s.id))
+    return _cached!(() -> _read_subfind_info(s), _cache(get_simulation(s)).subfindinfos, s.id)
 end
 
 function _read_subfind_info(s::GadgetSnapshot)
@@ -86,16 +64,14 @@ end
 # The first IDs of the halos and subhalos in the subfind files of the snapshot, which are kept in the cache of the
 # simulation for each snapshot ID.
 function _start_indices(s::GadgetSnapshot)
-    cache = CosmoReaderBase.get_config(get_simulation(s)).cache
-    s.id isa Integer || return _new_start_indices(s, cache)
-    return _cached!(() -> _new_start_indices(s, cache), cache, Val(:startindices), Int(s.id))
+    sim = get_simulation(s)
+    return _cached!(() -> _new_start_indices(s, sim), _cache(sim).startindices, s.id)
 end
 
-function _new_start_indices(s::GadgetSnapshot, cache::GadgetCache)
-    s.id isa Integer || return StartIndices()
-    halo_inds = _cached_halo_start_indices(cache)
+function _new_start_indices(s::GadgetSnapshot, sim::GadgetSimulation)
+    halo_inds = _start_index_file(sim, "first_indices_halos")
     isnothing(halo_inds) && return StartIndices()
-    subhalo_inds = _cached_subhalo_start_indices(cache)
+    subhalo_inds = _start_index_file(sim, "first_indices_subhalos")
     isnothing(subhalo_inds) && return StartIndices()
     nfiles = Int(_subfind_header(s).num_files)
     halo_starts = _start_indices_row(halo_inds, s.id, nfiles)
@@ -114,7 +90,7 @@ function _start_indices_row(inds::AbstractMatrix, id, nfiles)
     nstored = count(!=(-1), starts)
     (nstored == nfiles && all(!=(-1), view(starts, 1:nfiles))) || throw(
         ArgumentError(
-            "the start index files in the cache directory hold $nstored subfind files for snapshot $id, which has " *
+            "the start index files in the directory auxdir hold $nstored subfind files for snapshot $id, which has " *
             "$nfiles subfind files; create them again with create_halo_subhalo_start_indices",
         ),
     )
@@ -248,27 +224,14 @@ _get_halo_id(haloid::HaloID, s::GadgetSnapshot) = _first_id(s, haloid.file, Val(
 _get_subhalo_id(haloid::HaloID, s::GadgetSnapshot) = _first_id(s, haloid.file, Val(:subhalos)) + haloid.id - 1
 
 
-# The matrix of the first indices of the halos or subhalos in the cache, which is loaded from the file in the cache
-# directory created by `create_halo_subhalo_start_indices` if it is not loaded yet, or `nothing` if there is none.
-# That there is no file is stored as `NO_START_INDICES`, so that the file is looked for once until `clear_cache!`.
-_cached_halo_start_indices(cache::GadgetCache) =
-    _cached_start_indices(cache, :halo_start_indices, "first_indices_halos")
-_cached_subhalo_start_indices(cache::GadgetCache) =
-    _cached_start_indices(cache, :subhalo_start_indices, "first_indices_subhalos")
-
-const NO_START_INDICES = Matrix{Int32}(undef, 0, 0)
-
-function _cached_start_indices(cache::GadgetCache, field::Symbol, filename)
-    inds = @lock cache.lock begin
-        inds = getfield(cache, field)::Union{Nothing,Matrix{Int32}}
-        if isnothing(inds)
-            inds = something(_load_start_indices(cache.dir, filename), NO_START_INDICES)
-            setfield!(cache, field, inds)
-        end
-        inds
-    end
-    return inds === NO_START_INDICES ? nothing : inds
-end
+# The matrix of the first indices of the halos or subhalos in the file `filename` in the directory `auxdir` of the
+# config, which `create_halo_subhalo_start_indices` creates, or `nothing` if there is none. The matrix is loaded once,
+# and that there is no file is also cached until the cache is cleared.
+_start_index_file(sim::GadgetSimulation, filename) = _cached!(
+    () -> _load_start_indices(CosmoReaderBase.get_config(sim).auxdir, filename),
+    _cache(sim).startindexfiles,
+    Symbol(filename),
+)
 
 _load_start_indices(::Nothing, _) = nothing
 function _load_start_indices(dir::AbstractString, filename)
@@ -313,8 +276,8 @@ end
 Creates two files `first_indices_halos` and `first_indices_subhalos` at the destination directory containing the first
 index of halos and subhalos in each snapshot and subfile of the simulation.
 
-If only the simulation is passed, `sim.config.cache.dir` is used as the directory and the path
-is created if it does not exist. The cache of the simulation then uses the new files, also if it has looked for
+If only the simulation is passed, the directory `auxdir` of the config is used, which is created if it does not
+exist. The cache of the simulation then uses the new files, also if it has looked for
 them before.
 
 The values are saved as an `nsnapshots×nsubfiles` `Matrix{Int32}`, where `nsnapshots` is the largest snapshot ID
@@ -356,12 +319,9 @@ function create_halo_subhalo_start_indices(sim::GadgetSimulation, destdir)
     _write_start_indices(joinpath(destdir, "first_indices_subhalos"), subhalo_starts)
 
     # the cache loads the new files when it next needs the matrices, also for the snapshots it has looked up
-    cache = CosmoReaderBase.get_config(sim).cache
-    @lock cache.lock begin
-        cache.halo_start_indices = nothing
-        cache.subhalo_start_indices = nothing
-        @atomic cache.startindices = empty(cache.startindices)
-    end
+    cache = _cache(sim)
+    empty!(cache.startindexfiles)
+    empty!(cache.startindices)
     return nothing
 end
 
@@ -375,10 +335,11 @@ function _write_start_indices(file, starts::Matrix{Int32})
 end
 
 function create_halo_subhalo_start_indices(sim::GadgetSimulation)
-    dir = CosmoReaderBase.get_config(sim).cache.dir
+    dir = CosmoReaderBase.get_config(sim).auxdir
     isnothing(dir) && throw(
         ArgumentError(
-            "the simulation has no cache directory; pass the directory for the files as the second argument",
+            "the config of the simulation has no directory auxdir; pass the directory for the files as the second " *
+            "argument",
         ),
     )
     return create_halo_subhalo_start_indices(sim, dir)
@@ -468,33 +429,30 @@ CosmoReaderBase.has_prop(halo::AbstractHalo{<:GadgetSnapshot}, prop::Symbol) =
     haskey(_get_halo_config(halo), prop)
 
 
-function CosmoReaderBase.get_subhalos(halo::Halo{<:GadgetSnapshot})
-    fsub = read_prop(halo, "FSUB")
-    nsub = read_prop(halo, "NSUB")
+# The value of an integer block of the halo, e.g. an index or a number of subhalos, which GadgetIO reads as an unsigned
+# integer, as an `Int`, so that the IDs of the related halos are `Int`s and differences do not wrap around.
+_read_int(halo, block) = Int(read_prop(halo, block))
 
+function CosmoReaderBase.get_subhalos(halo::Halo{<:GadgetSnapshot})
+    fsub = _read_int(halo, "FSUB")
+    nsub = _read_int(halo, "NSUB")
     snapshot = get_snapshot(halo)
     return Subhalo.((snapshot,), fsub:(fsub + nsub - 1))
 end
 
-function CosmoReaderBase.get_halo(subhalo::Subhalo{<:GadgetSnapshot})
-    grnr = read_prop(subhalo, "GRNR")
-    snapshot = get_snapshot(subhalo)
-    return Halo(snapshot, grnr)
-end
+CosmoReaderBase.get_halo(subhalo::Subhalo{<:GadgetSnapshot}) =
+    Halo(get_snapshot(subhalo), _read_int(subhalo, "GRNR"))
 
 # SSUB is the index of the parent subhalo among the subhalos of the halo, and the main subhalo is its own parent.
 function CosmoReaderBase.get_parent_subhalo(subhalo::Subhalo{<:GadgetSnapshot})
-    ssub = read_prop(subhalo, "SSUB")
-    fsub = read_prop(get_halo(subhalo), "FSUB")
-    parentid = fsub + ssub
+    parentid = _read_int(get_halo(subhalo), "FSUB") + _read_int(subhalo, "SSUB")
     parentid == subhalo.id && return nothing
     return Subhalo(get_snapshot(subhalo), parentid)
 end
 
 function CosmoReaderBase.get_main_subhalo(halo::Halo{<:GadgetSnapshot})
-    iszero(read_prop(halo, "NSUB")) && return nothing
-    fsub = read_prop(halo, "FSUB")
-    return Subhalo(get_snapshot(halo), fsub)
+    iszero(_read_int(halo, "NSUB")) && return nothing
+    return Subhalo(get_snapshot(halo), _read_int(halo, "FSUB"))
 end
 
 function _get_halo_config(

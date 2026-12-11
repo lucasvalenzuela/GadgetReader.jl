@@ -1,32 +1,4 @@
 """
-    struct GadgetSnapshotManager{F1,F2,F3,F4,F5,F6,F7}
-        get_snapshot::F1
-        get_nearest_snapshot::F2
-        get_first_snapshot::F3
-        get_last_snapshot::F4
-        snapshots::F5
-        prev_snapshot::F6
-        next_snapshot::F7
-    end
-
-Implementation of the snapshot methods defined by
-[`CosmoReaderBase`](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/simulation/).
-"""
-struct GadgetSnapshotManager{F1,F2,F3,F4,F5,F6,F7}
-    get_snapshot::F1
-    get_nearest_snapshot::F2
-    get_first_snapshot::F3
-    get_last_snapshot::F4
-    snapshots::F5
-    prev_snapshot::F6
-    next_snapshot::F7
-end
-
-# Lock for the caches of the functions memoized with `@memoize`, which are not thread-safe themselves. The memoized
-# functions are called through methods that hold the lock.
-const MEMOIZE_LOCK = ReentrantLock()
-
-"""
     abstract type AbstractMergerTreeManager end
 
 Abstract type representing a merger tree manager for GadgetReader.
@@ -84,154 +56,137 @@ details.
 struct GadgetFormat2 <: AbstractGadgetFormat end
 
 
-# The 0-based IDs of the first halo and subhalo in each subfind file of a snapshot. Unless they are taken from the
-# matrices created by `create_halo_subhalo_start_indices`, they are read from the headers of the files in the order of
-# the files and only as far as they are needed. The first IDs of the files `0:nknown-1` are known. `halos` and
-# `subhalos` have one entry per file and are set before `nknown` becomes positive, and their entries are not changed
-# once they are known, so that known entries are read without a lock. `lock` is held to read more headers.
-mutable struct StartIndices
-    halos::Vector{Int}
-    subhalos::Vector{Int}
-    @atomic nknown::Int
-    const lock::ReentrantLock
-end
-
-StartIndices() = StartIndices(Int[], Int[], 0, ReentrantLock())
-StartIndices(halos::Vector{Int}, subhalos::Vector{Int}) =
-    StartIndices(halos, subhalos, length(halos), ReentrantLock())
-
 """
-    mutable struct GadgetCache
-        dir::Union{Nothing,String}
-        halo_start_indices::Union{Nothing,Matrix{Int32}}
-        subhalo_start_indices::Union{Nothing,Matrix{Int32}}
-        @atomic snapshots::Dict{Int,Any}
-        @atomic subfindheaders::Dict{Int,SubfindHeader}
-        @atomic subfindinfos::Dict{Int,Vector{InfoLine}}
-        @atomic startindices::Dict{Int,StartIndices}
-        @atomic snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
-        const lock::ReentrantLock
-        @atomic trees::IdDict{Any,Any}
-        const treelock::ReentrantLock
-    end
+    GadgetReaderConfig(; name, kwargs...)
 
-Struct that holds the cached objects of a simulation and where they can be read from.
+Config of a Gadget simulation: what the files hold and where they are.
 
-The cache can be cleared using [`clear_cache!`](@ref).
+# Keyword arguments
+- `name`: name of the simulation
+- `isperiodic::Bool=true`: whether the simulation box is periodic
+- `centered::Bool=false`: whether the origin of the coordinates is at the center of the box, as for the zoom-in
+  simulations of OpenGadget3; otherwise it is at a corner of the box
+- `is_cosmological::Bool=true`: whether the simulation is cosmological, that is whether the redshift evolves
+- `format::AbstractGadgetFormat=GadgetFormat2()`: the format of the files, [`GadgetFormat1`](@ref) or
+  [`GadgetFormat2`](@ref)
+- `particle_types::ParticleTypeConfig{Int}=default_particle_types()`: the particle types, see
+  [`default_particle_types`](@ref)
+- `particle_config::PropertyConfig{String}=default_particle_config()`: the blocks of the particles, which have to
+  include the positions `:pos`, whose units are also the ones of the box; see [`default_particle_config`](@ref)
+- `halo_config::PropertyConfig{String}=default_halo_config()`: the blocks of the halos in the subfind output, see
+  [`default_halo_config`](@ref)
+- `subhalo_config::PropertyConfig{String}=default_subhalo_config()`: the blocks of the subhalos in the subfind
+  output, see [`default_subhalo_config`](@ref)
+- `time_units=default_time_units()`: the units of the time of non-cosmological simulations in the headers, as the
+  factor that converts them and the unit; see [`default_time_units`](@ref)
+- `layout::AbstractSnapshotLayout=SnapshotLayout()`: the layout of the files of the snapshots, see
+  [`SnapshotLayout`](@ref)
+- `mergertree_manager::AbstractMergerTreeManager=LHaloOrPoorMansTreeManager(default_tree_config())`: the manager of
+  the merger trees
+- `auxdir=nothing`: directory of the files that GadgetReader creates for the simulation, the start indices of
+  [`create_halo_subhalo_start_indices`](@ref) and the Poor Man's Tree, or `nothing`
 
-# Fields
-- `dir::Union{Nothing,String}`: the directory where cached objects can be read from or written to
-- `halo_start_indices::Union{Nothing,Matrix{Int32}}`: halo index matrix created by
-  [`create_halo_subhalo_start_indices`](@ref)
-- `subhalo_start_indices::Union{Nothing,Matrix{Int32}}`: subhalo index matrix created by
-  [`create_halo_subhalo_start_indices`](@ref)
-  (both are loaded from `dir` when they are first needed; that `dir` has no such file is also stored, so a file
-  created later is loaded after [`clear_cache!`](@ref))
-- `snapshots`: the snapshot of each snapshot ID, as returned by the snapshot manager
-- `subfindheaders`: the header of the subfind output of each snapshot ID
-- `subfindinfos`: the info block of the subfind output of each snapshot ID, which lists its blocks
-- `startindices`: the first IDs of the halos and subhalos in each subfind file of each snapshot ID, which are read
-  from the headers of the subfind files as far as they are needed
-- `snapparams`: the parameters for the unit conversion (little h and redshift) of each snapshot ID
-- `lock`: lock for filling `snapshots`, `subfindheaders`, `subfindinfos`, `startindices`, `snapparams`, and the index
-  matrices, which can be filled by several threads
-- `trees`: the merger trees read by the merger tree managers, by manager or by manager and tree type, so that a tree
-  is read once and its nodes compare equal
-- `treelock`: lock for adding to `trees`, which is held while a tree is read
+The config has these keyword arguments as fields, and its field `cache` holds the objects read from the files of the
+simulation. The cache belongs to the directory of the first simulation that uses the config: for another directory,
+use a [`copy`](@ref Base.copy(::GadgetReaderConfig)) of the config, which has an empty cache.
 
-The entries of `snapshots`, `subfindheaders`, `subfindinfos`, `startindices`, and `snapparams` are added when they are
-first needed.
+# Examples
+```jldoctest
+julia> config = GadgetReaderConfig(; name="Box", centered=true);
 
-Construct it with `GadgetCache(dir=nothing)`.
-
-This is not exported.
-"""
-mutable struct GadgetCache
-    dir::Union{Nothing,String}
-    halo_start_indices::Union{Nothing,Matrix{Int32}}
-    subhalo_start_indices::Union{Nothing,Matrix{Int32}}
-    @atomic snapshots::Dict{Int,Any}
-    @atomic subfindheaders::Dict{Int,SubfindHeader}
-    @atomic subfindinfos::Dict{Int,Vector{InfoLine}}
-    @atomic startindices::Dict{Int,StartIndices}
-    @atomic snapparams::Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
-    const lock::ReentrantLock
-    @atomic trees::IdDict{Any,Any}
-    const treelock::ReentrantLock
-end
-
-GadgetCache(dir=nothing) = GadgetCache(
-    dir,
-    nothing,
-    nothing,
-    Dict{Int,Any}(),
-    Dict{Int,SubfindHeader}(),
-    Dict{Int,Vector{InfoLine}}(),
-    Dict{Int,StartIndices}(),
-    Dict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}(),
-    ReentrantLock(),
-    IdDict{Any,Any}(),
-    ReentrantLock(),
-)
-
-# The value of `key` in the dictionary in the atomic field `field` of the cache, which `read()` returns if it is not
-# cached yet. The dictionaries are not changed once they are stored in the cache: a new value is added to a copy,
-# which then replaces the dictionary. A cached value is therefore looked up without a lock, and `lock` is held only
-# to add a value, which is read once.
-@inline function _cached!(read, cache::GadgetCache, field::Val{F}, key, lock=cache.lock) where {F}
-    val = get(getfield(cache, F, :acquire), key, nothing)
-    isnothing(val) || return val
-    return _add_cached!(read, cache, field, key, lock)
-end
-
-@noinline function _add_cached!(read, cache::GadgetCache, ::Val{F}, key, lock) where {F}
-    return @lock lock begin
-        val = get(getfield(cache, F, :acquire)::AbstractDict, key, nothing)
-        if isnothing(val)
-            val = read()
-            # `read` can add values to the same dictionary, e.g., a merger tree read through another manager
-            newdict = copy(getfield(cache, F, :acquire)::AbstractDict)
-            newdict[key] = val
-            setfield!(cache, F, newdict, :release)
-        end
-        val
-    end
-end
-
-"""
-    GadgetReaderConfig <: AbstractCosmoReaderConfig
-
-Config for Gadget simulations.
-
-# Fields
-- `name::String`: name of the simulation
-- `isperiodic::Bool`: whether the simulation box is periodic or not
-- `iszoom::Bool`: whether the simulation is a zoom simulation or not; affects the Peano-Hilbert key search because
-  the coordinate system is shifted such that the zoomed region is at the origin of the coordinate system
-- `is_cosmological::Bool`: whether the simulation box is cosmological or not, that is whether redshift evolves
-- `format::AbstractGadgetFormat`: Gadget format that the snapshots are saved in, `GadgetFormat1` or `GadgetFormat2`
-- `particle_types::ParticleTypeConfig{Int}`: configuration for the particle types in the snapshot output
-- `particle_config::PropertyConfig{String}`: configuration for the particle data in the snapshot output
-- `halo_config::PropertyConfig{String}`: configuration for the halo data in the subfind output
-- `subhalo_config::PropertyConfig{String}`: configuration for the subhalo data in the subfind output
-- `snapshot_manager::GadgetSnapshotManager`: manager for the directory structure of snapshots
-- `mergertree_manager::AbstractMergerTreeManager`: manager for the merger tree
-- `cache::GadgetCache`: cache for the simulation
+julia> config.centered, config.particle_config[:pos]
+(true, "POS")
+```
 """
 struct GadgetReaderConfig <: AbstractCosmoReaderConfig
     name::String
     isperiodic::Bool
-    iszoom::Bool
+    centered::Bool
     is_cosmological::Bool
     format::AbstractGadgetFormat
     particle_types::ParticleTypeConfig{Int}
     particle_config::PropertyConfig{String}
     halo_config::PropertyConfig{String}
     subhalo_config::PropertyConfig{String}
-    snapshot_manager::GadgetSnapshotManager
+    time_units::Tuple{Any,Any}
+    layout::AbstractSnapshotLayout
     mergertree_manager::AbstractMergerTreeManager
+    auxdir::Union{Nothing,String}
     cache::GadgetCache
+
+    function GadgetReaderConfig(;
+        name,
+        isperiodic=true,
+        centered=false,
+        is_cosmological=true,
+        format=GadgetFormat2(),
+        particle_types=default_particle_types(),
+        particle_config=default_particle_config(),
+        halo_config=default_halo_config(),
+        subhalo_config=default_subhalo_config(),
+        time_units=default_time_units(),
+        layout=SnapshotLayout(),
+        mergertree_manager=LHaloOrPoorMansTreeManager(default_tree_config()),
+        auxdir=nothing,
+    )
+        haskey(particle_config, :pos) || throw(
+            ArgumentError(
+                "the particle config has to have the positions :pos, whose units are also the ones of the box",
+            ),
+        )
+        time_units isa Tuple{Any,Any} || throw(
+            ArgumentError(
+                "the time units have to be a tuple of the conversion factor and the unit, but are $(repr(time_units))",
+            ),
+        )
+        return new(
+            name,
+            isperiodic,
+            centered,
+            is_cosmological,
+            format,
+            particle_types,
+            particle_config,
+            halo_config,
+            subhalo_config,
+            time_units,
+            layout,
+            mergertree_manager,
+            auxdir,
+            GadgetCache(),
+        )
+    end
 end
+
+"""
+    copy(config::GadgetReaderConfig)
+
+Returns a copy of the config with copies of its particle types and property configs and an empty cache, so that it
+can be used for a simulation in another directory.
+
+# Examples
+```jldoctest
+julia> config = GadgetReaderConfig(; name="Box");
+
+julia> copy(config).particle_config === config.particle_config
+false
+```
+"""
+Base.copy(config::GadgetReaderConfig) = GadgetReaderConfig(;
+    config.name,
+    config.isperiodic,
+    config.centered,
+    config.is_cosmological,
+    config.format,
+    particle_types=copy(config.particle_types),
+    particle_config=copy(config.particle_config),
+    halo_config=copy(config.halo_config),
+    subhalo_config=copy(config.subhalo_config),
+    config.time_units,
+    config.layout,
+    mergertree_manager=_copy_manager(config.mergertree_manager),
+    config.auxdir,
+)
 
 CosmoReaderBase.particle_types(config::GadgetReaderConfig) =
     sort!(collect(keys(config.particle_types.identifiers)); by=t -> particleindex(config.particle_types, t))
@@ -242,12 +197,25 @@ CosmoReaderBase.subhalo_properties(config::GadgetReaderConfig) =
     ConfigManager.properties(config.subhalo_config)
 
 """
-    GadgetSimulation{T}
+    GadgetSimulation(config::GadgetReaderConfig, dir)
+    GadgetSimulation(dir; name=basename(normpath(dir)), kwargs...)
 
-Struct representing a Gadget simulation.
+A Gadget simulation in the directory `dir`, a `CosmoReaderBase.CosmoSimulation`. The second method creates the
+config with the keyword arguments of [`GadgetReaderConfig`](@ref).
+
+# Examples
+```jldoctest
+julia> sim = GadgetSimulation(MOCK.dir; name="Mock", centered=true);
+
+julia> get_name(sim), boxcorners(sim)[1]
+("Mock", [-50.0, -50.0, -50.0])
+```
 """
 const GadgetSimulation{T} = CosmoSimulation{GadgetReaderConfig,T}
-GadgetSimulation(config, dir::T) where {T} = CosmoSimulation{GadgetReaderConfig,T}(config, dir)
+GadgetSimulation(config::GadgetReaderConfig, dir::T) where {T} =
+    CosmoSimulation{GadgetReaderConfig,T}(config, dir)
+GadgetSimulation(dir; name=basename(normpath(dir)), kwargs...) =
+    GadgetSimulation(GadgetReaderConfig(; name, kwargs...), dir)
 
 """
     CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::AbstractMergerTreeManager)
@@ -273,44 +241,12 @@ CosmoReaderBase.has_tree(sim::GadgetSimulation; kwargs...) =
 CosmoReaderBase.get_tree(sim::GadgetSimulation; kwargs...) =
     get_tree(sim, CosmoReaderBase.get_config(sim).mergertree_manager; kwargs...)
 
-function CosmoReaderBase.get_snapshot(sim::GadgetSimulation, snapid)
-    CosmoReaderBase.get_config(sim).snapshot_manager.get_snapshot(sim, snapid)
-end
+# The header of the first snapshot, which holds the parameters of the simulation.
+_first_header(sim::GadgetSimulation) =
+    _cached!(() -> read_header(get_first_snapshot(sim)), _cache(sim).firstheader, nothing)
 
-# The snapshots of integer IDs are cached, since merger tree nodes construct the snapshot from its ID. The snapshot
-# manager is called with the ID as an `Int`, so that the snapshot is of the concrete type `GadgetSnapshot{P,Int}`.
-function CosmoReaderBase.get_snapshot(sim::GadgetSimulation{P}, snapid::Integer) where {P}
-    config = CosmoReaderBase.get_config(sim)
-    id = Int(snapid)
-    return _cached!(
-        () -> config.snapshot_manager.get_snapshot(sim, id),
-        config.cache,
-        Val(:snapshots),
-        id,
-    )::GadgetSnapshot{P,Int}
-end
-
-function CosmoReaderBase.get_nearest_snapshot(sim::GadgetSimulation, z::Real; kwargs...)
-    CosmoReaderBase.get_config(sim).snapshot_manager.get_nearest_snapshot(sim, z; kwargs...)
-end
-
-function CosmoReaderBase.get_first_snapshot(sim::GadgetSimulation{P}; kwargs...) where {P}
-    CosmoReaderBase.get_config(sim).snapshot_manager.get_first_snapshot(sim; kwargs...)::GadgetSnapshot{P,Int}
-end
-
-function CosmoReaderBase.get_last_snapshot(sim::GadgetSimulation{P}; kwargs...) where {P}
-    CosmoReaderBase.get_config(sim).snapshot_manager.get_last_snapshot(sim; kwargs...)::GadgetSnapshot{P,Int}
-end
-
-function CosmoReaderBase.snapshots(sim::GadgetSimulation; kwargs...)
-    CosmoReaderBase.get_config(sim).snapshot_manager.snapshots(sim; kwargs...)
-end
-
-Cosmology.cosmology(sim::GadgetSimulation) = @lock MEMOIZE_LOCK _memoized_cosmology(sim)
-
-@memoize function _memoized_cosmology(sim::GadgetSimulation)
-    snapshot = get_first_snapshot(sim)
-    h = read_header(snapshot)
+function Cosmology.cosmology(sim::GadgetSimulation)
+    h = _first_header(sim)
     omega_k = 1 - h.omega_l - h.omega_0
     omega_k = isapprox(omega_k, 0; atol=1e-15) ? 0 : omega_k # don't let floating point errors create a non-zero value for Ω_k
     return cosmology(; h=h.h0, OmegaM=h.omega_0, OmegaK=omega_k, Tcmb=0)
@@ -323,7 +259,7 @@ function CosmoReaderBase.boxcorners(sim::GadgetSimulation; units::Symbol=:comovi
     lengths = boxlengths(sim; units, unitful)
 
     config = CosmoReaderBase.get_config(sim)
-    if config.iszoom
+    if config.centered
         return -1 // 2 .* lengths, 1 // 2 .* lengths
     else
         return zeros(eltype(lengths), length(lengths)), lengths
@@ -339,8 +275,7 @@ function CosmoReaderBase.boxlengths(sim::GadgetSimulation; units::Symbol=:comovi
     )
 
     config = CosmoReaderBase.get_config(sim)
-    snapshot = get_first_snapshot(sim)
-    h = read_header(snapshot)
+    h = _first_header(sim)
     h0 = config.is_cosmological ? h.h0 : 1
     params = CosmoReaderBase.SnapParams(h0, 0)
 
@@ -368,26 +303,26 @@ function Base.show(io::IO, mime::MIME"text/plain", config::GadgetReaderConfig)
     print(io, " for ", config.name)
 end
 
-"""
-    clear_cache!(cache::GadgetCache)
-    clear_cache!(cache::GadgetSimulation)
-
-Clears the cached objects from the cache, including the merger trees.
-
-This is not exported.
-"""
-function clear_cache!(cache::GadgetCache)
-    @lock cache.lock begin
-        cache.halo_start_indices = nothing
-        cache.subhalo_start_indices = nothing
-        @atomic cache.snapshots = empty(cache.snapshots)
-        @atomic cache.subfindheaders = empty(cache.subfindheaders)
-        @atomic cache.subfindinfos = empty(cache.subfindinfos)
-        @atomic cache.startindices = empty(cache.startindices)
-        @atomic cache.snapparams = empty(cache.snapparams)
-    end
-    @lock cache.treelock @atomic cache.trees = empty(cache.trees)
+# The cache of the simulation. The cache belongs to the directory of the first simulation that uses it, so that the
+# cached objects of a directory are not returned for another one.
+@inline function _cache(sim::GadgetSimulation)
+    cache = CosmoReaderBase.get_config(sim).cache
+    dir = @atomic :acquire cache.dir
+    isnothing(dir) && (dir = _bind_cache!(cache, sim))
+    dir == sim.dir || _throw_cache_dir(dir, sim)
     return cache
 end
+
+@noinline function _bind_cache!(cache::GadgetCache, sim::GadgetSimulation)
+    old, _ = @atomicreplace :acquire_release :acquire cache.dir nothing => String(sim.dir)
+    return something(old, String(sim.dir))
+end
+
+@noinline _throw_cache_dir(dir, sim) = throw(
+    ArgumentError(
+        "the config of the simulation in $(sim.dir) is used by the simulation in $dir, whose objects it caches; " *
+        "create the simulation with copy(config), which has an empty cache",
+    ),
+)
 
 clear_cache!(sim::GadgetSimulation) = (clear_cache!(CosmoReaderBase.get_config(sim).cache); sim)

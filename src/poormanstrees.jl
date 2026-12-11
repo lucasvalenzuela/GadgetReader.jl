@@ -1,14 +1,8 @@
-module PoorMansTrees
-
-using CosmoReaderBase
-using CosmoReaderBase: AbstractMergerTree, AbstractSimulationMergerTreeNode
-using CosmoParticles: redshift
-
 """
     struct PoorMansTree{S<:CosmoReaderBase.AbstractCosmoSimulation,D} <: AbstractMergerTree{S}
         simulation::S
         dir::D
-        padding::Int32
+        padding::Int
     end
 
 Tree provider for the poor man's merger tree created by `PoorMansTrees.jl`.
@@ -16,7 +10,7 @@ Tree provider for the poor man's merger tree created by `PoorMansTrees.jl`.
 struct PoorMansTree{S<:CosmoReaderBase.AbstractCosmoSimulation,D} <: AbstractMergerTree{S}
     simulation::S
     dir::D
-    padding::Int32
+    padding::Int
 end
 
 """
@@ -102,5 +96,3 @@ end
 CosmoReaderBase.first_progenitor(h::PoorMansTreeNode) = _related_node(h, "firstprog")
 CosmoReaderBase.descendant(h::PoorMansTreeNode) = _related_node(h, "desc")
 CosmoReaderBase.next_progenitor_sibling(h::PoorMansTreeNode) = _related_node(h, "nextprog")
-
-end # module
