@@ -27,9 +27,10 @@ const MOCK_NSUBFILES = 10
 const MOCK_ROWNAMES = (:gas, :dm, :type2, :type3, :stars, :bh)
 
 # The number of halos at a snapshot and the number of subhalos of the halo `h` (0-based). The numbers of halos and
-# subhalos decrease with time, so that subhalos have several progenitors.
+# subhalos decrease with time, so that subhalos have several progenitors. Halo 1 has no subhalos; it shares the first
+# subfind file with halo 0, since a file cannot have empty blocks.
 mock_nhalos(snap) = 16 - 2 * min(snap, 2)
-mock_nsub(h) = h % 3 == 1 ? 2 : h % 5 == 3 ? 3 : 1
+mock_nsub(h) = h == 0 ? 3 : h == 1 ? 0 : h % 3 == 1 ? 2 : h % 5 == 3 ? 3 : 1
 
 # The rank of a subhalo in its halo determines its offset from the halo center and its parent subhalo.
 const MOCK_SUBHALO_OFFSET = 8.0f0

@@ -451,19 +451,19 @@ function CosmoReaderBase.get_halo(subhalo::Subhalo{<:GadgetSnapshot})
     return Halo(snapshot, grnr)
 end
 
+# SSUB is the index of the parent subhalo among the subhalos of the halo, and the main subhalo is its own parent.
 function CosmoReaderBase.get_parent_subhalo(subhalo::Subhalo{<:GadgetSnapshot})
     ssub = read_prop(subhalo, "SSUB")
-    halo = get_halo(subhalo)
-    fsub = read_prop(halo, "FSUB")
-
-    snapshot = get_snapshot(subhalo)
-    return Subhalo(snapshot, fsub + ssub)
+    fsub = read_prop(get_halo(subhalo), "FSUB")
+    parentid = fsub + ssub
+    parentid == subhalo.id && return nothing
+    return Subhalo(get_snapshot(subhalo), parentid)
 end
 
 function CosmoReaderBase.get_main_subhalo(halo::Halo{<:GadgetSnapshot})
+    iszero(read_prop(halo, "NSUB")) && return nothing
     fsub = read_prop(halo, "FSUB")
-    snapshot = get_snapshot(halo)
-    return Subhalo(snapshot, fsub)
+    return Subhalo(get_snapshot(halo), fsub)
 end
 
 function _get_halo_config(

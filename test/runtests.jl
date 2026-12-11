@@ -557,7 +557,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 halo = Halo(s, h)
                 fsub, nsub = cat.fsub[h + 1], cat.nsub[h + 1]
                 @test get_subhalos(halo) == Subhalo.((s,), fsub:(fsub + nsub - 1))
-                @test get_main_subhalo(halo) == Subhalo(s, fsub)
+                @test get_main_subhalo(halo) == (iszero(nsub) ? nothing : Subhalo(s, fsub))
                 @test all(sub -> get_halo(sub) == halo, get_subhalos(halo))
             end
             # the parent of the third subhalo of a halo is the second one
@@ -566,6 +566,12 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test get_parent_subhalo(Subhalo(s, i - 1)) == Subhalo(s, i - 2)
             @test is_main_subhalo(Subhalo(s, i - 2))
             @test !is_main_subhalo(Subhalo(s, i))
+            # the main subhalo has no parent
+            @test isnothing(get_parent_subhalo(Subhalo(s, i - 2)))
+            # halo 1 has no subhalos
+            @test cat.nsub[2] == 0
+            @test isempty(get_subhalos(Halo(s, 1)))
+            @test isnothing(get_main_subhalo(Halo(s, 1)))
         end
 
         @testset "Errors" begin
