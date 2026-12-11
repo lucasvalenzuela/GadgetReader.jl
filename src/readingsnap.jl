@@ -415,7 +415,9 @@ function _read_all_properties(
     typeprops = [type => _block_properties(config, infolines, h, type) for type in nonempty]
     pc = read_particles(s, typeprops; units, unitful, kwargs...)
     for type in types
-        type in nonempty || (pc[type] = Particles(type))
+        # the type is asserted before `Particles(type)`, which also accepts `AllParticles`, so that it stays a `Symbol`
+        t = type::Symbol
+        t in nonempty || (pc[t] = Particles(t))
     end
     return pc
 end

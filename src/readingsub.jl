@@ -80,7 +80,8 @@ function _new_start_indices(s::GadgetSnapshot, sim::GadgetSimulation)
     nfiles = Int(_subfind_header(s).num_files)
     halo_starts = _start_indices_row(halo_inds, s.id, nfiles)
     subhalo_starts = _start_indices_row(subhalo_inds, s.id, nfiles)
-    (isnothing(halo_starts) || isnothing(subhalo_starts)) && return StartIndices()
+    isnothing(halo_starts) && return StartIndices()
+    isnothing(subhalo_starts) && return StartIndices()
     return StartIndices(halo_starts, subhalo_starts)
 end
 
