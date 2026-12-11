@@ -341,7 +341,7 @@ end
 
 # The values of `v` in a `Vector`, which GadgetIO requires and which has the indices `1:length(v)`.
 _vector(v::Vector) = v
-_vector(v) = append!(Vector{eltype(v)}(), v)
+_vector(v) = collect(v)
 
 function CosmoReaderBase.read_particles(snapshot::GadgetSnapshot, type::Symbol=:type)
     error("This method is not implemented yet.")
