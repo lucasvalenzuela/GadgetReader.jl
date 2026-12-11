@@ -331,7 +331,12 @@ function CosmoReaderBase.boxcorners(sim::GadgetSimulation; units::Symbol=:comovi
 end
 
 function CosmoReaderBase.boxlengths(sim::GadgetSimulation; units::Symbol=:comoving, unitful::Bool=false)
-    @assert units !== :physical
+    units in (:sim, :comoving) || throw(
+        ArgumentError(
+            "the box lengths of a simulation are given in units=:sim or units=:comoving, not units=:$units; use " *
+            "boxlengths(snapshot) for physical units",
+        ),
+    )
 
     config = CosmoReaderBase.get_config(sim)
     snapshot = get_first_snapshot(sim)

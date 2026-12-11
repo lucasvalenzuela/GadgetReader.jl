@@ -205,7 +205,8 @@ Reads in all the particles in the snapshot, with the additional option of only r
 This method implements the API defined by CosmoReaderBase.jl, but additionally makes it possible to restrict the
 reading to only a fraction of the simulation, given by the (effectively arbitrary) subfiles.
 
-Note that this currently is much less performant than reading the full simulation when most of the subfiles are read.
+The subfiles are read one after the other, so reading most of the subfiles this way takes longer than reading the full
+snapshot.
 
 # Keyword arguments
 - `files=nothing`: if an integer, the first `n=files` subfiles are read, i.e. `0:(files-1)`. If an iterator of
@@ -320,7 +321,7 @@ function CosmoReaderBase.read_particles(
         headermass = _header_mass!(s, ptype, props, propstrings, config, params, units, unitful)
 
         # the IDs are always read
-        pdict = read_particles_by_id(snapbase, ids, propstrings; parttype=ptypeint, verbose)
+        pdict = read_particles_by_id(snapbase, _vector(ids), propstrings; parttype=ptypeint, verbose)
 
         for (propstring, val) in pairs(pdict)
             ind = findfirst(==(propstring), propstrings)
@@ -338,6 +339,10 @@ function CosmoReaderBase.read_particles(
     return CosmoReaderBase.record_units!(pc, units, unitful)
 end
 
+# The values of `v` in a `Vector`, which GadgetIO requires and which has the indices `1:length(v)`.
+_vector(v::Vector) = v
+_vector(v) = append!(Vector{eltype(v)}(), v)
+
 function CosmoReaderBase.read_particles(snapshot::GadgetSnapshot, type::Symbol=:type)
     error("This method is not implemented yet.")
 end
@@ -349,6 +354,8 @@ function _read_particles_from_files(s::GadgetSnapshot, typeprops, nfiles::Intege
 end
 
 function _read_particles_from_files(s::GadgetSnapshot, typeprops, files; units, unitful, verbose)
+    isempty(files) &&
+        throw(ArgumentError("the keyword argument `files` selects no files of snapshot $(s.id)"))
     pcs = SimulationParticleCollection[]
     for i in files
         snapfile = has_snapdata(s) ? string(s.snapbase, ".", i) : nothing

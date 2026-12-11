@@ -96,6 +96,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         L = MOCK_BOXSIZE / MOCK_H0
         @test boxlengths(sim) ≈ fill(L, 3)
         @test boxlengths(sim; units=:sim) == fill(MOCK_BOXSIZE, 3)
+        @test_throws "use boxlengths(snapshot) for physical units" boxlengths(sim; units=:physical)
         @test boxlengths(sim; unitful=true) ≈ fill(L * u"kpc", 3)
         @test boxcorners(sim) == (zeros(3), boxlengths(sim))
         zoomsim = mock_simulation(MOCK.dir; zoom=true)
@@ -191,6 +192,8 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 forcesub=true,
             )
             @test isempty(collect(snapshots(emptysim)))
+            @test_throws "No snapshots available!" get_nearest_snapshot(emptysim, 1.0)
+            @test_throws "No subfind outputs available!" get_nearest_snapshot(emptysim, 1.0; forcesub=true)
             @test_throws "No snapshots available!" get_first_snapshot(emptysim)
             @test_throws "No particle outputs available!" get_first_snapshot(emptysim; forcesnap=true)
             @test_throws "No subfind outputs available!" get_first_snapshot(emptysim; forcesub=true)
@@ -314,6 +317,16 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test pc[:gas][:id] == gas.id
             @test pc[:gas][:pos] == gas.pos
             @test pc[:dm][:id] == mock_file_order(cat.dm).id
+            @test_throws "the keyword argument `files` selects no files of snapshot 1" read_particles(
+                s,
+                TYPEPROPS;
+                files=0,
+            )
+            @test_throws "the keyword argument `files` selects no files" read_particles(
+                s,
+                TYPEPROPS;
+                files=Int[],
+            )
         end
 
         @testset "Masses from the header" begin
@@ -354,6 +367,11 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 end
             end
             @test pc[:gas][:mass] == cat.gas.mass[[findfirst(==(id), cat.gas.id) for id in pc[:gas][:id]]]
+            # IDs in other vectors than `Vector`
+            @test read_particles(s, [:gas => [:id]], 3:7)[:gas][:id] ==
+                  read_particles(s, [:gas => [:id]], collect(3:7))[:gas][:id]
+            @test read_particles(s, [:gas => [:id]], OffsetVector([3, 7], 0:1))[:gas][:id] ==
+                  read_particles(s, [:gas => [:id]], [3, 7])[:gas][:id]
         end
 
         @testset "Particles in a cuboid" begin

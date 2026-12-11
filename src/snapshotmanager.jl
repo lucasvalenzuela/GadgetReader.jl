@@ -211,6 +211,7 @@ function _get_nearest_snapshot_redshift(
     kwargs...,
 )
     snapids = get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)
+    isempty(snapids) && _throw_no_snapshots(forcesnap, forcesub)
     snap_zs = mappedarray(id -> redshift(get_snapshot(sim, id; kwargs...)), snapids)
     i = searchsortedlast(snap_zs, z; rev=true)
 
