@@ -289,12 +289,12 @@ function CosmoReaderBase.get_nearest_snapshot(sim::GadgetSimulation, z::Real; kw
     CosmoReaderBase.get_config(sim).snapshot_manager.get_nearest_snapshot(sim, z; kwargs...)
 end
 
-function CosmoReaderBase.get_first_snapshot(sim::GadgetSimulation; kwargs...)
-    CosmoReaderBase.get_config(sim).snapshot_manager.get_first_snapshot(sim; kwargs...)
+function CosmoReaderBase.get_first_snapshot(sim::GadgetSimulation{P}; kwargs...) where {P}
+    CosmoReaderBase.get_config(sim).snapshot_manager.get_first_snapshot(sim; kwargs...)::GadgetSnapshot{P,Int}
 end
 
-function CosmoReaderBase.get_last_snapshot(sim::GadgetSimulation; kwargs...)
-    CosmoReaderBase.get_config(sim).snapshot_manager.get_last_snapshot(sim; kwargs...)
+function CosmoReaderBase.get_last_snapshot(sim::GadgetSimulation{P}; kwargs...) where {P}
+    CosmoReaderBase.get_config(sim).snapshot_manager.get_last_snapshot(sim; kwargs...)::GadgetSnapshot{P,Int}
 end
 
 function CosmoReaderBase.snapshots(sim::GadgetSimulation; kwargs...)

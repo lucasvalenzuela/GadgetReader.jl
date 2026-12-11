@@ -130,7 +130,7 @@ end
 
 function get_last_snapshot(sim::GadgetSimulation; forcesnap=false, forcesub=false, kwargs...)
     dir = CosmoReaderBase.get_dir(sim)
-    files = readdir(dir; sort=false)
+    files = readdir(dir; sort=false)::Vector{String}
 
     # get the last snapshot id depending on what files are needed to exist
     snapid = -1
@@ -170,7 +170,7 @@ end
 
 function get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)
     dir = CosmoReaderBase.get_dir(sim)
-    files = readdir(dir; sort=false)
+    files = readdir(dir; sort=false)::Vector{String}
 
     # get the snapshot ids depending on what files are needed to exist
     if forcesnap && forcesub

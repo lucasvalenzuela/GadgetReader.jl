@@ -54,10 +54,10 @@ function CosmoReaderBase.read_particles_in_cuboid(
         # [:gas => props, :stars => props]
         props = copy(props_tmp)
 
-        p = Particles(ptype)
-
-        # get file internal properties: particle type number and property names
+        # get file internal properties: particle type number and property names; the particle type is looked up
+        # before `Particles(ptype)`, which also accepts `AllParticles`, so that it is inferred as a `Symbol`
         ptypeint = config.particle_types[ptype]
+        p = Particles(ptype)
         for prop in props
             _assert_prop_available(config.particle_config, prop)
         end
@@ -239,15 +239,15 @@ function CosmoReaderBase.read_particles(
 
     pc = SimulationParticleCollection(s)
     for (ptype, props_tmp) in typeprops
-        p = Particles(ptype)
-
         # prevent duplicate typeprops from interfering with each other, like the following causing problems for mass:
         # props = [:id, :pos, :vel, :mass]
         # [:gas => props, :stars => props]
         props = copy(props_tmp)
 
-        # get file internal properties: particle type number and property names
+        # get file internal properties: particle type number and property names; the particle type is looked up
+        # before `Particles(ptype)`, which also accepts `AllParticles`, so that it is inferred as a `Symbol`
         ptypeint = config.particle_types[ptype]
+        p = Particles(ptype)
         for prop in props
             _assert_prop_available(config.particle_config, prop)
         end
@@ -311,10 +311,10 @@ function CosmoReaderBase.read_particles(
         # [:gas => props, :stars => props]
         props = copy(props_tmp)
 
-        p = Particles(ptype)
-
-        # get file internal properties: particle type number and property names
+        # get file internal properties: particle type number and property names; the particle type is looked up
+        # before `Particles(ptype)`, which also accepts `AllParticles`, so that it is inferred as a `Symbol`
         ptypeint = config.particle_types[ptype]
+        p = Particles(ptype)
         propstrings = getindex.((config.particle_config,), props)
 
         headermass = _header_mass!(s, ptype, props, propstrings, config, params, units, unitful)
@@ -359,7 +359,7 @@ function _read_particles_from_files(s::GadgetSnapshot, typeprops, files; units, 
 
     pc = SimulationParticleCollection(s)
     for ptype in keys(first(pcs))
-        pc[ptype] = p = Particles(ptype)
+        pc[ptype::Symbol] = p = Particles(ptype)
 
         pfile_first = first(pcs)[ptype]
         for prop in keys(pfile_first)

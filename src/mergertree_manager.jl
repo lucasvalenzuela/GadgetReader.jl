@@ -33,7 +33,7 @@ function _treedir(sim::GadgetSimulation)
     return nothing
 end
 
-_tree_files(dir) = filter(contains(r"^trees_\d+\.\d+$"), readdir(dir))
+_tree_files(dir) = filter(contains(r"^trees_\d+\.\d+$"), readdir(dir)::Vector{String})
 
 function CosmoReaderBase.has_tree(sim::GadgetSimulation, ::LHaloTreeManager)
     dir = _treedir(sim)

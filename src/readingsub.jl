@@ -290,7 +290,7 @@ Note that the number of snapshots is determined as `max_snapshot_id + 1`.
 function create_halo_subhalo_start_indices(sim::GadgetSimulation, destdir)
     lastsnap = get_last_snapshot(sim; forcesub=true)
     nsnaps = lastsnap.id + 1
-    h = read_subfind_header(lastsnap.subbase)
+    h = read_subfind_header(lastsnap)
 
     nhalos = fill(Int32(-1), nsnaps, h.num_files)
     nsubhalos = fill(Int32(-1), nsnaps, h.num_files)
@@ -300,7 +300,7 @@ function create_halo_subhalo_start_indices(sim::GadgetSimulation, destdir)
         imatrix = snapshotid + 1
         @info "Reading snapshot $snapshotid"
 
-        h = read_subfind_header(snapshot.subbase)
+        h = read_subfind_header(snapshot)
         nfiles = h.num_files
 
         nhalos[imatrix, 1] = 0
