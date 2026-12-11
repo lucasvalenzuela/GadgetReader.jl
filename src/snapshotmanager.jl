@@ -71,8 +71,8 @@ function get_next_relevant_snapshot(
             snapid += 1
             # if running too long, check if already past last snapshot
             if i > 10 && isinf(lastid)
-                snapids = get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)
-                lastid = isempty(snapids) ? -1 : last(snapids)
+                snaps = _relevant_snapshots(sim, forcesnap, forcesub; kwargs...)
+                lastid = isempty(snaps) ? -1 : get_snapshotid(last(snaps))
             end
             snapid > lastid && return nothing
         end
@@ -134,35 +134,41 @@ function _named_snapids(dir; kwargs...)
     return sort!(union(get_snapbaseids(files; kwargs...), get_subbaseids(files; kwargs...)))
 end
 
-# Whether the snapshot `snapid` has particle or subfind files, and both of them if `forcesnap` or `forcesub` require
-# them.
-function _has_outputs(dir, snapid, forcesnap, forcesub; kwargs...)
-    hassnap = !isnothing(get_snapbase(dir, snapid; kwargs...))
-    hassub = !isnothing(get_subbase(dir, snapid; kwargs...))
-    (forcesnap && !hassnap || forcesub && !hassub) && return false
-    return hassnap || hassub
+# The snapshot `snapid` if it has particle or subfind files, and both of them if `forcesnap` or `forcesub` require
+# them, or else `nothing`.
+function _snapshot_with_outputs(sim, dir, snapid, forcesnap, forcesub; kwargs...)
+    snapbase = get_snapbase(dir, snapid; kwargs...)
+    subbase = get_subbase(dir, snapid; kwargs...)
+    (forcesnap && isnothing(snapbase) || forcesub && isnothing(subbase)) && return nothing
+    isnothing(snapbase) && isnothing(subbase) && return nothing
+    return GadgetSnapshot(sim, snapid, snapbase, subbase)
 end
 
 # The last snapshot with the requested outputs; the snapshots are checked from the last one on.
 function get_last_snapshot(sim::GadgetSimulation; forcesnap=false, forcesub=false, kwargs...)
     dir = CosmoReaderBase.get_dir(sim)
     for snapid in Iterators.reverse(_named_snapids(dir; kwargs...))
-        _has_outputs(dir, snapid, forcesnap, forcesub; kwargs...) &&
-            return get_snapshot(sim, snapid; kwargs...)
+        s = _snapshot_with_outputs(sim, dir, snapid, forcesnap, forcesub; kwargs...)
+        isnothing(s) || return s
     end
     _throw_no_snapshots(forcesnap, forcesub)
 end
 
-# The IDs of the snapshots with the requested outputs, in increasing order.
-function get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)
+# The snapshots with the requested outputs, in increasing order of their IDs.
+function _relevant_snapshots(sim::GadgetSimulation{P}, forcesnap, forcesub; kwargs...) where {P}
     dir = CosmoReaderBase.get_dir(sim)
-    return filter(id -> _has_outputs(dir, id, forcesnap, forcesub; kwargs...), _named_snapids(dir; kwargs...))
+    snaps = GadgetSnapshot{P,Int}[]
+    for snapid in _named_snapids(dir; kwargs...)
+        s = _snapshot_with_outputs(sim, dir, snapid, forcesnap, forcesub; kwargs...)
+        isnothing(s) || push!(snaps, s)
+    end
+    return snaps
 end
 
 function snapshots(sim::GadgetSimulation; rev=false, forcesnap=false, forcesub=false, kwargs...)
-    snapids = get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)
-    rev && reverse!(snapids)
-    return Iterators.map(id -> get_snapshot(sim, id; kwargs...), snapids)
+    snaps = _relevant_snapshots(sim, forcesnap, forcesub; kwargs...)
+    rev && reverse!(snaps)
+    return snaps
 end
 
 function get_nearest_snapshot(sim::GadgetSimulation, z::Real; kwargs...)
@@ -181,22 +187,22 @@ function _get_nearest_snapshot_redshift(
     forcesub=false,
     kwargs...,
 )
-    snapids = get_relevant_snapids(sim, forcesnap, forcesub; kwargs...)
-    isempty(snapids) && _throw_no_snapshots(forcesnap, forcesub)
-    snap_zs = mappedarray(id -> redshift(get_snapshot(sim, id; kwargs...)), snapids)
+    snaps = _relevant_snapshots(sim, forcesnap, forcesub; kwargs...)
+    isempty(snaps) && _throw_no_snapshots(forcesnap, forcesub)
+    snap_zs = mappedarray(redshift, snaps)
     i = searchsortedlast(snap_zs, z; rev=true)
 
     # cover border cases
-    i == 0 && return get_snapshot(sim, snapids[1]; kwargs...)
-    i == length(snapids) && return get_snapshot(sim, snapids[end]; kwargs...)
+    i == 0 && return snaps[1]
+    i == length(snaps) && return snaps[end]
 
     a1 = 1 / (1 + snap_zs[i])
     a2 = 1 / (1 + snap_zs[i + 1])
     a = 1 / (1 + z)
     if abs(a1 - a) < abs(a2 - a)
-        return get_snapshot(sim, snapids[i]; kwargs...)
+        return snaps[i]
     else
-        return get_snapshot(sim, snapids[i + 1]; kwargs...)
+        return snaps[i + 1]
     end
 end
 
