@@ -247,8 +247,8 @@ function default_halo_config()
     add_property!(c, "MSTR", _MASS, _HALO_RADII, :mstr, :Group_M_Stars, :M_Stars, :MSTR, :mstar)
     # subfind converts the mass-weighted temperatures to keV
     add_property!(c, "TGAS", (nothing, u"keV"), _HALO_RADII, :tgas, :Group_T_Gas, :T_Gas, :TGAS)
-    # subfind divides the X-ray luminosities in physical erg/s by 1e44, and 1e44 erg/s = 1e37 J/s
-    add_property!(c, "LGAS", (p -> 1e37, u"J/s"), _HALO_RADII, :lgas, :Group_L_Gas, :L_Gas, :LGAS)
+    # subfind divides the X-ray luminosities in physical erg/s by 1e44
+    add_property!(c, "LGAS", (p -> 1e44, u"erg/s"), _HALO_RADII, :lgas, :Group_L_Gas, :L_Gas, :LGAS)
     # the Compton y parameter, which subfind divides by the physical area within the radius, is dimensionless
     add_property!(c, "YGAS", _NONE, _HALO_RADII, :ygas, :Group_Y_Gas, :Y_Gas, :YGAS)
     add_property!(c, "NCON", _NONE, :ncon, :Group_N_Contaminating, :N_Contaminating, :NCON)
