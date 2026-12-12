@@ -1,11 +1,20 @@
-# The conversions from the simulation units of OpenGadget3 to comoving units. The factors take the parameters `p` of a
-# snapshot, with the little h `p.h0` and the redshift `p.z`.
+# The conversions from the simulation units of OpenGadget3 to comoving units, as the factor and the unit. The factors
+# take the parameters `p` of a snapshot, with the little h `p.h0` and the redshift `p.z`. CosmoReaderBase multiplies
+# the values by the factor for comoving units, and further by the scale factor a = 1 / (1 + z) to the power of the
+# distance exponent of the property for physical units.
+#
+# The internal units of OpenGadget3 are 1e10 Msun/h for masses, comoving kpc/h for lengths, and km/s for velocities.
 const _MASS = (p -> 1e10 / p.h0, u"Msun")
 const _POS = (p -> 1 / p.h0, u"kpc")
+# The velocities in the snapshots are sqrt(a) times the comoving velocities dx/dt, i.e. the physical peculiar
+# velocities divided by sqrt(a). The comoving velocity of CosmoReaderBase is the physical one divided by a, with the
+# distance exponent 1, which is sqrt(1 + z) times the velocity in the snapshot.
 const _VEL = (p -> sqrt(1 + p.z), u"km/s")
-# the radii and velocities of the subhalos, which subfind computes in physical units
+# The radii and velocities of the subhalos, which subfind computes in physical units, physical kpc/h and km/s: with
+# the distance exponent 1, the comoving values are 1 + z times the physical ones.
 const _PHYSPOS = (p -> (1 + p.z) / p.h0, u"kpc")
 const _PHYSVEL = (p -> 1 + p.z, u"km/s")
+# 1e10 Msun/h / (kpc/h)^3 = 1e10 h^2 Msun/kpc^3, comoving with the distance exponent -3
 const _DENSITY = (p -> 1e10 * p.h0^2, u"Msun/kpc^3")
 const _SFR = (nothing, u"Msun/yr")
 const _TEMP = (nothing, u"K")
@@ -30,6 +39,8 @@ julia> f((; h0=1.0, z=0.0)), unit
 (0.9777922216807892, Gyr)
 ```
 """
+# The internal unit of time is the internal unit of length divided by the one of velocity, (kpc/h) / (km/s), and
+# 1 kpc / (km/s) = 0.9777922216807892 Gyr, as `ustrip(u"Gyr", 1u"kpc" / 1u"km/s")` gives.
 default_time_units() = (p -> 0.9777922216807892 / p.h0, u"Gyr")
 
 """
@@ -105,6 +116,7 @@ function default_particle_config()
     add_property!(c, "MASS", _MASS, :mass, :Masses, :MASS)
     add_property!(c, "U", _NONE, :u, :InternalEnergy, :U)
     add_property!(c, "RHO", _DENSITY, -3, :rho, :Density, :RHO)
+    # the electron abundance n_e / n_H and the neutral hydrogen fraction are dimensionless
     add_property!(c, "NE", _NONE, :ne, :ElectronAbundance, :NE)
     add_property!(c, "NH", _NONE, :nh, :NeutralHydrogenAbundance, :NH)
     add_property!(c, "HSML", _POS, 1, :hsml, :StellarHsml, :HSML)
@@ -121,9 +133,12 @@ function default_particle_config()
         :AGE,
     )
     add_property!(c, "HSMS", _POS, 1, :hsms, :ChemicalSpreading, :HSMS)
+    # the smoothing lengths of the stars and black holes for their spreading and accretion
     add_property!(c, "ACRS", _POS, 1, :acrs, :ACRS)
     add_property!(c, "BHMA", _MASS, :bhma, :BH_Mass, :BHMA)
-    # the accretion rate is in units of 1e10 Msun / (kpc / (km/s)), without h
+    # The accretion rate is in units of 1e10 Msun / (kpc / (km/s)) without h, since the black hole code computes it
+    # from the Eddington rate in physical units, and 1e10 Msun / (kpc / (km/s)) = 10.22712165045695 Msun/yr, as
+    # `ustrip(u"Msun/yr", 1e10u"Msun" / (1u"kpc" / 1u"km/s"))` gives with Julian years like OpenGadget3.
     add_property!(c, "BHMD", (p -> 10.22712165045695, u"Msun/yr"), :bhmd, :BH_Mdot, :BHMD)
     add_property!(c, "BHPC", _NONE, :bhpc, :BH_Progs, :BHPC)
     add_property!(c, "ACRB", _POS, 1, :acrb, :BH_SphereOFInfluence, :ACRB)
@@ -230,8 +245,11 @@ function default_halo_config()
     add_property!(c, "R25K", _POS, 1, :r25k, :Group_R_Crit2500, :R_Crit2500, :R25K, :r2500cri)
     add_property!(c, "MGAS", _MASS, _HALO_RADII, :mgas, :Group_M_Gas, :M_Gas, :MGAS)
     add_property!(c, "MSTR", _MASS, _HALO_RADII, :mstr, :Group_M_Stars, :M_Stars, :MSTR, :mstar)
+    # subfind converts the mass-weighted temperatures to keV
     add_property!(c, "TGAS", (nothing, u"keV"), _HALO_RADII, :tgas, :Group_T_Gas, :T_Gas, :TGAS)
+    # subfind divides the X-ray luminosities in physical erg/s by 1e44, and 1e44 erg/s = 1e37 J/s
     add_property!(c, "LGAS", (p -> 1e37, u"J/s"), _HALO_RADII, :lgas, :Group_L_Gas, :L_Gas, :LGAS)
+    # the Compton y parameter, which subfind divides by the physical area within the radius, is dimensionless
     add_property!(c, "YGAS", _NONE, _HALO_RADII, :ygas, :Group_Y_Gas, :Y_Gas, :YGAS)
     add_property!(c, "NCON", _NONE, :ncon, :Group_N_Contaminating, :N_Contaminating, :NCON)
     add_property!(c, "MCON", _MASS, :mcon, :Group_M_Contaminating, :M_Contaminating, :MCON)
@@ -268,7 +286,8 @@ function default_subhalo_config()
     add_property!(c, "SPOS", _POS, 1, :pos, :SubhaloPos, :SubhaloPosition, :Position, :SPOS)
     add_property!(c, "SVEL", _PHYSVEL, 1, :vel, :SubhaloVel, :SubhaloVelocity, :Velocity, :SVEL)
     add_property!(c, "SCM", _POS, 1, :scm, :SubhaloCM, :SubhaloCenterOfMass, :CenterOfMass, :SCM)
-    # the specific angular momentum, in physical kpc/h km/s
+    # The specific angular momentum from physical distances and velocities, in physical kpc/h km/s: with the distance
+    # exponent 2 of a length times a velocity, the comoving value is (1 + z)^2 times the physical one.
     add_property!(c, "SPIN", (p -> (1 + p.z)^2 / p.h0, u"kpc*km/s"), 2, :spin, :SubhaloSpin, :SPIN)
     add_property!(
         c,
@@ -361,7 +380,8 @@ function default_subhalo_config()
     add_property!(
         c,
         "SANG",
-        # the specific angular momentum of the stars, in physical kpc km/s
+        # the specific angular momentum of the stars, in physical kpc km/s without h, since subfind divides the
+        # distances by h; with the distance exponent 2, the comoving value is (1 + z)^2 times the physical one
         (p -> (1 + p.z)^2, u"kpc*km/s"),
         2,
         :sang,
@@ -437,6 +457,7 @@ function default_tree_config(; m_mean200::Symbol=:m200, m_crit200::Symbol=:mcri,
         :subhalf_mass,
     )
     add_property!(c, :submasstab, _MASS, :smst, :SubhaloMassType, :MassType, :SMST, :submasstab)
+    # the spin is the block SPIN of the subhalos, see default_subhalo_config
     add_property!(c, :spin, (p -> (1 + p.z)^2 / p.h0, u"kpc*km/s"), 2, :spin, :SubhaloSpin, :SPIN)
     add_property!(c, :snapnum, _NONE, :snapnum, :SnapNum)
     add_property!(c, :filenr, _NONE, :filenr, :FileNr)
