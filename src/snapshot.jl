@@ -165,11 +165,20 @@ function CosmoReaderBase.particle_properties(s::GadgetSnapshot)
     return ConfigManager.properties(config.particle_config, available_props)
 end
 
+# The blocks with the blocks of the config whose alternatives are among them.
+function _with_alternatives(blocks, config)
+    for (block, alternatives) in config.block_alternatives
+        any(in(blocks), alternatives) && push!(blocks, block)
+    end
+    return blocks
+end
+
 function CosmoReaderBase.halo_properties(s::GadgetSnapshot)
     config = CosmoReaderBase.get_config(get_simulation(s))
     if has_subdata(s)
         infos = read_info(s.subbase)
-        available_props = [info.block_name for info in infos if info.is_present[1] == 1]
+        available_props =
+            _with_alternatives([info.block_name for info in infos if info.is_present[1] == 1], config)
     else
         available_props = String[]
     end
@@ -180,7 +189,8 @@ function CosmoReaderBase.subhalo_properties(s::GadgetSnapshot)
     config = CosmoReaderBase.get_config(get_simulation(s))
     if has_subdata(s)
         infos = read_info(s.subbase)
-        available_props = [info.block_name for info in infos if info.is_present[2] == 1]
+        available_props =
+            _with_alternatives([info.block_name for info in infos if info.is_present[2] == 1], config)
     else
         available_props = String[]
     end

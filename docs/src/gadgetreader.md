@@ -24,8 +24,14 @@ The functions and types that are public but not exported are listed in the secti
 A simulation is created from its directory and the keyword arguments of [`GadgetReaderConfig`](@ref), whose defaults
 describe the output of OpenGadget3. The defaults are returned by the functions [`default_particle_types`](@ref),
 [`default_particle_config`](@ref), [`default_halo_config`](@ref), [`default_subhalo_config`](@ref),
-[`default_tree_config`](@ref), and [`default_time_units`](@ref), and can be modified before they are passed to the
-config.
+[`default_tree_config`](@ref), [`default_block_alternatives`](@ref), and [`default_time_units`](@ref), and can be
+modified before they are passed to the config.
+
+Some blocks of the subfind output have different names depending on how OpenGadget3 was compiled, e.g. the mass
+`MMEA`, which is `M200` with `SO_BAR_INFO`. The keyword argument `block_alternatives` of the config lists such names:
+a block of the halo or subhalo config that the subfind output does not have is read under the first of its other
+names that the output has. The merger trees of L-HaloTree hold three masses of the halos chosen when the tree was
+built, which [`default_tree_config`](@ref) takes as keyword arguments.
 
 The config holds the cache of the objects read from the files of the simulation, such as the headers. The cache
 belongs to the directory of the first simulation that uses the config, so a config can be used for the simulations of
@@ -142,6 +148,7 @@ default_particle_config
 default_halo_config
 default_subhalo_config
 default_tree_config
+default_block_alternatives
 default_time_units
 AbstractGadgetFormat
 ```

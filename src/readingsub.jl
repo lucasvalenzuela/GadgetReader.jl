@@ -42,23 +42,31 @@ _subfind_type(::Union{Subhalo,Subhalos}) = 1
 _subfind_kind(::Union{Halo,Halos}) = "halos"
 _subfind_kind(::Union{Subhalo,Subhalos}) = "subhalos"
 
-# Checks that the blocks are in the subfind output of the snapshot as blocks of the halos or subhalos of `halos`.
-function _check_subfind_blocks(halos, s::GadgetSnapshot, propstrings)
+# The names of the blocks in the subfind output of the snapshot, as blocks of the halos or subhalos of `halos`. A
+# block that the output does not have is replaced by the first of its alternatives in the config that it has.
+function _subfind_blocks(halos, s::GadgetSnapshot, propstrings)
     info = _subfind_info(s)
     type = _subfind_type(halos)
-    for propstring in propstrings
-        i = findfirst(line -> line.block_name == propstring, info)
-        isnothing(i) &&
-            throw(ArgumentError("the block $propstring is not in the subfind output of snapshot $(s.id)"))
-        info[i].is_present[type + 1] == 1 || throw(
+    alternatives = CosmoReaderBase.get_config(get_simulation(s)).block_alternatives
+    return map(propstrings) do propstring
+        _has_subfind_block(info, propstring, type) && return String(propstring)
+        for alternative in get(alternatives, propstring, String[])
+            _has_subfind_block(info, alternative, type) && return alternative
+        end
+        candidates = [propstring; get(alternatives, propstring, String[])]
+        names = join(candidates, " or ")
+        any(line -> line.block_name in candidates, info) && throw(
             ArgumentError(
-                "the block $propstring of the subfind output of snapshot $(s.id) is not a block of " *
+                "the block $names of the subfind output of snapshot $(s.id) is not a block of " *
                 _subfind_kind(halos),
             ),
         )
+        throw(ArgumentError("the block $names is not in the subfind output of snapshot $(s.id)"))
     end
-    return nothing
 end
+
+_has_subfind_block(info, block, type) =
+    any(line -> line.block_name == block && line.is_present[type + 1] == 1, info)
 
 function _check_subdata(s::GadgetSnapshot)
     has_subdata(s) || throw(ArgumentError("snapshot $(s.id) has no subfind output"))
@@ -421,8 +429,8 @@ function CosmoReaderBase.read_prop_simunits(
     verbose=false,
 )
     s = get_snapshot(halo)
-    _check_subfind_blocks(halo, s, (propstring,))
-    return read_halo_prop(string(s.subbase), propstring, get_haloid(halo); verbose)
+    block = only(_subfind_blocks(halo, s, (propstring,)))
+    return read_halo_prop(string(s.subbase), block, get_haloid(halo); verbose)
 end
 
 function CosmoReaderBase.convert_halo_prop(
@@ -508,8 +516,7 @@ function _read_halos!(
     what = halos isa Halos ? "halo" : "subhalo"
     field = halos isa Halos ? Val(:halos) : Val(:subhalos)
     readprops = filter(prop -> prop !== :id && prop !== :haloid, props)
-    propstrings = String[halo_config[prop] for prop in readprops]
-    _check_subfind_blocks(halos, s, propstrings)
+    propstrings = _subfind_blocks(halos, s, String[halo_config[prop] for prop in readprops])
 
     si = _start_indices(s)
     if isnothing(ids)

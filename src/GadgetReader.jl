@@ -28,7 +28,7 @@ public AbstractSnapshotLayout, SnapshotLayout, snapshot_ids, snapbase, subbase
 public AbstractMergerTreeManager, LHaloTreeManager, PoorMansTreeManager, LHaloOrPoorMansTreeManager
 public GadgetMergerTree, GadgetMergerTreeNode, PoorMansTree, PoorMansTreeNode
 public default_particle_types, default_particle_config, default_halo_config, default_subhalo_config
-public default_tree_config, default_time_units
+public default_tree_config, default_time_units, default_block_alternatives
 public AbstractGadgetFormat, GadgetCache, clear_cache!, get_haloid, create_halo_subhalo_start_indices
 
 include("cache.jl")

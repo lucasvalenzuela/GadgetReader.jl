@@ -105,6 +105,9 @@ Config of a Gadget simulation: what the files hold and where they are.
   [`default_halo_config`](@ref)
 - `subhalo_config::PropertyConfig{String}=default_subhalo_config()`: the blocks of the subhalos in the subfind
   output, see [`default_subhalo_config`](@ref)
+- `block_alternatives::Dict{String,Vector{String}}=default_block_alternatives()`: other names of blocks of the halo
+  and subhalo configs; a block that the subfind output does not have is read under the first of its other names that
+  the output has, see [`default_block_alternatives`](@ref)
 - `time_units=default_time_units()`: the units of the time of non-cosmological simulations in the headers, as the
   factor that converts them and the unit; see [`default_time_units`](@ref)
 - `layout::AbstractSnapshotLayout=SnapshotLayout()`: the layout of the files of the snapshots, see
@@ -136,6 +139,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
     particle_config::PropertyConfig{String}
     halo_config::PropertyConfig{String}
     subhalo_config::PropertyConfig{String}
+    block_alternatives::Dict{String,Vector{String}}
     time_units::Tuple{Any,Any}
     layout::AbstractSnapshotLayout
     mergertree_manager::AbstractMergerTreeManager
@@ -152,6 +156,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
         particle_config=default_particle_config(),
         halo_config=default_halo_config(),
         subhalo_config=default_subhalo_config(),
+        block_alternatives=default_block_alternatives(),
         time_units=default_time_units(),
         layout=SnapshotLayout(),
         mergertree_manager=LHaloOrPoorMansTreeManager(default_tree_config()),
@@ -177,6 +182,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
             particle_config,
             halo_config,
             subhalo_config,
+            block_alternatives,
             time_units,
             layout,
             mergertree_manager,
@@ -210,6 +216,9 @@ Base.copy(config::GadgetReaderConfig) = GadgetReaderConfig(;
     particle_config=copy(config.particle_config),
     halo_config=copy(config.halo_config),
     subhalo_config=copy(config.subhalo_config),
+    block_alternatives=Dict(
+        block => copy(alternatives) for (block, alternatives) in config.block_alternatives
+    ),
     config.time_units,
     config.layout,
     mergertree_manager=_copy_manager(config.mergertree_manager),

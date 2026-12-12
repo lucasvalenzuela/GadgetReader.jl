@@ -33,6 +33,27 @@ julia> f((; h0=1.0, z=0.0)), unit
 default_time_units() = (p -> 0.9777922216807892 / p.h0, u"Gyr")
 
 """
+    default_block_alternatives()
+
+Returns the blocks of the subfind output of OpenGadget3 that are called differently depending on how it was
+compiled, as the names of the blocks in [`default_halo_config`](@ref) and their other names. With `SO_BAR_INFO`,
+the masses and radii `MTOP`, `RTOP`, `MMEA`, and `RMEA` are written as `MVIR`, `RVIR`, `M200`, and `R200`.
+
+# Examples
+```jldoctest
+julia> GadgetReader.default_block_alternatives()["MMEA"]
+1-element Vector{String}:
+ "M200"
+```
+"""
+default_block_alternatives() = Dict{String,Vector{String}}(
+    "MTOP" => ["MVIR"],
+    "RTOP" => ["RVIR"],
+    "MMEA" => ["M200"],
+    "RMEA" => ["R200"],
+)
+
+"""
     default_particle_types(; zoom=false)
 
 Returns the particle types of OpenGadget3: `:gas` (type 0), `:dm` (1), `:stars` (4), and `:bh` (5), and for
@@ -143,14 +164,62 @@ function default_halo_config()
     add_property!(c, "GOFF", _NONE, :goff, :GroupOffset, :GOFF)
     add_property!(c, "MTOT", _MASS, :mtot, :GroupMass, :MTOT)
     add_property!(c, "GPOS", _POS, 1, :pos, :GroupPos, :GroupPosition, :Position, :GPOS)
-    add_property!(c, "MTOP", _MASS, :mtop, :Group_M_TopHat200, :M_TopHat200, :MTOP)
-    add_property!(c, "RTOP", _POS, 1, :rtop, :Group_R_TopHat200, :R_TopHat200, :RTOP)
-    add_property!(c, "MVIR", _MASS, :mvir, :Group_M_Virial, :M_Virial, :MVIR)
-    add_property!(c, "RVIR", _POS, 1, :rvir, :Group_R_Virial, :R_Virial, :RVIR)
-    add_property!(c, "MMEA", _MASS, :mmea, :Group_M_Mean, :M_Mean, :MMEA)
-    add_property!(c, "RMEA", _POS, 1, :rmea, :Group_R_Mean, :R_Mean, :RMEA)
-    add_property!(c, "M200", _MASS, :m200, :Group_M_Mean200, :M_Mean200, :M200)
-    add_property!(c, "R200", _POS, 1, :r200, :Group_R_Mean200, :R_Mean200, :R200)
+    # the blocks MTOP, RTOP, MMEA, and RMEA are called MVIR, RVIR, M200, and R200 in some outputs, see
+    # default_block_alternatives
+    add_property!(
+        c,
+        "MTOP",
+        _MASS,
+        :mtop,
+        :mvir,
+        :Group_M_TopHat200,
+        :M_TopHat200,
+        :Group_M_Virial,
+        :M_Virial,
+        :MTOP,
+        :MVIR,
+    )
+    add_property!(
+        c,
+        "RTOP",
+        _POS,
+        1,
+        :rtop,
+        :rvir,
+        :Group_R_TopHat200,
+        :R_TopHat200,
+        :Group_R_Virial,
+        :R_Virial,
+        :RTOP,
+        :RVIR,
+    )
+    add_property!(
+        c,
+        "MMEA",
+        _MASS,
+        :mmea,
+        :m200,
+        :Group_M_Mean200,
+        :M_Mean200,
+        :Group_M_Mean,
+        :M_Mean,
+        :MMEA,
+        :M200,
+    )
+    add_property!(
+        c,
+        "RMEA",
+        _POS,
+        1,
+        :rmea,
+        :r200,
+        :Group_R_Mean200,
+        :R_Mean200,
+        :Group_R_Mean,
+        :R_Mean,
+        :RMEA,
+        :R200,
+    )
     add_property!(c, "MCRI", _MASS, :mcri, :Group_M_Crit200, :M_Crit200, :MCRI, :m200cri)
     add_property!(c, "RCRI", _POS, 1, :rcri, :Group_R_Crit200, :R_Crit200, :RCRI, :r200cri)
     add_property!(c, "M500", _MASS, :m500, :Group_M_Mean500, :M_Mean500, :M500)
@@ -310,8 +379,14 @@ Returns the configuration of the fields of the halo data of the nodes of the mer
 `LHaloTreeReader.LHaloNodeData`. The fields have the units of the corresponding blocks of the subhalos in the subfind
 output, see [`default_subhalo_config`](@ref).
 
-The masses `m_mean200`, `m_crit200`, and `m_tophat` hold the blocks of the halos chosen when the tree was built,
-which need not be the masses that their names describe.
+The masses `m_mean200`, `m_crit200`, and `m_tophat` hold the masses of the halos chosen when the tree was built,
+which need not be the masses that their names describe. The keyword arguments give the identifiers of these masses in
+[`default_halo_config`](@ref), whose identifiers the mass fields then have.
+
+# Keyword arguments
+- `m_mean200::Symbol=:m200`: the mass in the field `m_mean200`
+- `m_crit200::Symbol=:mcri`: the mass in the field `m_crit200`
+- `m_tophat::Symbol=:mtop`: the mass in the field `m_tophat`
 
 # Examples
 ```jldoctest
@@ -319,39 +394,20 @@ julia> c = GadgetReader.default_tree_config();
 
 julia> c[:mcri]
 :m_crit200
+
+julia> GadgetReader.default_tree_config(; m_crit200=:m5cc)[:M_Crit500]
+:m_crit200
 ```
 """
-function default_tree_config()
+function default_tree_config(; m_mean200::Symbol=:m200, m_crit200::Symbol=:mcri, m_tophat::Symbol=:mtop)
+    halo_config = default_halo_config()
     c = PropertyConfig{Symbol}()
-    add_property!(
-        c,
-        :m_mean200,
-        _MASS,
-        :m200,
-        :mmea,
-        :Group_M_Mean200,
-        :M_Mean200,
-        :Group_M_Mean,
-        :M_Mean,
-        :M200,
-        :MMEA,
-        :m_mean200,
-    )
-    add_property!(c, :m_crit200, _MASS, :mcri, :Group_M_Crit200, :M_Crit200, :MCRI, :m200cri, :m_crit200)
-    add_property!(
-        c,
-        :m_tophat,
-        _MASS,
-        :mtop,
-        :mvir,
-        :Group_M_TopHat200,
-        :M_TopHat200,
-        :Group_M_Virial,
-        :M_Virial,
-        :MTOP,
-        :MVIR,
-        :m_tophat,
-    )
+    for (field, mass) in ((:m_mean200, m_mean200), (:m_crit200, m_crit200), (:m_tophat, m_tophat))
+        haskey(halo_config, mass) ||
+            throw(ArgumentError("the mass :$mass of the field $field is not in the default halo config"))
+        identifiers = propertyidentifiers(halo_config, halo_config[mass])
+        add_property!(c, field, _MASS, identifiers..., field)
+    end
     add_property!(
         c,
         :veldisp,

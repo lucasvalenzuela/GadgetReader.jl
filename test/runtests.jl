@@ -123,6 +123,18 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         ) == [:gas, :dm, :bound1, :bound2, :stars, :bh]
         @test config.particle_config[:Coordinates] == "POS"
         @test config.halo_config[:m500cri] == "M5CC"
+        @test config.halo_config[:m200] == config.halo_config[:mmea] == "MMEA"
+        @test config.halo_config[:mvir] == "MTOP"
+        @test config.block_alternatives == GR.default_block_alternatives()
+        @test copy(config).block_alternatives["MMEA"] !== config.block_alternatives["MMEA"]
+        # the masses of the merger tree have the identifiers of the halo masses that they hold
+        @test GR.default_tree_config()[:mmea] == :m_mean200
+        tc = GR.default_tree_config(; m_mean200=:m500, m_crit200=:m5cc, m_tophat=:mvir)
+        @test tc[:m500] == :m_mean200 && tc[:Group_M_Crit500] == :m_crit200 && tc[:mtop] == :m_tophat
+        @test tc[:m_crit200] == :m_crit200
+        @test_throws "the mass :foo of the field m_crit200 is not in the default halo config" GR.default_tree_config(;
+            m_crit200=:foo,
+        )
         @test config.subhalo_config[:SubhaloMassType] == "SMST"
         @test config.mergertree_manager.lhalo_manager.tree_config[:mcri] == :m_crit200
         # each config has its own property configs
@@ -838,6 +850,33 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 [:m200, :msub],
                 [1],
             )
+        end
+
+        @testset "Alternative block names" begin
+            # the blocks of the config that the output does not have are read under their alternatives
+            config = copy(CRB.get_config(sim))
+            add_property!(config.halo_config, "XCRI", (p -> 1e10 / p.h0, u"Msun"), :mxcri)
+            add_property!(config.halo_config, "XSUB", (nothing, nothing), :xsub)
+            add_property!(config.subhalo_config, "XMSB", (p -> 1e10 / p.h0, u"Msun"), :xmass)
+            config.block_alternatives["XCRI"] = ["YCRI", "MCRI"]
+            config.block_alternatives["XSUB"] = ["MSUB"]
+            config.block_alternatives["XMSB"] = ["MSUB"]
+            asim = GadgetSimulation(config, MOCK.dir)
+            as = get_snapshot(asim, 1)
+            @test read_halos(as, [:mxcri]; units=:sim)[:mxcri] == read_halos(s, [:m200]; units=:sim)[:m200]
+            @test read_halos(as, [:mxcri], [2, 0])[:mxcri] == read_halos(s, [:m200], [2, 0])[:m200]
+            @test read_prop(Halo(as, 3), :mxcri) == read_prop(Halo(s, 3), :m200)
+            @test read_prop(Halo(as, 3), "XCRI") == read_prop(Halo(s, 3), "MCRI")
+            @test read_prop(Subhalo(as, 2), :xmass) == read_prop(Subhalo(s, 2), :mass)
+            @test "XCRI" in [row.prop for row in halo_properties(as) if row.available]
+            @test "XMSB" in [row.prop for row in subhalo_properties(as) if row.available]
+            @test "XSUB" ∉ [row.prop for row in halo_properties(as) if row.available]
+            @test_throws "the block XSUB or MSUB of the subfind output of snapshot 1 is not a block of halos" read_halos(
+                as,
+                [:xsub],
+            )
+            delete!(config.block_alternatives, "XCRI")
+            @test_throws "the block XCRI is not in the subfind output of snapshot 1" read_halos(as, [:mxcri])
         end
     end
 
