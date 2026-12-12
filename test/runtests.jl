@@ -153,7 +153,9 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test physical(sc, :vmax) == physical(sc, :vel) == physical(sc, :dsub) == 1.0
         @test physical(sc, :rhms) == physical(sc, :rmax) == physical(sc, :reff) == 2.0
         @test physical(sc, :spin) == 2.0 && physical(sc, :sang) == 1.0
-        @test physical(config.mergertree_manager.lhalo_manager.tree_config, :subhalf_mass) == 2.0
+        tc = config.mergertree_manager.lhalo_manager.tree_config
+        @test physical(tc, :subhalf_mass) == 2.0 && physical(tc, :pos) == 1.0
+        @test physical(tc, :vel) == physical(tc, :vmax) == physical(tc, :veldisp) == 1.0
         @test physical(GR.default_particle_config(), :bhmd) ≈ 10.22712165045695
         f, unit = GR.default_time_units()
         @test f((; h0=0.5, z=0.0)) == 2 * 0.9777922216807892 && unit == u"Gyr"

@@ -310,6 +310,9 @@ Returns the configuration of the fields of the halo data of the nodes of the mer
 `LHaloTreeReader.LHaloNodeData`. The fields have the units of the corresponding blocks of the subhalos in the subfind
 output, see [`default_subhalo_config`](@ref).
 
+The masses `m_mean200`, `m_crit200`, and `m_tophat` hold the blocks of the halos chosen when the tree was built,
+which need not be the masses that their names describe.
+
 # Examples
 ```jldoctest
 julia> c = GadgetReader.default_tree_config();
@@ -363,6 +366,8 @@ function default_tree_config()
         :veldisp,
     )
     add_property!(c, :most_bound_id, _NONE, :mbid, :SubhaloIDMostbound, :IDMostbound, :MBID, :most_bound_id)
+    add_property!(c, :pos, _POS, 1, :pos, :SubhaloPos, :SubhaloPosition, :Position, :SPOS)
+    add_property!(c, :vel, _PHYSVEL, 1, :vel, :SubhaloVel, :SubhaloVelocity, :Velocity, :SVEL)
     add_property!(c, :vmax, _PHYSVEL, 1, :vmax, :SubhaloVmax, :Vmax, :VMAX)
     add_property!(
         c,
