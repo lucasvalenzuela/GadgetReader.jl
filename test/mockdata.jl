@@ -424,8 +424,8 @@ end
                     format=GadgetFormat2(), layout=SnapshotLayout())
 
 The simulation of the mock data in `dir`. `trees` chooses the merger tree manager: `:both` for the manager of the
-L-HaloTree and the Poor Man's Tree (which uses the Poor Man's Tree if `auxdir` holds one), `:lhalotree`, or
-`:poormanstree`.
+L-HaloTree and the Poor Man's Tree (which uses the Poor Man's Tree if `auxdir` holds one), `:lhalotree`,
+`:poormanstree`, or a manager.
 """
 function mock_simulation(
     dir;
@@ -469,6 +469,8 @@ function mock_simulation(
         M.LHaloTreeManager(mock_tree_config())
     elseif trees === :poormanstree
         M.PoorMansTreeManager()
+    elseif trees isa M.AbstractMergerTreeManager
+        trees
     else
         throw(ArgumentError("unknown tree manager $(repr(trees))"))
     end

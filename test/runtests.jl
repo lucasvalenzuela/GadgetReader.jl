@@ -441,6 +441,13 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test pc[:gas][:id] == gas.id
             @test pc[:gas][:pos] == gas.pos
             @test pc[:dm][:id] == mock_file_order(cat.dm).id
+            # properties with row names
+            config = copy(CRB.get_config(sim))
+            CRB.ConfigManager.set_rownames!(config.particle_config, "POS", (:x, :y, :z))
+            rs = get_snapshot(GadgetSimulation(config, MOCK.dir), 1)
+            rpos = read_particles(rs, [:gas => [:pos]]; files=MOCK_NSNAPFILES, units=:sim)[:gas][:pos]
+            @test rpos isa GR.NamedRowArrays.NamedRowArray
+            @test rpos == read_particles(rs, [:gas => [:pos]]; units=:sim)[:gas][:pos]
             @test_throws "the keyword argument `files` selects no files of snapshot 1" read_particles(
                 s,
                 TYPEPROPS;
@@ -543,6 +550,9 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             end
             fsim = mock_simulation(dir; format=GadgetFormat1())
             fs = get_snapshot(fsim, 0)
+            allpc = read_particles(fs; units=:sim)
+            @test issetequal(keys(allpc[:dm]), [:pos, :vel, :id, :mass])
+            @test allpc[:dm][:id] == c.dm.id
             pc = read_particles(fs, [:dm => [:id, :pos, :vel, :mass]]; units=:sim)
             @test pc[:dm][:id] == c.dm.id
             @test pc[:dm][:pos] == c.dm.pos
@@ -1072,6 +1082,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 mock_simulation(MOCK.dir; auxdir),
             )
             @test GR.clear_cache!(sim) === sim
+            @test sprint(show, cache) == "GadgetCache()"
             for field in fieldnames(GR.GadgetCache)
                 field === :dir || @test isempty(getfield(cache, field))
             end
@@ -1121,6 +1132,25 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test has_tree(psim)
             @test get_tree(psim) isa GR.PoorMansTree
             @test get_tree(psim) === get_tree(psim)
+            @test copy(CRB.get_config(psim)).mergertree_manager == CRB.get_config(psim).mergertree_manager
+
+            # managers with the directories of their files, relative to the simulation or absolute
+            for dir in ("treedata", joinpath(MOCK.dir, "treedata"))
+                dsim = mock_simulation(MOCK.dir; trees=GR.LHaloTreeManager(mock_tree_config(); dir))
+                @test has_tree(dsim)
+                @test get_tree(dsim).lhalotree == MOCK.lhalotree
+            end
+            nsim = mock_simulation(MOCK.dir; trees=GR.LHaloTreeManager(mock_tree_config(); dir="trees"))
+            @test !has_tree(nsim)
+            @test_throws "there is no merger tree directory $(joinpath(MOCK.dir, "trees"))" get_tree(nsim)
+            pdsim = mock_simulation(MOCK.dir; trees=GR.PoorMansTreeManager(; dir=MOCK.pmtdir))
+            @test has_tree(pdsim)
+            @test get_tree(pdsim).dir == MOCK.pmtdir
+            pnsim = mock_simulation(MOCK.dir; trees=GR.PoorMansTreeManager(; dir="pmt"))
+            @test !has_tree(pnsim)
+            @test_throws "there is no Poor Man's Tree, a file poormanstree, in $(joinpath(MOCK.dir, "pmt"))" get_tree(
+                pnsim,
+            )
         end
 
         @testset "Simulations without merger trees" begin
