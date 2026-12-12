@@ -25,6 +25,8 @@ const _HALO_RADII = (:rvir, :rmea, :r500, :rcri, :r5cc, :r25k)
 # the photometric bands of the stellar luminosities of the subhalos
 const _BANDS = (:u, :V, :g, :r, :i, :z, :Y, :J, :H, :K, :L, :M)
 
+# The internal unit of time is the internal unit of length divided by the one of velocity, (kpc/h) / (km/s), and
+# 1 kpc / (km/s) = 0.9777922216807892 Gyr, as `ustrip(u"Gyr", 1u"kpc" / 1u"km/s")` gives.
 """
     default_time_units()
 
@@ -39,8 +41,6 @@ julia> f((; h0=1.0, z=0.0)), unit
 (0.9777922216807892, Gyr)
 ```
 """
-# The internal unit of time is the internal unit of length divided by the one of velocity, (kpc/h) / (km/s), and
-# 1 kpc / (km/s) = 0.9777922216807892 Gyr, as `ustrip(u"Gyr", 1u"kpc" / 1u"km/s")` gives.
 default_time_units() = (p -> 0.9777922216807892 / p.h0, u"Gyr")
 
 """
