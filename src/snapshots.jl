@@ -1,10 +1,10 @@
-_layout(sim::GadgetSimulation) = CosmoReaderBase.get_config(sim).layout
+_snapshot_manager(sim::GadgetSimulation) = CosmoReaderBase.get_config(sim).snapshot_manager
 
-# The snapshot `id` with the files that the layout finds for it.
+# The snapshot `id` with the files that the snapshot manager finds for it.
 function _find_snapshot(sim::GadgetSimulation{P}, id::Int) where {P}
-    layout = _layout(sim)
+    manager = _snapshot_manager(sim)
     dir = CosmoReaderBase.get_dir(sim)
-    return GadgetSnapshot{P}(sim, id, snapbase(layout, dir, id), subbase(layout, dir, id))
+    return GadgetSnapshot{P}(sim, id, snapbase(manager, dir, id), subbase(manager, dir, id))
 end
 
 # The snapshot `id` if it has particle or subfind files, and both of them if `forcesnap` or `forcesub` require them,
@@ -16,7 +16,8 @@ function _snapshot_with_files(sim::GadgetSimulation, id::Int, forcesnap::Bool, f
     return s
 end
 
-_snapshot_ids(sim::GadgetSimulation) = snapshot_ids(_layout(sim), CosmoReaderBase.get_dir(sim))::Vector{Int}
+_snapshot_ids(sim::GadgetSimulation) =
+    snapshot_ids(_snapshot_manager(sim), CosmoReaderBase.get_dir(sim))::Vector{Int}
 
 # The first snapshot with the requested files among the snapshots `ids`, in their order.
 function _first_snapshot_with_files(sim::GadgetSimulation, ids, forcesnap, forcesub)

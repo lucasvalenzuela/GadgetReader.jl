@@ -48,9 +48,9 @@ GadgetFormat2
 
 ## Snapshots
 
-The snapshots of a simulation are found in its directory from the layout of its config, an
-[`AbstractSnapshotLayout`](@ref). The default [`SnapshotLayout`](@ref) is the standard layout of Gadget, with
-particle files in `snapdir_XXX/snap_XXX.N` and subfind files in `groups_XXX/sub_XXX.N`.
+The snapshots of a simulation are found in its directory by the snapshot manager of its config, an
+[`AbstractSnapshotManager`](@ref). The default [`SnapshotManager`](@ref) finds the files in the standard layout of
+Gadget, with particle files in `snapdir_XXX/snap_XXX.N` and subfind files in `groups_XXX/sub_XXX.N`.
 
 A snapshot can have particle files, subfind files, or both. The functions `get_first_snapshot`, `get_last_snapshot`,
 `snapshots`, `prev_snapshot`, and `next_snapshot` return snapshots that have at least one of them, and take the
@@ -153,11 +153,11 @@ default_time_units
 AbstractGadgetFormat
 ```
 
-### Snapshot layout
+### Snapshot manager
 
 ```@docs
-AbstractSnapshotLayout
-SnapshotLayout
+AbstractSnapshotManager
+SnapshotManager
 snapshot_ids
 snapbase
 subbase

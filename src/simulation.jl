@@ -110,8 +110,8 @@ Config of a Gadget simulation: what the files hold and where they are.
   the output has, see [`default_block_alternatives`](@ref)
 - `time_units=default_time_units()`: the units of the time of non-cosmological simulations in the headers, as the
   factor that converts them and the unit; see [`default_time_units`](@ref)
-- `layout::AbstractSnapshotLayout=SnapshotLayout()`: the layout of the files of the snapshots, see
-  [`SnapshotLayout`](@ref)
+- `snapshot_manager::AbstractSnapshotManager=SnapshotManager()`: the manager that finds the files of the snapshots,
+  see [`SnapshotManager`](@ref)
 - `mergertree_manager::AbstractMergerTreeManager=LHaloOrPoorMansTreeManager(default_tree_config())`: the manager of
   the merger trees
 - `auxdir=nothing`: directory of the files that GadgetReader creates for the simulation, the start indices of
@@ -141,7 +141,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
     subhalo_config::PropertyConfig{String}
     block_alternatives::Dict{String,Vector{String}}
     time_units::Tuple{Any,Any}
-    layout::AbstractSnapshotLayout
+    snapshot_manager::AbstractSnapshotManager
     mergertree_manager::AbstractMergerTreeManager
     auxdir::Union{Nothing,String}
     cache::GadgetCache
@@ -158,7 +158,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
         subhalo_config=default_subhalo_config(),
         block_alternatives=default_block_alternatives(),
         time_units=default_time_units(),
-        layout=SnapshotLayout(),
+        snapshot_manager=SnapshotManager(),
         mergertree_manager=LHaloOrPoorMansTreeManager(default_tree_config()),
         auxdir=nothing,
     )
@@ -184,7 +184,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
             subhalo_config,
             block_alternatives,
             time_units,
-            layout,
+            snapshot_manager,
             mergertree_manager,
             auxdir,
             GadgetCache(),
@@ -220,7 +220,7 @@ Base.copy(config::GadgetReaderConfig) = GadgetReaderConfig(;
         block => copy(alternatives) for (block, alternatives) in config.block_alternatives
     ),
     config.time_units,
-    config.layout,
+    config.snapshot_manager,
     mergertree_manager=_copy_manager(config.mergertree_manager),
     config.auxdir,
 )

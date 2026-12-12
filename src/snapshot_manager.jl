@@ -1,28 +1,28 @@
 """
-    abstract type AbstractSnapshotLayout end
+    abstract type AbstractSnapshotManager end
 
-Abstract type of the layouts of the files of the snapshots in the directory of a simulation.
+Abstract type of the managers that find the files of the snapshots in the directory of a simulation.
 
 Subtypes implement:
-- [`snapshot_ids(layout, dir)`](@ref snapshot_ids): the sorted IDs of the snapshots whose names are in the directory
+- [`snapshot_ids(manager, dir)`](@ref snapshot_ids): the sorted IDs of the snapshots whose names are in the directory
   `dir`, which do not need to have files;
-- [`snapbase(layout, dir, id)`](@ref snapbase): the path of the particle files of the snapshot without the file
+- [`snapbase(manager, dir, id)`](@ref snapbase): the path of the particle files of the snapshot without the file
   numbers `.0`, `.1`, …, or `nothing` if it has none;
-- [`subbase(layout, dir, id)`](@ref subbase): the same for the subfind files.
+- [`subbase(manager, dir, id)`](@ref subbase): the same for the subfind files.
 
-The snapshots of a [`GadgetSimulation`](@ref) are found from these three functions with the layout of its config,
-which is [`SnapshotLayout`](@ref) by default.
+The snapshots of a [`GadgetSimulation`](@ref) are found from these three functions with the snapshot manager of its
+config, which is [`SnapshotManager`](@ref) by default.
 
 # Examples
 ```jldoctest
-julia> GadgetReader.SnapshotLayout() isa GadgetReader.AbstractSnapshotLayout
+julia> GadgetReader.SnapshotManager() isa GadgetReader.AbstractSnapshotManager
 true
 ```
 """
-abstract type AbstractSnapshotLayout end
+abstract type AbstractSnapshotManager end
 
 """
-    snapshot_ids(layout::AbstractSnapshotLayout, dir) -> Vector{Int}
+    snapshot_ids(manager::AbstractSnapshotManager, dir) -> Vector{Int}
 
 Returns the sorted IDs of the snapshots whose names are in the directory `dir`, which do not need to have files.
 
@@ -32,7 +32,7 @@ julia> dir = mktempdir();
 
 julia> mkdir.(joinpath.(dir, ["snapdir_000", "snapdir_002", "groups_002", "groups_003"]));
 
-julia> GadgetReader.snapshot_ids(GadgetReader.SnapshotLayout(), dir)
+julia> GadgetReader.snapshot_ids(GadgetReader.SnapshotManager(), dir)
 3-element Vector{Int64}:
  0
  2
@@ -42,14 +42,14 @@ julia> GadgetReader.snapshot_ids(GadgetReader.SnapshotLayout(), dir)
 function snapshot_ids end
 
 """
-    snapbase(layout::AbstractSnapshotLayout, dir, id::Integer) -> Union{String,Nothing}
+    snapbase(manager::AbstractSnapshotManager, dir, id::Integer) -> Union{String,Nothing}
 
 Returns the path of the particle files of the snapshot `id` in the directory `dir` without the file numbers `.0`,
 `.1`, …, or `nothing` if the snapshot has no particle files.
 
 # Examples
 ```jldoctest
-julia> base = GadgetReader.snapbase(GadgetReader.SnapshotLayout(), MOCK.dir, 2);
+julia> base = GadgetReader.snapbase(GadgetReader.SnapshotManager(), MOCK.dir, 2);
 
 julia> relpath(base, MOCK.dir)
 "snapdir_002/snap_002"
@@ -58,19 +58,19 @@ julia> relpath(base, MOCK.dir)
 function snapbase end
 
 """
-    subbase(layout::AbstractSnapshotLayout, dir, id::Integer) -> Union{String,Nothing}
+    subbase(manager::AbstractSnapshotManager, dir, id::Integer) -> Union{String,Nothing}
 
 Returns the path of the subfind files of the snapshot `id` in the directory `dir` without the file numbers `.0`,
 `.1`, …, or `nothing` if the snapshot has no subfind files.
 
 # Examples
 ```jldoctest
-julia> base = GadgetReader.subbase(GadgetReader.SnapshotLayout(), MOCK.dir, 2);
+julia> base = GadgetReader.subbase(GadgetReader.SnapshotManager(), MOCK.dir, 2);
 
 julia> relpath(base, MOCK.dir)
 "groups_002/sub_002"
 
-julia> GadgetReader.subbase(GadgetReader.SnapshotLayout(), MOCK.dir, 4) === nothing
+julia> GadgetReader.subbase(GadgetReader.SnapshotManager(), MOCK.dir, 4) === nothing
 true
 ```
 """
@@ -78,10 +78,10 @@ function subbase end
 
 
 """
-    SnapshotLayout(; snapdirprefix="snapdir_", snapprefix="snap_", subdirprefix="groups_", subprefix="sub_", padding=3)
+    SnapshotManager(; snapdirprefix="snapdir_", snapprefix="snap_", subdirprefix="groups_", subprefix="sub_", padding=3)
 
-The standard layout of the files of the snapshots of Gadget, with the prefixes of their names and the number of
-digits of the snapshot IDs, which are padded with zeros.
+Manager of the files of the snapshots in the standard layout of Gadget, with the prefixes of their names and the
+number of digits of the snapshot IDs, which are padded with zeros.
 
 The files of snapshot 144 are either in directories,
 ```
@@ -99,20 +99,20 @@ file `snap_144` without a directory.
 
 # Examples
 ```jldoctest
-julia> GadgetReader.SnapshotLayout(; snapprefix="snapshot_", padding=4)
-GadgetReader.SnapshotLayout("snapdir_", "snapshot_", "groups_", "sub_", 4)
+julia> GadgetReader.SnapshotManager(; snapprefix="snapshot_", padding=4)
+GadgetReader.SnapshotManager("snapdir_", "snapshot_", "groups_", "sub_", 4)
 ```
 """
-struct SnapshotLayout <: AbstractSnapshotLayout
+struct SnapshotManager <: AbstractSnapshotManager
     snapdirprefix::String
     snapprefix::String
     subdirprefix::String
     subprefix::String
     padding::Int
 
-    function SnapshotLayout(snapdirprefix, snapprefix, subdirprefix, subprefix, padding)
+    function SnapshotManager(snapdirprefix, snapprefix, subdirprefix, subprefix, padding)
         for prefix in (snapdirprefix, snapprefix, subdirprefix, subprefix)
-            isempty(prefix) && throw(ArgumentError("the prefixes of the snapshot layout cannot be empty"))
+            isempty(prefix) && throw(ArgumentError("the prefixes of the snapshot manager cannot be empty"))
         end
         padding >= 1 ||
             throw(ArgumentError("the padding of the snapshot IDs has to be positive, but is $padding"))
@@ -120,18 +120,18 @@ struct SnapshotLayout <: AbstractSnapshotLayout
     end
 end
 
-SnapshotLayout(;
+SnapshotManager(;
     snapdirprefix="snapdir_",
     snapprefix="snap_",
     subdirprefix="groups_",
     subprefix="sub_",
     padding=3,
-) = SnapshotLayout(snapdirprefix, snapprefix, subdirprefix, subprefix, padding)
+) = SnapshotManager(snapdirprefix, snapprefix, subdirprefix, subprefix, padding)
 
-function snapshot_ids(layout::SnapshotLayout, dir)
+function snapshot_ids(manager::SnapshotManager, dir)
     ids = Int[]
     for name in readdir(dir; sort=false)::Vector{String}
-        for prefix in (layout.snapdirprefix, layout.snapprefix, layout.subdirprefix)
+        for prefix in (manager.snapdirprefix, manager.snapprefix, manager.subdirprefix)
             id = _id_after_prefix(name, prefix)
             if !isnothing(id)
                 push!(ids, id)
@@ -150,20 +150,20 @@ function _id_after_prefix(name, prefix)
     return tryparse(Int, rest)
 end
 
-_padded(layout::SnapshotLayout, id) = lpad(id, layout.padding, '0')
+_padded(manager::SnapshotManager, id) = lpad(id, manager.padding, '0')
 
-function snapbase(layout::SnapshotLayout, dir, id::Integer)
-    padded = _padded(layout, id)
-    base = joinpath(dir, layout.snapdirprefix * padded, layout.snapprefix * padded)
+function snapbase(manager::SnapshotManager, dir, id::Integer)
+    padded = _padded(manager, id)
+    base = joinpath(dir, manager.snapdirprefix * padded, manager.snapprefix * padded)
     (isfile(base) || isfile(base * ".0")) && return base
-    file = joinpath(dir, layout.snapprefix * padded)
+    file = joinpath(dir, manager.snapprefix * padded)
     isfile(file) && return file
     return nothing
 end
 
-function subbase(layout::SnapshotLayout, dir, id::Integer)
-    padded = _padded(layout, id)
-    base = joinpath(dir, layout.subdirprefix * padded, layout.subprefix * padded)
+function subbase(manager::SnapshotManager, dir, id::Integer)
+    padded = _padded(manager, id)
+    base = joinpath(dir, manager.subdirprefix * padded, manager.subprefix * padded)
     (isfile(base) || isfile(base * ".0")) && return base
     return nothing
 end

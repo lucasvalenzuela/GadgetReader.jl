@@ -17,8 +17,8 @@ Snapshot of a [`GadgetSimulation`](@ref), returned by the snapshot functions of 
 - `subbase`: the same for the subfind files, e.g. `path/to/simulation/groups_123/sub_123`, or `nothing` if the
   snapshot has no subfind files
 
-The paths are the ones that [`snapbase`](@ref) and [`subbase`](@ref) return for the layout of the config of the
-simulation.
+The paths are the ones that [`snapbase`](@ref) and [`subbase`](@ref) return for the snapshot manager of the config
+of the simulation.
 """
 struct GadgetSnapshot{P} <: AbstractSnapshot{GadgetSimulation}
     sim::GadgetSimulation{P}

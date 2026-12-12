@@ -114,7 +114,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         config = GadgetReaderConfig(; name="Box")
         @test config.isperiodic && !config.centered && config.is_cosmological
         @test config.format isa GadgetFormat2
-        @test config.layout == GR.SnapshotLayout()
+        @test config.snapshot_manager == GR.SnapshotManager()
         @test config.mergertree_manager isa GR.LHaloOrPoorMansTreeManager
         @test isnothing(config.auxdir)
         @test particle_types(config) == [:gas, :dm, :stars, :bh]
@@ -249,8 +249,8 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test_throws "a non-cosmological simulation has no redshifts" get_nearest_snapshot(noncosmo, 1.0)
         end
 
-        @testset "Snapshot layout with prefixes" begin
-            psim = mock_simulation(MOCK.dir; layout=GR.SnapshotLayout(; padding=3))
+        @testset "Snapshot manager with prefixes" begin
+            psim = mock_simulation(MOCK.dir; snapshot_manager=GR.SnapshotManager(; padding=3))
             @test get_snapshot(psim, 1).subbase == get_snapshot(sim, 1).subbase
             @test get_first_snapshot(psim).id == 0
             @test get_last_snapshot(psim; forcesub=true).id == 2
@@ -272,20 +272,20 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 touch(joinpath(nounderscore, name, file))
             end
             mkdir(joinpath(nounderscore, "snapdir00x"))
-            layout = GR.SnapshotLayout(;
+            snapshot_manager = GR.SnapshotManager(;
                 snapdirprefix="snapdir",
                 snapprefix="snap",
                 subdirprefix="groups",
                 subprefix="sub",
             )
-            @test GR.snapshot_ids(layout, nounderscore) == [2]
-            nsim = mock_simulation(nounderscore; layout)
+            @test GR.snapshot_ids(snapshot_manager, nounderscore) == [2]
+            nsim = mock_simulation(nounderscore; snapshot_manager)
             @test get_last_snapshot(nsim).snapbase == joinpath(nounderscore, "snapdir002", "snap002")
             @test get_last_snapshot(nsim).subbase == joinpath(nounderscore, "groups002", "sub002")
-            @test_throws "the prefixes of the snapshot layout cannot be empty" GR.SnapshotLayout(;
+            @test_throws "the prefixes of the snapshot manager cannot be empty" GR.SnapshotManager(;
                 snapprefix="",
             )
-            @test_throws "the padding of the snapshot IDs has to be positive" GR.SnapshotLayout(; padding=0)
+            @test_throws "the padding of the snapshot IDs has to be positive" GR.SnapshotManager(; padding=0)
         end
 
         @testset "Config used for another directory" begin

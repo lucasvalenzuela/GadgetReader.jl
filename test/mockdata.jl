@@ -421,7 +421,7 @@ end
 
 """
     mock_simulation(dir; auxdir=nothing, trees=:both, name="Mock", cosmological=true, centered=false,
-                    format=GadgetFormat2(), layout=SnapshotLayout())
+                    format=GadgetFormat2(), snapshot_manager=SnapshotManager())
 
 The simulation of the mock data in `dir`. `trees` chooses the merger tree manager: `:both` for the manager of the
 L-HaloTree and the Poor Man's Tree (which uses the Poor Man's Tree if `auxdir` holds one), `:lhalotree`,
@@ -435,7 +435,7 @@ function mock_simulation(
     cosmological=true,
     centered=false,
     format=GadgetFormat2(),
-    layout=GadgetReader.SnapshotLayout(),
+    snapshot_manager=GadgetReader.SnapshotManager(),
 )
     pt = ParticleTypeConfig{Int}()
     add_particle_type!(pt, 0, :gas, 1)
@@ -463,7 +463,7 @@ function mock_simulation(
     add_property!(sc, "SLEN", (nothing, nothing), :len)
 
     M = GadgetReader
-    manager = if trees === :both
+    mergertree_manager = if trees === :both
         M.LHaloOrPoorMansTreeManager(mock_tree_config())
     elseif trees === :lhalotree
         M.LHaloTreeManager(mock_tree_config())
@@ -485,8 +485,8 @@ function mock_simulation(
         halo_config=hc,
         subhalo_config=sc,
         time_units=(p -> 0.978 / p.h0, u"Gyr"),
-        layout,
-        mergertree_manager=manager,
+        snapshot_manager,
+        mergertree_manager,
         auxdir,
     )
     return GadgetSimulation(config, dir)
