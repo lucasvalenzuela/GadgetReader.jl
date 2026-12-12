@@ -3,6 +3,9 @@
 const _MASS = (p -> 1e10 / p.h0, u"Msun")
 const _POS = (p -> 1 / p.h0, u"kpc")
 const _VEL = (p -> sqrt(1 + p.z), u"km/s")
+# the radii and velocities of the subhalos, which subfind computes in physical units
+const _PHYSPOS = (p -> (1 + p.z) / p.h0, u"kpc")
+const _PHYSVEL = (p -> 1 + p.z, u"km/s")
 const _DENSITY = (p -> 1e10 * p.h0^2, u"Msun/kpc^3")
 const _SFR = (nothing, u"Msun/yr")
 const _TEMP = (nothing, u"K")
@@ -62,7 +65,8 @@ end
 Returns the configuration of the blocks of the particles in the output of OpenGadget3.
 
 Each block has a lowercase identifier, e.g. `:pos` for `"POS"`, the name of the block, and the names of the
-corresponding datasets of the HDF5 output, e.g. `:Coordinates`. Blocks whose units are not known have no units.
+corresponding datasets of the HDF5 output, e.g. `:Coordinates`. Dimensionless blocks, such as the electron
+abundance `NE` and the neutral hydrogen fraction `NH`, and blocks whose units are not known have no units.
 
 # Examples
 ```jldoctest
@@ -96,11 +100,12 @@ function default_particle_config()
         :AGE,
     )
     add_property!(c, "HSMS", _POS, 1, :hsms, :ChemicalSpreading, :HSMS)
-    add_property!(c, "ACRS", _NONE, :acrs, :ACRS)
+    add_property!(c, "ACRS", _POS, 1, :acrs, :ACRS)
     add_property!(c, "BHMA", _MASS, :bhma, :BH_Mass, :BHMA)
-    add_property!(c, "BHMD", _NONE, :bhmd, :BH_Mdot, :BHMD)
+    # the accretion rate is in units of 1e10 Msun / (kpc / (km/s)), without h
+    add_property!(c, "BHMD", (p -> 10.22712165045695, u"Msun/yr"), :bhmd, :BH_Mdot, :BHMD)
     add_property!(c, "BHPC", _NONE, :bhpc, :BH_Progs, :BHPC)
-    add_property!(c, "ACRB", _NONE, :acrb, :BH_SphereOFInfluence, :ACRB)
+    add_property!(c, "ACRB", _POS, 1, :acrb, :BH_SphereOFInfluence, :ACRB)
     add_property!(c, "POT", _NONE, :pot, :Potential, :POT)
     add_property!(c, "PHID", _NONE, :phid, :Potentialdot, :PHID)
     add_property!(c, "ABVC", _NONE, :abvc, :ArtificialBulkViscosityConstant, :ABVC)
@@ -171,6 +176,9 @@ end
 
 Returns the configuration of the blocks of the subhalos in the subfind output of OpenGadget3.
 
+The positions and centers of mass are comoving, while subfind computes the velocities, radii, velocity dispersions,
+and angular momenta in physical units, which the conversion factors account for.
+
 The masses by particle type have the row names `(:gas, :dm, :bound1, :bound2, :stars, :bh)`, and the luminosities
 the row names of the photometric bands `(:u, :V, :g, :r, :i, :z, :Y, :J, :H, :K, :L, :M)`.
 
@@ -189,24 +197,15 @@ function default_subhalo_config()
     add_property!(c, "SSUB", _NONE, :ssub, :SubhaloParent, :SSUB)
     add_property!(c, "MSUB", _MASS, :msub, :SubhaloMass, :Mass, :MSUB)
     add_property!(c, "SPOS", _POS, 1, :pos, :SubhaloPos, :SubhaloPosition, :Position, :SPOS)
-    # the velocities are physical
-    add_property!(
-        c,
-        "SVEL",
-        (p -> 1 + p.z, u"km/s"),
-        1,
-        :vel,
-        :SubhaloVel,
-        :SubhaloVelocity,
-        :Velocity,
-        :SVEL,
-    )
+    add_property!(c, "SVEL", _PHYSVEL, 1, :vel, :SubhaloVel, :SubhaloVelocity, :Velocity, :SVEL)
     add_property!(c, "SCM", _POS, 1, :scm, :SubhaloCM, :SubhaloCenterOfMass, :CenterOfMass, :SCM)
-    add_property!(c, "SPIN", _NONE, :spin, :SubhaloSpin, :SPIN)
+    # the specific angular momentum, in physical kpc/h km/s
+    add_property!(c, "SPIN", (p -> (1 + p.z)^2 / p.h0, u"kpc*km/s"), 2, :spin, :SubhaloSpin, :SPIN)
     add_property!(
         c,
         "DSUB",
-        _NONE,
+        _PHYSVEL,
+        1,
         :dsub,
         :SubhaloVelDisp,
         :SubhaloVelocityDispersion,
@@ -214,15 +213,14 @@ function default_subhalo_config()
         :VelocityDispersion,
         :DSUB,
     )
-    add_property!(c, "VMAX", _VEL, 1, :vmax, :SubhaloVmax, :Vmax, :VMAX)
-    add_property!(c, "RMAX", _POS, 1, :rmax, :SubhaloVmaxRad, :VmaxRad, :RMAX)
-    add_property!(c, "RHMS", _POS, 1, :rhms, :SubhaloHalfmassRad, :HalfmassRad, :RHMS)
-    add_property!(c, "SHMR", _POS, 1, :shmr, :SubhaloHalfmassRadStars, :HalfmassRadStars, :SHMR)
-    # the effective radii are physical
+    add_property!(c, "VMAX", _PHYSVEL, 1, :vmax, :SubhaloVmax, :Vmax, :VMAX)
+    add_property!(c, "RMAX", _PHYSPOS, 1, :rmax, :SubhaloVmaxRad, :VmaxRad, :RMAX)
+    add_property!(c, "RHMS", _PHYSPOS, 1, :rhms, :SubhaloHalfmassRad, :HalfmassRad, :RHMS)
+    add_property!(c, "SHMR", _PHYSPOS, 1, :shmr, :SubhaloHalfmassRadStars, :HalfmassRadStars, :SHMR)
     add_property!(
         c,
         "REFF",
-        (p -> (1 + p.z) / p.h0, u"kpc"),
+        _PHYSPOS,
         1,
         :reff,
         :SubhaloEffectiveRadius,
@@ -294,7 +292,9 @@ function default_subhalo_config()
     add_property!(
         c,
         "SANG",
-        (nothing, u"kpc*km/s"),
+        # the specific angular momentum of the stars, in physical kpc km/s
+        (p -> (1 + p.z)^2, u"kpc*km/s"),
+        2,
         :sang,
         :SubhaloSpecificAngularMomentum,
         :SpecificAngularMomentum,
@@ -307,7 +307,8 @@ end
     default_tree_config()
 
 Returns the configuration of the fields of the halo data of the nodes of the merger trees of L-HaloTree, see
-`LHaloTreeReader.LHaloNodeData`.
+`LHaloTreeReader.LHaloNodeData`. The fields have the units of the corresponding blocks of the subhalos in the subfind
+output, see [`default_subhalo_config`](@ref).
 
 # Examples
 ```jldoctest
@@ -351,7 +352,8 @@ function default_tree_config()
     add_property!(
         c,
         :veldisp,
-        _NONE,
+        _PHYSVEL,
+        1,
         :dsub,
         :SubhaloVelDisp,
         :SubhaloVelocityDispersion,
@@ -361,9 +363,20 @@ function default_tree_config()
         :veldisp,
     )
     add_property!(c, :most_bound_id, _NONE, :mbid, :SubhaloIDMostbound, :IDMostbound, :MBID, :most_bound_id)
-    add_property!(c, :subhalf_mass, _POS, 1, :rhms, :SubhaloHalfmassRad, :HalfmassRad, :RHMS, :subhalf_mass)
+    add_property!(c, :vmax, _PHYSVEL, 1, :vmax, :SubhaloVmax, :Vmax, :VMAX)
+    add_property!(
+        c,
+        :subhalf_mass,
+        _PHYSPOS,
+        1,
+        :rhms,
+        :SubhaloHalfmassRad,
+        :HalfmassRad,
+        :RHMS,
+        :subhalf_mass,
+    )
     add_property!(c, :submasstab, _MASS, :smst, :SubhaloMassType, :MassType, :SMST, :submasstab)
-    add_property!(c, :spin, _NONE, :spin, :SubhaloSpin, :SPIN)
+    add_property!(c, :spin, (p -> (1 + p.z)^2 / p.h0, u"kpc*km/s"), 2, :spin, :SubhaloSpin, :SPIN)
     add_property!(c, :snapnum, _NONE, :snapnum, :SnapNum)
     add_property!(c, :filenr, _NONE, :filenr, :FileNr)
     add_property!(c, :subhalo_index, _NONE, :subhalo_index, :SubfindIndex)

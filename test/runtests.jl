@@ -144,6 +144,17 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test CRB.get_config(dsim).centered
         @test redshift(get_snapshot(dsim, 1)) == 2.0
         @test CRB.get_name(GadgetSimulation(MOCK.dir; name="Named")) == "Named"
+        # subfind computes the radii, velocities, and angular momenta of the subhalos in physical units
+        params = CRB.SnapParams(0.5, 1.0)
+        physical(c, prop) =
+            CRB.convert_sim_to(1.0, prop, c.units, params; units=:physical, propexp=c.dist_exponents)
+        sc = GR.default_subhalo_config()
+        @test physical(sc, :pos) == 1.0
+        @test physical(sc, :vmax) == physical(sc, :vel) == physical(sc, :dsub) == 1.0
+        @test physical(sc, :rhms) == physical(sc, :rmax) == physical(sc, :reff) == 2.0
+        @test physical(sc, :spin) == 2.0 && physical(sc, :sang) == 1.0
+        @test physical(config.mergertree_manager.lhalo_manager.tree_config, :subhalf_mass) == 2.0
+        @test physical(GR.default_particle_config(), :bhmd) ≈ 10.22712165045695
         f, unit = GR.default_time_units()
         @test f((; h0=0.5, z=0.0)) == 2 * 0.9777922216807892 && unit == u"Gyr"
     end
