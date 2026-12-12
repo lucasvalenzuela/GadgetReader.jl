@@ -119,8 +119,14 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test isnothing(config.auxdir)
         @test particle_types(config) == [:gas, :dm, :stars, :bh]
         @test particle_types(
-            GadgetReaderConfig(; name="Zoom", particle_types=GR.default_particle_types(; zoom=true)),
+            GadgetReaderConfig(; name="Zoom", particle_types=GR.default_particle_types(:zoom)),
         ) == [:gas, :dm, :bound1, :bound2, :stars, :bh]
+        @test particle_types(
+            GadgetReaderConfig(; name="Isolated", particle_types=GR.default_particle_types(:isolated)),
+        ) == [:gas, :dm, :disk, :bulge, :stars, :bh]
+        @test_throws "the kind of simulation has to be :cosmological, :zoom, or :isolated, but is :foo" GR.default_particle_types(
+            :foo,
+        )
         @test config.particle_config[:Coordinates] == "POS"
         @test config.halo_config[:m500cri] == "M5CC"
         @test config.halo_config[:m200] == config.halo_config[:mmea] == "MMEA"

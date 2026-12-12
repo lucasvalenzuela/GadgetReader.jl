@@ -65,26 +65,36 @@ default_block_alternatives() = Dict{String,Vector{String}}(
 )
 
 """
-    default_particle_types(; zoom=false)
+    default_particle_types(kind::Symbol=:cosmological)
 
-Returns the particle types of OpenGadget3: `:gas` (type 0), `:dm` (1), `:stars` (4), and `:bh` (5), and for
-`zoom=true` the low-resolution dark matter of zoom-in simulations, `:bound1` (2) and `:bound2` (3).
+Returns the particle types of OpenGadget3 for the kind of simulation:
+- `:cosmological`: `:gas` (type 0), `:dm` (1), `:stars` (4), and `:bh` (5);
+- `:zoom`: in addition the low-resolution dark matter of zoom-in simulations, `:bound1` (2) and `:bound2` (3);
+- `:isolated`: in addition the disk `:disk` (2) and the bulge `:bulge` (3) of isolated galaxies, whose halo is
+  `:dm` (1).
 
 # Examples
 ```jldoctest
-julia> types = GadgetReader.default_particle_types(; zoom=true);
+julia> types = GadgetReader.default_particle_types(:isolated);
 
-julia> types[:stars]
-4
+julia> types[:bulge]
+3
 ```
 """
-function default_particle_types(; zoom::Bool=false)
+function default_particle_types(kind::Symbol=:cosmological)
+    kind in (:cosmological, :zoom, :isolated) || throw(
+        ArgumentError("the kind of simulation has to be :cosmological, :zoom, or :isolated, but is :$kind"),
+    )
     c = ParticleTypeConfig{Int}()
     add_particle_type!(c, 0, :gas, 1)
     add_particle_type!(c, 1, :dm, 2)
-    if zoom
+    if kind === :zoom
         add_particle_type!(c, 2, :bound1, 3)
         add_particle_type!(c, 3, :bound2, 4)
+    elseif kind === :isolated
+        # the types of OpenGadget3: 0 gas, 1 halo, 2 disk, 3 bulge, 4 stars (CodeBase/allvars.hpp)
+        add_particle_type!(c, 2, :disk, 3)
+        add_particle_type!(c, 3, :bulge, 4)
     end
     add_particle_type!(c, 4, :stars, 5)
     add_particle_type!(c, 5, :bh, 6)
