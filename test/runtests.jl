@@ -147,7 +147,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             isolated = GadgetReaderConfig(; name="Isolated", kind=:isolated)
             @test particle_types(isolated) == [:gas, :dm, :disk, :bulge, :stars, :bh]
             @test collect(isolated.subhalo_config.rownames[:smst]) == [:gas, :dm, :disk, :bulge, :stars, :bh]
-            @test !isolated.centered && !isolated.isperiodic && !isolated.is_cosmological
+            @test isolated.centered && !isolated.isperiodic && !isolated.is_cosmological
             # the other keyword arguments override the defaults of the kind
             @test !GadgetReaderConfig(; name="Zoom", kind=:zoom, centered=false).centered
             @test_throws "the kind of simulation has to be :cosmological, :zoom, or :isolated, but is :foo" GR.default_particle_types(

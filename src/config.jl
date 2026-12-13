@@ -5,9 +5,9 @@
 Config of a Gadget simulation: what the files hold and where they are.
 
 The kind of simulation, `kind=:cosmological`, `:zoom`, or `:isolated`, sets the defaults of the other keyword
-arguments: a zoom-in simulation has the low-resolution particle types `:bound1` and `:bound2` and the origin of its
-coordinates at the center of the box, and an isolated simulation has the particle types `:disk` and `:bulge` and is
-neither periodic nor cosmological.
+arguments: a zoom-in simulation has the low-resolution particle types `:bound1` and `:bound2`, an isolated simulation
+has the particle types `:disk` and `:bulge` and is neither periodic nor cosmological, and both have the origin of
+their coordinates at the center of the box.
 
 The second method returns a new config with the fields of `config`, of whose particle types and property configs it
 has copies, except for those given as keyword arguments.
@@ -16,8 +16,8 @@ has copies, except for those given as keyword arguments.
 - `name`: name of the simulation
 - `kind::Symbol=:cosmological`: the kind of simulation, which sets the defaults of the following keyword arguments
 - `isperiodic::Bool=kind !== :isolated`: whether the simulation box is periodic
-- `centered::Bool=kind === :zoom`: whether the origin of the coordinates is at the center of the box, as for the
-  zoom-in simulations of OpenGadget3; otherwise it is at a corner of the box
+- `centered::Bool=kind !== :cosmological`: whether the origin of the coordinates is at the center of the box, as for
+  the zoom-in and isolated simulations of OpenGadget3; otherwise it is at a corner of the box
 - `is_cosmological::Bool=kind !== :isolated`: whether the simulation is cosmological, that is whether the redshift
   evolves
 - `format::AbstractGadgetFormat=GadgetFormat2()`: the format of the files, [`GadgetFormat1`](@ref) or
@@ -78,7 +78,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
         name,
         kind::Symbol=:cosmological,
         isperiodic=kind !== :isolated,
-        centered=kind === :zoom,
+        centered=kind !== :cosmological,
         is_cosmological=kind !== :isolated,
         format=GadgetFormat2(),
         particle_types=default_particle_types(kind),
