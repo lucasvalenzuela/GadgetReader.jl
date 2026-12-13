@@ -30,7 +30,7 @@ _subfind_kind(::Union{Subhalo,Subhalos}) = "subhalos"
 function _subfind_blocks(halos, s::GadgetSnapshot, propstrings)
     info = _subfind_info(s)
     type = _subfind_type(halos)
-    alternatives = CosmoReaderBase.get_config(get_simulation(s)).block_alternatives
+    alternatives = CosmoReaderBase.get_config(get_simulation(s)).subfind_block_alternatives
     return map(propstrings) do propstring
         _has_subfind_block(info, propstring, type) && return String(propstring)
         for alternative in get(alternatives, propstring, String[])
@@ -98,18 +98,18 @@ function CosmoReaderBase.read_prop(
     return CosmoReaderBase.read_prop_simunits(halo, propstring; verbose)
 end
 
-function get_propstring(halo::Halo{<:GadgetSnapshot}, prop::Symbol)
+function _propstring(halo::Halo{<:GadgetSnapshot}, prop::Symbol)
     config = halo |> get_snapshot |> get_simulation |> CosmoReaderBase.get_config
     return config.halo_config[prop]
 end
 
-function get_propstring(halo::Subhalo{<:GadgetSnapshot}, prop::Symbol)
+function _propstring(halo::Subhalo{<:GadgetSnapshot}, prop::Symbol)
     config = halo |> get_snapshot |> get_simulation |> CosmoReaderBase.get_config
     return config.subhalo_config[prop]
 end
 
 function CosmoReaderBase.read_prop_simunits(halo::AbstractHalo{<:GadgetSnapshot}, prop::Symbol; kwargs...)
-    propstring = get_propstring(halo, prop)
+    propstring = _propstring(halo, prop)
     val = CosmoReaderBase.read_prop_simunits(halo, propstring; kwargs...)
 
     halo_config = _get_halo_config(halo)
@@ -211,29 +211,44 @@ function _read_halos!(
     field = halos isa Halos ? Val(:halos) : Val(:subhalos)
     readprops = filter(prop -> prop !== :id && prop !== :haloid, props)
     propstrings = _subfind_blocks(halos, s, String[halo_config[prop] for prop in readprops])
+    # a block that is requested under several identifiers is read once
+    blocks = unique(propstrings)
 
-    si = _start_indices(s)
+    si = _first_indices(s)
     if isnothing(ids)
         idvals = 0:(total - 1)
         # all headers are needed, so they are read in one parallel pass
-        _read_start_indices!(si, s, Int(h.num_files) - 1)
-        haloids = _haloids_from_ids(s, si, idvals, field)
-        vals = _read_subfind_all(subbase, propstrings)
+        _read_first_indices!(si, s, Int(h.num_files) - 1)
+        haloids = _all_haloids(si, total, field)
+        vals = _read_subfind_all(subbase, blocks)
     else
         # the values are stored in vectors with the order of the IDs
         idvals = _vector(ids)
         foreach(id -> _check_id(id, total, what, s), idvals)
         haloids, vals =
-            _read_subfind_ids(subbase, propstrings, idvals, s, si, field, _subfind_type(halos); verbose)
+            _read_subfind_ids(subbase, blocks, idvals, s, si, field, _subfind_type(halos); verbose)
     end
 
     # the IDs are the 0-based indices of the (sub)halos in the snapshot
     halos[:id] = collect(idvals)
     halos[:haloid] = haloids
-    for (prop, val) in zip(readprops, vals)
-        val = CosmoReaderBase.convert_sim_to!(val, prop, simunits, params; units, unitful, propexp)
-        rownames = get(halo_config.rownames, prop, nothing)
-        halos[prop] = isnothing(rownames) ? val : NamedRowArray(val, rownames)
+    # the values of a block are converted once, and the identifiers of the block share them
+    blockvals = Dict{String,Any}(zip(blocks, vals))
+    converted = Dict{String,Any}()
+    for (prop, block) in zip(readprops, propstrings)
+        halos[prop] = get!(converted, block) do
+            val = CosmoReaderBase.convert_sim_to!(
+                blockvals[block],
+                prop,
+                simunits,
+                params;
+                units,
+                unitful,
+                propexp,
+            )
+            rownames = get(halo_config.rownames, prop, nothing)
+            return isnothing(rownames) ? val : NamedRowArray(val, rownames)
+        end
     end
 
     return halos
@@ -290,7 +305,7 @@ function _read_subfind_ids(
     propstrings,
     ids,
     s::GadgetSnapshot,
-    si::StartIndices,
+    si::FirstIndices,
     field::Val,
     parttype;
     verbose,

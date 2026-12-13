@@ -16,13 +16,13 @@ CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager)
     CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::AbstractMergerTreeManager)
 
 Returns the merger tree of the simulation that the manager finds. `get_tree(sim)` uses the manager of the config of
-the simulation. The tree is read once and then taken from the cache of the simulation.
+the simulation. The tree is read once for each manager and then taken from the cache of the simulation.
 
 # Examples
 ```jldoctest
-julia> manager = GadgetReader.LHaloTreeManager(GadgetReader.default_tree_config());
+julia> manager = GadgetReader.LHaloTreeManager();
 
-julia> get_tree(sim, manager) isa GadgetReader.GadgetMergerTree
+julia> get_tree(sim, manager) isa GadgetReader.LHaloMergerTree
 true
 ```
 """
@@ -42,12 +42,12 @@ _cached_tree(read, sim::GadgetSimulation, key) = _cached!(read, _cache(sim).tree
 
 function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloOrPoorMansTreeManager; type=nothing)
     if isnothing(type)
-        CosmoReaderBase.has_tree(sim, manager.lhalo_manager) ||
-            CosmoReaderBase.has_tree(sim, manager.poormans_manager)
+        CosmoReaderBase.has_tree(sim, manager.lhalotree_manager) ||
+            CosmoReaderBase.has_tree(sim, manager.poormanstree_manager)
     elseif type === :poormanstree
-        CosmoReaderBase.has_tree(sim, manager.poormans_manager)
+        CosmoReaderBase.has_tree(sim, manager.poormanstree_manager)
     elseif type === :lhalotree
-        CosmoReaderBase.has_tree(sim, manager.lhalo_manager)
+        CosmoReaderBase.has_tree(sim, manager.lhalotree_manager)
     else
         _throw_tree_type(type)
     end
@@ -67,12 +67,12 @@ function CosmoReaderBase.get_tree(
     return _cached_tree(sim, (manager, type)) do
         kind = type
         if isnothing(kind)
-            kind = CosmoReaderBase.has_tree(sim, manager.poormans_manager) ? :poormanstree : :lhalotree
+            kind = CosmoReaderBase.has_tree(sim, manager.poormanstree_manager) ? :poormanstree : :lhalotree
         end
         if kind === :poormanstree
-            CosmoReaderBase.get_tree(sim, manager.poormans_manager; kwargs...)
+            CosmoReaderBase.get_tree(sim, manager.poormanstree_manager; kwargs...)
         elseif kind === :lhalotree
-            CosmoReaderBase.get_tree(sim, manager.lhalo_manager; kwargs...)
+            CosmoReaderBase.get_tree(sim, manager.lhalotree_manager; kwargs...)
         else
             _throw_tree_type(type)
         end

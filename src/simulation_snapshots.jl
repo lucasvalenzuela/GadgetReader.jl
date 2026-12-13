@@ -7,12 +7,26 @@ function _find_snapshot(sim::GadgetSimulation{P}, id::Int) where {P}
     return GadgetSnapshot{P}(sim, id, snapbase(manager, dir, id), subbase(manager, dir, id))
 end
 
+_has_files(s::GadgetSnapshot) = has_snapdata(s) || has_subdata(s)
+
+# The snapshot `id` from the cache of the simulation, or the snapshot with the files that the snapshot manager finds
+# for it, which is cached if it has files. Snapshots without files are not cached, so that they are found once their
+# files are written.
+function _snapshot(sim::GadgetSimulation{P}, id::Int) where {P}
+    snapshots = _cache(sim).snapshots
+    s = _cached_value(snapshots, id)
+    isnothing(s) || return s::GadgetSnapshot{P}
+    s = _find_snapshot(sim, id)
+    _has_files(s) || return s
+    return _cached!(() -> s, snapshots, id)::GadgetSnapshot{P}
+end
+
 # The snapshot `id` if it has particle or subfind files, and both of them if `forcesnap` or `forcesub` require them,
 # or else `nothing`.
 function _snapshot_with_files(sim::GadgetSimulation, id::Int, forcesnap::Bool, forcesub::Bool)
-    s = _find_snapshot(sim, id)
+    s = _snapshot(sim, id)
     (forcesnap && !has_snapdata(s) || forcesub && !has_subdata(s)) && return nothing
-    (has_snapdata(s) || has_subdata(s)) || return nothing
+    _has_files(s) || return nothing
     return s
 end
 
@@ -28,10 +42,14 @@ function _first_snapshot_with_files(sim::GadgetSimulation, ids, forcesnap, force
     return nothing
 end
 
-# The snapshots of integer IDs are cached, since merger tree nodes construct the snapshot from its ID.
-function CosmoReaderBase.get_snapshot(sim::GadgetSimulation{P}, snapid::Integer) where {P}
-    id = Int(snapid)
-    return _cached!(() -> _find_snapshot(sim, id), _cache(sim).snapshots, id)::GadgetSnapshot{P}
+function CosmoReaderBase.get_snapshot(sim::GadgetSimulation, snapid::Integer)
+    s = _snapshot(sim, Int(snapid))
+    _has_files(s) || throw(
+        ArgumentError(
+            "snapshot $snapid of $(CosmoReaderBase.get_name(sim)) has no particle or subfind files",
+        ),
+    )
+    return s
 end
 
 function CosmoReaderBase.get_first_snapshot(

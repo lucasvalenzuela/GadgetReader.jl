@@ -28,7 +28,21 @@ GadgetSimulation(dir; name=basename(normpath(dir)), kwargs...) =
 _first_header(sim::GadgetSimulation) =
     _cached!(() -> read_header(get_first_snapshot(sim)), _cache(sim).firstheader, nothing)
 
+"""
+    Cosmology.cosmology(sim::GadgetSimulation)
+
+Returns the cosmology of the cosmological simulation from the parameters h, Ω_m, and Ω_Λ in the header of its first
+snapshot. The cosmology has no radiation (`Tcmb=0`), like the expansion of OpenGadget3 unless it is compiled with
+`INCLUDE_RADIATION`.
+
+# Examples
+```jldoctest
+julia> cosmology(sim).h
+0.5
+```
+"""
 function Cosmology.cosmology(sim::GadgetSimulation)
+    is_cosmological(sim) || throw(ArgumentError("the simulation is not cosmological, so it has no cosmology"))
     h = _first_header(sim)
     omega_k = 1 - h.omega_l - h.omega_0
     omega_k = isapprox(omega_k, 0; atol=1e-15) ? 0 : omega_k # don't let floating point errors create a non-zero value for Ω_k
@@ -81,10 +95,6 @@ function Base.show(io::IO, mime::MIME"text/plain", sim::GadgetSimulation)
     print(io, CosmoReaderBase.get_name(sim))
 end
 
-function Base.show(io::IO, mime::MIME"text/plain", config::GadgetReaderConfig)
-    printstyled(io, "Config"; bold=true)
-    print(io, " for ", config.name)
-end
 
 # The cache of the simulation. The cache belongs to the directory of the first simulation that uses it, so that the
 # cached objects of a directory are not returned for another one.
@@ -103,9 +113,30 @@ end
 
 @noinline _throw_cache_dir(dir, sim) = throw(
     ArgumentError(
-        "the config of the simulation in $(sim.dir) is used by the simulation in $dir, whose objects it caches; " *
-        "create the simulation with copy(config), which has an empty cache",
+        "the config of the simulation in $(sim.dir) belongs to the simulation in $dir; create a new config for " *
+        "this simulation, e.g. with GadgetReaderConfig(config)",
     ),
 )
 
-clear_cache!(sim::GadgetSimulation) = (clear_cache!(CosmoReaderBase.get_config(sim).cache); sim)
+# The directory `auxdir` of the config of the simulation, relative to the directory of the simulation, or `nothing`.
+function _auxdir(sim::GadgetSimulation)
+    dir = CosmoReaderBase.get_config(sim).auxdir
+    return isnothing(dir) ? nothing : joinpath(sim.dir, dir)
+end
+
+"""
+    clear_cache!(sim::GadgetSimulation)
+
+Removes the objects of the simulation that are kept in memory once they are read from the files, such as headers and
+merger trees, so that they are read again when they are next needed. Returns the simulation.
+
+# Examples
+```jldoctest
+julia> get_tree(sim) === get_tree(sim)
+true
+
+julia> tree = get_tree(sim); GadgetReader.clear_cache!(sim); get_tree(sim) === tree
+false
+```
+"""
+clear_cache!(sim::GadgetSimulation) = (_clear!(CosmoReaderBase.get_config(sim).cache); sim)

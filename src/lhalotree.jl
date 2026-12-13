@@ -1,5 +1,5 @@
 """
-    struct GadgetMergerTree{T<:LHaloTree,D} <: AbstractMergerTree{GadgetSimulation{D}}
+    struct LHaloMergerTree{T<:LHaloTree,D} <: AbstractMergerTree{GadgetSimulation{D}}
         simulation::GadgetSimulation{D}
         lhalotree::T
         tree_config::PropertyConfig{Symbol}
@@ -8,27 +8,27 @@
 Merger tree of a simulation, read from the output of `L-HaloTree` with
 [LHaloTreeReader](https://github.com/lucasvalenzuela/LHaloTreeReader.jl).
 
-Its nodes are [`GadgetMergerTreeNode`](@ref)s. `tree_config` names the fields of the halo data of the nodes (see
+Its nodes are [`LHaloMergerTreeNode`](@ref)s. `tree_config` names the fields of the halo data of the nodes (see
 `LHaloTreeReader.LHaloNodeData`) and gives their units, see [`default_tree_config`](@ref).
 """
-struct GadgetMergerTree{T<:LHaloTree,D} <: AbstractMergerTree{GadgetSimulation{D}}
+struct LHaloMergerTree{T<:LHaloTree,D} <: AbstractMergerTree{GadgetSimulation{D}}
     simulation::GadgetSimulation{D}
     lhalotree::T
     tree_config::PropertyConfig{Symbol}
 end
 
 """
-    GadgetMergerTreeNode
+    LHaloMergerTreeNode
 
-Node of a [`GadgetMergerTree`](@ref): a `CosmoReaderBase.SimulationMergerTreeNode` that wraps an
+Node of an [`LHaloMergerTree`](@ref): a `CosmoReaderBase.SimulationMergerTreeNode` that wraps an
 `LHaloTreeReader.LHaloNode` of the tree.
 
 The node identifies its subhalo by the number of the file of the subfind output and the 0-based index of the
 subhalo in that file, `filenr` and `subhalo_index`.
 """
-const GadgetMergerTreeNode = SimulationMergerTreeNode{<:GadgetMergerTree}
+const LHaloMergerTreeNode = SimulationMergerTreeNode{<:LHaloMergerTree}
 
-function Base.show(io::IO, ::MIME"text/plain", t::GadgetMergerTree)
+function Base.show(io::IO, ::MIME"text/plain", t::LHaloMergerTree)
     printstyled(io, "Merger Tree"; bold=true)
     sim = get_simulation(t)
     println(io, " of ", CosmoReaderBase.get_name(sim))
@@ -37,19 +37,19 @@ function Base.show(io::IO, ::MIME"text/plain", t::GadgetMergerTree)
 end
 
 # The halo data of the wrapped node, whose fields are the properties of the node.
-_data(h::GadgetMergerTreeNode) = getfield(h.node, :tree).halos[getfield(h.node, :index)]
+_data(h::LHaloMergerTreeNode) = getfield(h.node, :tree).halos[getfield(h.node, :index)]
 
-CosmoReaderBase.get_snapshotid(h::GadgetMergerTreeNode) = Int(_data(h).snapnum)
+CosmoReaderBase.get_snapshotid(h::LHaloMergerTreeNode) = Int(_data(h).snapnum)
 
-CosmoReaderBase.tree_subhalo_identifier_columns(::GadgetMergerTree) = (:filenr, :subhalo_index)
+CosmoReaderBase.tree_subhalo_identifier_columns(::LHaloMergerTree) = (:filenr, :subhalo_index)
 
-function CosmoReaderBase.get_tree_subhalo_identifiers(h::GadgetMergerTreeNode)
+function CosmoReaderBase.get_tree_subhalo_identifiers(h::LHaloMergerTreeNode)
     data = _data(h)
     return (; filenr=Int(data.filenr), subhalo_index=Int(data.subhalo_index))
 end
 
 function CosmoReaderBase.get_tree_subhalo_identifiers(
-    tree::GadgetMergerTree,
+    tree::LHaloMergerTree,
     subhalo::Subhalo{<:GadgetSnapshot},
 )
     _check_simulation(tree, get_snapshot(subhalo))
@@ -57,22 +57,18 @@ function CosmoReaderBase.get_tree_subhalo_identifiers(
     return (; filenr=haloid.file, subhalo_index=haloid.id - 1)
 end
 
-function CosmoReaderBase.get_subhalo(
-    tree::GadgetMergerTree,
-    snapshot::GadgetSnapshot,
-    identifiers::NamedTuple,
-)
+function CosmoReaderBase.get_subhalo(tree::LHaloMergerTree, snapshot::GadgetSnapshot, identifiers::NamedTuple)
     _check_simulation(tree, snapshot)
     return _get_subhalo(HaloID(identifiers.filenr, identifiers.subhalo_index + 1), snapshot)
 end
 
-function _check_simulation(tree::GadgetMergerTree, snapshot::GadgetSnapshot)
+function _check_simulation(tree::LHaloMergerTree, snapshot::GadgetSnapshot)
     get_simulation(snapshot) == get_simulation(tree) ||
         throw(ArgumentError("the snapshot is not a snapshot of the simulation of the merger tree"))
     return nothing
 end
 
-function CosmoReaderBase.get_tree_node(tree::GadgetMergerTree, subhalo::Subhalo{<:GadgetSnapshot})
+function CosmoReaderBase.get_tree_node(tree::LHaloMergerTree, subhalo::Subhalo{<:GadgetSnapshot})
     snapshot = get_snapshot(subhalo)
     _check_simulation(tree, snapshot)
     node = LHaloTreeReader.get_halonode(tree.lhalotree, get_snapshotid(snapshot), get_haloid(subhalo))
@@ -80,23 +76,23 @@ function CosmoReaderBase.get_tree_node(tree::GadgetMergerTree, subhalo::Subhalo{
 end
 
 # The field of the halo data of the nodes that holds the property, or `nothing` if there is none.
-function _field(tree::GadgetMergerTree{LHaloTree{H}}, prop::Symbol) where {H}
+function _field(tree::LHaloMergerTree{LHaloTree{H}}, prop::Symbol) where {H}
     field = get(tree.tree_config, prop, nothing)
     return isnothing(field) || !hasfield(H, field) ? nothing : field
 end
 
-function _checked_field(tree::GadgetMergerTree, prop::Symbol)
+function _checked_field(tree::LHaloMergerTree, prop::Symbol)
     field = _field(tree, prop)
     isnothing(field) && throw(ArgumentError("the nodes of the merger tree have no property :$prop"))
     return field
 end
 
-CosmoReaderBase.has_prop(h::GadgetMergerTreeNode, prop::Symbol) = !isnothing(_field(h.tree, prop))
+CosmoReaderBase.has_prop(h::LHaloMergerTreeNode, prop::Symbol) = !isnothing(_field(h.tree, prop))
 
-CosmoReaderBase.read_prop_simunits(h::GadgetMergerTreeNode, prop::Symbol) =
+CosmoReaderBase.read_prop_simunits(h::LHaloMergerTreeNode, prop::Symbol) =
     getfield(_data(h), _checked_field(h.tree, prop))
 
-function CosmoReaderBase.read_prop_simunits(halonodes::AbstractVector{<:GadgetMergerTreeNode}, prop::Symbol)
+function CosmoReaderBase.read_prop_simunits(halonodes::AbstractVector{<:LHaloMergerTreeNode}, prop::Symbol)
     isempty(halonodes) &&
         throw(ArgumentError("the values of no nodes cannot be read, since their type depends on the nodes"))
     tree = first(halonodes).tree
@@ -114,7 +110,7 @@ end
 function CosmoReaderBase.convert_halonode_prop(
     val,
     prop,
-    tree::GadgetMergerTree,
+    tree::LHaloMergerTree,
     snapshotid;
     units::Symbol,
     unitful::Bool,
@@ -170,5 +166,5 @@ function _read_lhalotree(sim::GadgetSimulation, manager::LHaloTreeManager; verbo
         ),
     )
     lhalotree = read_tree(LHaloTree, joinpath(dir, only(files)); verbose)
-    return GadgetMergerTree(sim, lhalotree, manager.tree_config)
+    return LHaloMergerTree(sim, lhalotree, manager.tree_config)
 end

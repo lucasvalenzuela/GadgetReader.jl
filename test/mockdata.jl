@@ -464,9 +464,9 @@ function mock_simulation(
 
     M = GadgetReader
     mergertree_manager = if trees === :both
-        M.LHaloOrPoorMansTreeManager(mock_tree_config())
+        M.LHaloOrPoorMansTreeManager(; lhalotree_manager=M.LHaloTreeManager(; tree_config=mock_tree_config()))
     elseif trees === :lhalotree
-        M.LHaloTreeManager(mock_tree_config())
+        M.LHaloTreeManager(; tree_config=mock_tree_config())
     elseif trees === :poormanstree
         M.PoorMansTreeManager()
     elseif trees isa M.AbstractMergerTreeManager

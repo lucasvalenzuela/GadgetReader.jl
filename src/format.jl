@@ -80,7 +80,12 @@ function _set_infolines_format1(snapbase, format::GadgetFormat1)
 end
 
 function _get_default_infolines_format1(h, is_inifile, has_chem, has_bh)
-    @assert iszero(h.flag_doubleprecision) "GadgetIO is currently not able to read format 1 with double precision output. Please pass your own infolines as a keyword argument."
+    iszero(h.flag_doubleprecision) || throw(
+        ArgumentError(
+            "the default info lines of Gadget format 1 are for single precision, but the snapshot has double " *
+            "precision; pass its info lines with GadgetFormat1(; infolines)",
+        ),
+    )
 
     d = GadgetIO.default_info_lines
     infolines = GadgetIO.get_info.((d,), ["POS", "VEL", "ID"])

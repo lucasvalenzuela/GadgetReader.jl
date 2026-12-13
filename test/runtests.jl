@@ -83,6 +83,26 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 cuboid_kwargs=(; use_keys=false),
             )
         end
+        @testset "Default config" begin
+            # the default configs have several identifiers of the positions and IDs
+            sim = GadgetSimulation(
+                MOCK.dir;
+                name="Default",
+                mergertree_manager=GR.LHaloTreeManager(; tree_config=mock_tree_config()),
+            )
+            CRB.test_interface(
+                sim;
+                snapshotid=1,
+                typeprops=[:gas => [:mass, :Coordinates, :ParticleIDs], :dm => [:vel]],
+                haloid=9,
+                subhaloid,
+                haloprops=[:m200cri, :fsub, :nsub, :glen, :GroupPos],
+                subhaloprops=[:msub, :grnr, :slen, :smst, :SubhaloPos],
+                nodeprops=[:pos],
+                fof=true,
+                cuboid_kwargs=(; use_keys=false),
+            )
+        end
     end
 
     @testset "Simulation" begin
@@ -118,31 +138,83 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test config.mergertree_manager isa GR.LHaloOrPoorMansTreeManager
         @test isnothing(config.auxdir)
         @test particle_types(config) == [:gas, :dm, :stars, :bh]
-        @test particle_types(
-            GadgetReaderConfig(; name="Zoom", particle_types=GR.default_particle_types(:zoom)),
-        ) == [:gas, :dm, :bound1, :bound2, :stars, :bh]
-        @test particle_types(
-            GadgetReaderConfig(; name="Isolated", particle_types=GR.default_particle_types(:isolated)),
-        ) == [:gas, :dm, :disk, :bulge, :stars, :bh]
-        @test_throws "the kind of simulation has to be :cosmological, :zoom, or :isolated, but is :foo" GR.default_particle_types(
-            :foo,
-        )
+        @test collect(config.subhalo_config.rownames[:smst]) == [:gas, :dm, :bound1, :bound2, :stars, :bh]
+
+        @testset "Kinds of simulations" begin
+            zoom = GadgetReaderConfig(; name="Zoom", kind=:zoom)
+            @test particle_types(zoom) == [:gas, :dm, :bound1, :bound2, :stars, :bh]
+            @test zoom.centered && zoom.isperiodic && zoom.is_cosmological
+            isolated = GadgetReaderConfig(; name="Isolated", kind=:isolated)
+            @test particle_types(isolated) == [:gas, :dm, :disk, :bulge, :stars, :bh]
+            @test collect(isolated.subhalo_config.rownames[:smst]) == [:gas, :dm, :disk, :bulge, :stars, :bh]
+            @test !isolated.centered && !isolated.isperiodic && !isolated.is_cosmological
+            # the other keyword arguments override the defaults of the kind
+            @test !GadgetReaderConfig(; name="Zoom", kind=:zoom, centered=false).centered
+            @test_throws "the kind of simulation has to be :cosmological, :zoom, or :isolated, but is :foo" GR.default_particle_types(
+                :foo,
+            )
+            @test_throws "the kind of simulation has to be :cosmological, :zoom, or :isolated, but is :foo" GadgetReaderConfig(;
+                name="Box",
+                kind=:foo,
+                particle_types=GR.default_particle_types(),
+                subhalo_config=GR.default_subhalo_config(),
+            )
+        end
+
+        @testset "Config from another config" begin
+            derived = GadgetReaderConfig(config; name="Other", centered=true)
+            @test derived.name == "Other" && derived.centered && derived.isperiodic
+            @test derived.particle_config !== config.particle_config
+            @test derived.particle_types !== config.particle_types
+            @test derived.subfind_block_alternatives["MMEA"] !== config.subfind_block_alternatives["MMEA"]
+            @test derived.cache !== config.cache
+            @test derived.mergertree_manager === config.mergertree_manager
+            @test_throws "the kind of simulation sets the defaults of a new config" GadgetReaderConfig(
+                config;
+                kind=:zoom,
+            )
+        end
+
+        @testset "Particle type indices" begin
+            types = GR.default_particle_types()
+            CRB.ConfigManager.add_particle_type!(types, 2, :disk, 4)
+            @test_throws "the index of the particle type :disk has to be its Gadget type 2 plus one, but is 4" GadgetReaderConfig(;
+                name="Box",
+                particle_types=types,
+            )
+        end
+
         @test config.particle_config[:Coordinates] == "POS"
         @test config.halo_config[:m500cri] == "M5CC"
         @test config.halo_config[:m200] == config.halo_config[:mmea] == "MMEA"
         @test config.halo_config[:mvir] == "MTOP"
-        @test config.block_alternatives == GR.default_block_alternatives()
-        @test copy(config).block_alternatives["MMEA"] !== config.block_alternatives["MMEA"]
+        @test config.subfind_block_alternatives == GR.default_subfind_block_alternatives()
+        @test_throws "the subfind block alternatives have the block XXXX, which is not a block of the halo or subhalo config" GadgetReaderConfig(;
+            name="Box",
+            subfind_block_alternatives=Dict("XXXX" => ["YYYY"]),
+        )
         # the masses of the merger tree have the identifiers of the halo masses that they hold
         @test GR.default_tree_config()[:mmea] == :m_mean200
         tc = GR.default_tree_config(; m_mean200=:m500, m_crit200=:m5cc, m_tophat=:mvir)
         @test tc[:m500] == :m_mean200 && tc[:Group_M_Crit500] == :m_crit200 && tc[:mtop] == :m_tophat
         @test tc[:m_crit200] == :m_crit200
-        @test_throws "the mass :foo of the field m_crit200 is not in the default halo config" GR.default_tree_config(;
+        @test_throws "the mass :foo of the field m_crit200 is not in the halo config" GR.default_tree_config(;
             m_crit200=:foo,
         )
+        # the masses have the identifiers and units of the halo config
+        hc = GR.default_halo_config()
+        CRB.ConfigManager.add_identifier!(hc, "MCRI", :mymass)
+        CRB.ConfigManager.set_units!(hc, "MCRI", (nothing, u"Msun"))
+        tc = GR.default_tree_config(hc)
+        @test tc[:mymass] == :m_crit200 && tc.units[:m_crit200] == (nothing, u"Msun")
         @test config.subhalo_config[:SubhaloMassType] == "SMST"
-        @test config.mergertree_manager.lhalo_manager.tree_config[:mcri] == :m_crit200
+        @test config.mergertree_manager.lhalotree_manager.tree_config[:mcri] == :m_crit200
+        @test GR.LHaloTreeManager(; dir="trees").dir == "trees"
+        @test GR.LHaloOrPoorMansTreeManager(; poormanstree_manager=GR.PoorMansTreeManager(; padding=4)).poormanstree_manager.padding ==
+              4
+        @test_throws "the padding of the snapshot IDs has to be positive, but is 0" GR.PoorMansTreeManager(;
+            padding=0,
+        )
         # each config has its own property configs
         @test GadgetReaderConfig(; name="Box").particle_config !== config.particle_config
         @test_throws UndefKeywordError GadgetReaderConfig()
@@ -171,7 +243,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test physical(sc, :vmax) == physical(sc, :vel) == physical(sc, :dsub) == 1.0
         @test physical(sc, :rhms) == physical(sc, :rmax) == physical(sc, :reff) == 2.0
         @test physical(sc, :spin) == 2.0 && physical(sc, :sang) == 1.0
-        tc = config.mergertree_manager.lhalo_manager.tree_config
+        tc = config.mergertree_manager.lhalotree_manager.tree_config
         @test physical(tc, :subhalf_mass) == 2.0 && physical(tc, :pos) == 1.0
         @test physical(tc, :vel) == physical(tc, :vmax) == physical(tc, :veldisp) == 1.0
         @test physical(GR.default_particle_config(), :bhmd) ≈ 10.22712165045695
@@ -189,8 +261,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test has_snapdata(s1) && has_subdata(s1)
             s4 = get_snapshot(sim, 4)
             @test has_snapdata(s4) && !has_subdata(s4)
-            s3 = get_snapshot(sim, 3)
-            @test !has_snapdata(s3) && !has_subdata(s3)
+            @test_throws "snapshot 3 of Mock has no particle or subfind files" get_snapshot(sim, 3)
             # snapshots of integer IDs are cached
             @test get_snapshot(sim, Int32(1)) === s1
             @test get_snapshotid(s1) == 1
@@ -221,6 +292,13 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test [s.id for s in snapshots(esim)] == [0, 1]
             @test nsnapshots(esim) == 2
             @test isnothing(next_snapshot(get_snapshot(esim, 1)))
+            # snapshots without files are not cached, so they are found once their files are written
+            @test_throws "snapshot 2 of Mock has no particle or subfind files" get_snapshot(esim, 2)
+            touch(joinpath(dir, "snapdir_002", "snap_002.0"))
+            @test get_last_snapshot(esim).id == 2
+            @test has_snapdata(get_snapshot(esim, 2))
+            # snapshots with files are cached
+            @test get_snapshot(esim, 1) === only(filter(s -> s.id == 1, snapshots(esim)))
             emptydir = mktempdir()
             mkdir(joinpath(emptydir, "snapdir_000"))
             @test_throws "the simulation has no snapshots with particle or subfind files" get_last_snapshot(
@@ -247,6 +325,8 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test get_nearest_snapshot(sim, 0.0; forcesub=true).id == 2
             noncosmo = mock_simulation(MOCK.dir; cosmological=false)
             @test_throws "a non-cosmological simulation has no redshifts" get_nearest_snapshot(noncosmo, 1.0)
+            @test redshift(get_snapshot(noncosmo, 1)) == 0
+            @test_throws "the simulation is not cosmological, so it has no cosmology" cosmology(noncosmo)
         end
 
         @testset "Snapshot manager with prefixes" begin
@@ -294,16 +374,13 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             # another simulation of the same directory uses the cache
             @test get_snapshot(GadgetSimulation(config, MOCK.dir), 1) === s
             otherdir = mktempdir()
-            @test_throws "the config of the simulation in $otherdir is used by the simulation in $(MOCK.dir)" get_snapshot(
+            @test_throws "the config of the simulation in $otherdir belongs to the simulation in $(MOCK.dir); create a new config" get_snapshot(
                 GadgetSimulation(config, otherdir),
                 1,
             )
-            copied = copy(config)
-            @test isempty(copied.cache.snapshots)
-            @test copied.particle_config !== config.particle_config
-            @test copied.mergertree_manager.lhalo_manager.tree_config !==
-                  config.mergertree_manager.lhalo_manager.tree_config
-            @test isempty(snapshots(GadgetSimulation(copied, otherdir)))
+            derived = GadgetReaderConfig(config)
+            @test isempty(derived.cache.snapshots)
+            @test isempty(snapshots(GadgetSimulation(derived, otherdir)))
         end
 
         @testset "Directories without snapshots" begin
@@ -389,7 +466,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             s4 = get_snapshot(sim, 4)
             @test !any(row -> row.available, halo_properties(s4))
             @test !any(row -> row.available, subhalo_properties(s4))
-            @test !any(row -> row.available, particle_properties(get_snapshot(sim, 3)))
+            @test !any(row -> row.available, particle_properties(GadgetSnapshot(sim, 3, nothing, nothing)))
         end
     end
 
@@ -410,9 +487,13 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         subonly = GadgetSnapshot(sim, 1, nothing, s1.subbase)
         @test read_header(subonly).num_files == MOCK_NSUBFILES
         @test read_header(get_snapshot(sim, 4)).z == 0.0
-        @test_throws "snapshot 3 of Mock has no particle or subfind files" read_header(get_snapshot(sim, 3))
+        @test_throws "snapshot 3 of Mock has no particle or subfind files" read_header(
+            GadgetSnapshot(sim, 3, nothing, nothing),
+        )
         @test_throws "snapshot 4 has no subfind output" read_subfind_header(get_snapshot(sim, 4))
-        @test_throws "snapshot 3 has no subfind output" read_subfind_header(get_snapshot(sim, 3))
+        @test_throws "snapshot 3 has no subfind output" read_subfind_header(
+            GadgetSnapshot(sim, 3, nothing, nothing),
+        )
     end
 
     @testset "Particles" begin
@@ -448,7 +529,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test pc[:gas][:pos] == gas.pos
             @test pc[:dm][:id] == mock_file_order(cat.dm).id
             # properties with row names
-            config = copy(CRB.get_config(sim))
+            config = GadgetReaderConfig(CRB.get_config(sim))
             CRB.ConfigManager.set_rownames!(config.particle_config, "POS", (:x, :y, :z))
             rs = get_snapshot(GadgetSimulation(config, MOCK.dir), 1)
             rpos = read_particles(rs, [:gas => [:pos]]; files=MOCK_NSNAPFILES, units=:sim)[:gas][:pos]
@@ -521,13 +602,42 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             insidecuboid(pos) = all(lower .<= pos .* f.pos .<= upper)
             expected = cat.gas.id[[insidecuboid(cat.gas.pos[:, i]) for i in eachindex(cat.gas.id)]]
             @test !isempty(expected)
-            pc = @test_logs (:warn, r"Keys do not exist") CRB.read_particles_in_cuboid(
+            # without key files, the particles are selected by their positions
+            pc = @test_logs CRB.read_particles_in_cuboid(s, TYPEPROPS, lower, upper)
+            @test issetequal(pc[:gas][:id], expected)
+            @test_throws "snapshot 1 has no key files snap_001.key or snap_001.0.key, which use_keys=true requires" CRB.read_particles_in_cuboid(
                 s,
                 TYPEPROPS,
                 lower,
+                upper;
+                use_keys=true,
+            )
+            @test_throws DimensionMismatch(
+                "the corners of the cuboid have to have 3 coordinates, but have 2 and 3",
+            ) CRB.read_particles_in_cuboid(s, TYPEPROPS, lower[1:2], upper)
+            @test_throws ArgumentError CRB.read_particles_in_cuboid(
+                s,
+                TYPEPROPS,
+                OffsetVector(lower, 0:2),
                 upper,
             )
-            @test issetequal(pc[:gas][:id], expected)
+
+            # the positions under another identifier select and shift the particles
+            config = GadgetReaderConfig(CRB.get_config(sim))
+            CRB.ConfigManager.add_identifier!(config.particle_config, "POS", :Coordinates)
+            isim = GadgetSimulation(config, MOCK.dir)
+            is = get_snapshot(isim, 1)
+            @test issetequal(CRB.property_identifiers(is, :pos), [:pos, :Coordinates])
+            @test CRB.property_identifiers(is, :foo) == [:foo]
+            @test CRB.property_identifiers(is, :pos, Halo) == [:pos]
+            ipc = read_particles(
+                is,
+                [:gas => [:Coordinates, :id]],
+                CosmoCuboid(lower, upper);
+                shift_to_center=true,
+            )
+            @test issetequal(ipc[:gas][:id], expected)
+            @test all(abs.(ipc[:gas][:Coordinates]) .<= (upper .- lower) ./ 2 .+ 1e-6)
             pc =
                 CRB.read_particles_in_cuboid(s, TYPEPROPS, lower, upper; use_keys=false, shift_to_center=true)
             @test all(abs.(pc[:gas][:pos]) .<= (upper .- lower) ./ 2)
@@ -556,6 +666,22 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             end
             fsim = mock_simulation(dir; format=GadgetFormat1())
             fs = get_snapshot(fsim, 0)
+            @test issetequal(
+                [row.prop for row in particle_properties(fs) if row.available],
+                ["POS", "VEL", "ID", "MASS"],
+            )
+            @test_throws "snapshot 0 is a single file, so the keyword argument files cannot select some of its files" read_particles(
+                fs,
+                [:dm => [:id]];
+                files=1,
+            )
+            @test_throws "the particles of Gadget format 1 are read without the key files, so use_keys cannot be true" CRB.read_particles_in_cuboid(
+                fs,
+                [:dm => [:id]],
+                zeros(3),
+                ones(3);
+                use_keys=true,
+            )
             allpc = read_particles(fs; units=:sim)
             @test issetequal(keys(allpc[:dm]), [:pos, :vel, :id, :mass])
             @test allpc[:dm][:id] == c.dm.id
@@ -618,18 +744,20 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test CRB.get_units(dm) == (; units=:physical, unitful=false)
 
             # a type without particles in the snapshot has no properties
-            config = copy(CRB.get_config(sim))
+            config = GadgetReaderConfig(CRB.get_config(sim))
             add_particle_type!(config.particle_types, 4, :stars, 5)
             starsim = GadgetSimulation(config, MOCK.dir)
             spc = read_particles(get_snapshot(starsim, 1))
             @test collect(keys(spc)) == [:gas, :dm, :stars]
             @test isempty(keys(spc[:stars]))
             @test isempty(keys(read_particles(get_snapshot(starsim, 1), :stars)[:stars]))
-            @test_throws "snapshot 3 has no particle data" read_particles(get_snapshot(sim, 3))
+            @test_throws "snapshot 3 has no particle data" read_particles(
+                GadgetSnapshot(sim, 3, nothing, nothing),
+            )
         end
 
         @testset "Blocks requested under several identifiers" begin
-            config = copy(CRB.get_config(sim))
+            config = GadgetReaderConfig(CRB.get_config(sim))
             CRB.ConfigManager.add_identifier!(config.particle_config, "POS", :coordinates)
             CRB.ConfigManager.add_identifier!(config.particle_config, "MASS", :m)
             asim = GadgetSimulation(config, MOCK.dir)
@@ -653,9 +781,12 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @testset "Errors" begin
-            @test_throws "snapshot 3 has no particle data" read_particles(get_snapshot(sim, 3), TYPEPROPS)
             @test_throws "snapshot 3 has no particle data" read_particles(
-                get_snapshot(sim, 3),
+                GadgetSnapshot(sim, 3, nothing, nothing),
+                TYPEPROPS,
+            )
+            @test_throws "snapshot 3 has no particle data" read_particles(
+                GadgetSnapshot(sim, 3, nothing, nothing),
                 TYPEPROPS,
                 [1],
             )
@@ -868,15 +999,27 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             )
         end
 
+        @testset "Blocks requested under several identifiers" begin
+            config = GadgetReaderConfig(CRB.get_config(sim))
+            CRB.ConfigManager.add_identifier!(config.halo_config, "GPOS", :GroupPos)
+            as = get_snapshot(GadgetSimulation(config, MOCK.dir), 1)
+            expected = read_halos(s, [:pos])[:pos]
+            for hs in
+                (read_halos(as, [:pos, :GroupPos]), read_halos(as, [:pos, :GroupPos], 0:(cat.nhalos - 1)))
+                @test hs[:pos] ≈ expected
+                @test hs[:GroupPos] === hs[:pos]
+            end
+        end
+
         @testset "Alternative block names" begin
             # the blocks of the config that the output does not have are read under their alternatives
-            config = copy(CRB.get_config(sim))
+            config = GadgetReaderConfig(CRB.get_config(sim))
             add_property!(config.halo_config, "XCRI", (p -> 1e10 / p.h0, u"Msun"), :mxcri)
             add_property!(config.halo_config, "XSUB", (nothing, nothing), :xsub)
             add_property!(config.subhalo_config, "XMSB", (p -> 1e10 / p.h0, u"Msun"), :xmass)
-            config.block_alternatives["XCRI"] = ["YCRI", "MCRI"]
-            config.block_alternatives["XSUB"] = ["MSUB"]
-            config.block_alternatives["XMSB"] = ["MSUB"]
+            config.subfind_block_alternatives["XCRI"] = ["YCRI", "MCRI"]
+            config.subfind_block_alternatives["XSUB"] = ["MSUB"]
+            config.subfind_block_alternatives["XMSB"] = ["MSUB"]
             asim = GadgetSimulation(config, MOCK.dir)
             as = get_snapshot(asim, 1)
             @test read_halos(as, [:mxcri]; units=:sim)[:mxcri] == read_halos(s, [:m200]; units=:sim)[:m200]
@@ -891,7 +1034,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 as,
                 [:xsub],
             )
-            delete!(config.block_alternatives, "XCRI")
+            delete!(config.subfind_block_alternatives, "XCRI")
             @test_throws "the block XCRI is not in the subfind output of snapshot 1" read_halos(as, [:mxcri])
         end
     end
@@ -933,7 +1076,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test GR._get_subhalo(HaloID(0, 2), s).id == 1
             # the subhalos of the first file are found from the header of the first file
             @test GR.get_haloid(Subhalo(s, 1)) == mock_subhalo_haloid(cat, 1)
-            @test @atomic(GR._start_indices(s).nknown) == 4
+            @test @atomic(GR._first_indices(s).nknown) == 4
             @test_throws "sub_001.4" GR._get_subhalo(HaloID(6, 1), s)
             # the headers are read in batches of one file per thread
             nfiles_needed = 2 + Threads.nthreads()
@@ -981,7 +1124,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             end
         end
 
-        @testset "create_halo_subhalo_start_indices" begin
+        @testset "write_first_indices" begin
             auxdir = joinpath(mktempdir(), "cache")
             sim = mock_simulation(MOCK.dir; auxdir)
             s = get_snapshot(sim, 1)
@@ -990,7 +1133,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test_logs (:info, "Reading snapshot 0") (:info, "Reading snapshot 1") (
                 :info,
                 "Reading snapshot 2",
-            ) GR.create_halo_subhalo_start_indices(sim)
+            ) GR.write_first_indices(sim)
             for (filename, files) in
                 (("first_indices_halos", :halofile), ("first_indices_subhalos", :subfile))
                 inds = open(joinpath(auxdir, filename)) do io
@@ -1005,7 +1148,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 end
             end
             # the simulation uses the new files
-            @test @atomic(GR._start_indices(s).nknown) == MOCK_NSUBFILES
+            @test @atomic(GR._first_indices(s).nknown) == MOCK_NSUBFILES
             @test GR.get_haloid(Subhalo(s, 21)) == mock_subhalo_haloid(cat, 21)
 
             # with the files, only the header of the first file is read
@@ -1020,11 +1163,11 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
 
             # files in another directory
             otherdir = mktempdir()
-            @test_logs (:info,) (:info,) (:info,) GR.create_halo_subhalo_start_indices(sim, otherdir)
+            @test_logs (:info,) (:info,) (:info,) GR.write_first_indices(sim, otherdir)
             @test read(joinpath(otherdir, "first_indices_halos")) ==
                   read(joinpath(auxdir, "first_indices_halos"))
 
-            @test_throws "the config of the simulation has no directory auxdir" GR.create_halo_subhalo_start_indices(
+            @test_throws "the config of the simulation has no directory auxdir" GR.write_first_indices(
                 mock_simulation(MOCK.dir),
             )
 
@@ -1034,7 +1177,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             paddir = mktempdir()
             for filename in ("first_indices_halos", "first_indices_subhalos")
                 inds = readinds(joinpath(auxdir, filename))
-                GR._write_start_indices(joinpath(paddir, filename), [inds fill(Int32(-1), size(inds, 1), 2)])
+                GR._write_first_index_file(
+                    joinpath(paddir, filename),
+                    [inds fill(Int32(-1), size(inds, 1), 2)],
+                )
             end
             ps = get_snapshot(mock_simulation(MOCK.dir; auxdir=paddir), 0)
             cat0 = MOCK.catalogs[0]
@@ -1046,11 +1192,28 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             for filename in ("first_indices_halos", "first_indices_subhalos")
                 inds = readinds(joinpath(auxdir, filename))
                 inds[:, end] .= -1
-                GR._write_start_indices(joinpath(staledir, filename), inds)
+                GR._write_first_index_file(joinpath(staledir, filename), inds)
             end
             ss = get_snapshot(mock_simulation(MOCK.dir; auxdir=staledir), 0)
-            @test_throws "the start index files in the directory auxdir hold 9 subfind files for snapshot 0, which " *
+            @test_throws "the first index files in the directory auxdir hold 9 subfind files for snapshot 0, which " *
                          "has 10 subfind files" GR.get_haloid(Subhalo(ss, 3))
+            # files with the right number of subfind files but other first indices throw
+            otherdir = mktempdir()
+            for filename in ("first_indices_halos", "first_indices_subhalos")
+                inds = readinds(joinpath(auxdir, filename))
+                inds[:, 2:end] .+= 1
+                GR._write_first_index_file(joinpath(otherdir, filename), inds)
+            end
+            os = get_snapshot(mock_simulation(MOCK.dir; auxdir=otherdir), 0)
+            @test_throws "the first index files in the directory auxdir do not match the subfind output of snapshot 0" GR.get_haloid(
+                Subhalo(os, 3),
+            )
+
+            # auxdir is relative to the directory of the simulation
+            reldir = mock_copy("groups_000", "groups_001", "groups_002")
+            rsim = mock_simulation(reldir; auxdir="aux")
+            @test_logs GR.write_first_indices(rsim; verbose=false)
+            @test isfile(joinpath(reldir, "aux", "first_indices_halos"))
         end
 
         @testset "Values computed once" begin
@@ -1080,19 +1243,17 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test GR.get_haloid(Subhalo(s, 1)) == mock_subhalo_haloid(cat, 1)
             @test redshift(s) == 2.0
             cache = CRB.get_config(sim).cache
-            @test !isempty(cache.snapshots) && !isempty(cache.startindices) && !isempty(cache.trees)
-            # the start indices are read from the headers, since the directory auxdir has no files yet
-            @test @atomic(GR._start_indices(s).nknown) < MOCK_NSUBFILES
+            @test !isempty(cache.snapshots) && !isempty(cache.firstindices) && !isempty(cache.trees)
+            # the first indices are read from the headers, since the directory auxdir has no files yet
+            @test @atomic(GR._first_indices(s).nknown) < MOCK_NSUBFILES
             # files created through another simulation are used after the cache is cleared
-            @test_logs (:info,) (:info,) (:info,) GR.create_halo_subhalo_start_indices(
-                mock_simulation(MOCK.dir; auxdir),
-            )
+            @test_logs (:info,) (:info,) (:info,) GR.write_first_indices(mock_simulation(MOCK.dir; auxdir))
             @test GR.clear_cache!(sim) === sim
             @test sprint(show, cache) == "GadgetCache()"
             for field in fieldnames(GR.GadgetCache)
                 field === :dir || @test isempty(getfield(cache, field))
             end
-            @test @atomic(GR._start_indices(s).nknown) == MOCK_NSUBFILES
+            @test @atomic(GR._first_indices(s).nknown) == MOCK_NSUBFILES
             @test get_tree(sim) !== tree
             @test get_tree(sim) === get_tree(sim)
         end
@@ -1114,7 +1275,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             )
             lhalotree = get_tree(sim; type=:lhalotree)
             pmt = get_tree(sim; type=:poormanstree)
-            @test lhalotree isa GR.GadgetMergerTree
+            @test lhalotree isa GR.LHaloMergerTree
             @test pmt isa GR.PoorMansTree
             @test get_tree(sim) === pmt
             @test get_tree(sim; type=:lhalotree) === lhalotree
@@ -1127,26 +1288,31 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
 
             # without the Poor Man's Tree, the L-HaloTree is used
             lsim = mock_simulation(MOCK.dir)
-            @test get_tree(lsim) isa GR.GadgetMergerTree
+            @test get_tree(lsim) isa GR.LHaloMergerTree
             @test !has_tree(lsim; type=:poormanstree)
             @test_throws ArgumentError(
                 "there is no Poor Man's Tree, a file poormanstree, in the directory auxdir of the config",
             ) get_tree(lsim; type=:poormanstree)
             # managers of a single kind of tree
-            @test get_tree(mock_simulation(MOCK.dir; trees=:lhalotree)) isa GR.GadgetMergerTree
+            @test get_tree(mock_simulation(MOCK.dir; trees=:lhalotree)) isa GR.LHaloMergerTree
             psim = mock_simulation(MOCK.dir; trees=:poormanstree, auxdir=MOCK.pmtdir)
             @test has_tree(psim)
             @test get_tree(psim) isa GR.PoorMansTree
             @test get_tree(psim) === get_tree(psim)
-            @test copy(CRB.get_config(psim)).mergertree_manager == CRB.get_config(psim).mergertree_manager
 
             # managers with the directories of their files, relative to the simulation or absolute
             for dir in ("treedata", joinpath(MOCK.dir, "treedata"))
-                dsim = mock_simulation(MOCK.dir; trees=GR.LHaloTreeManager(mock_tree_config(); dir))
+                dsim = mock_simulation(
+                    MOCK.dir;
+                    trees=GR.LHaloTreeManager(; tree_config=mock_tree_config(), dir),
+                )
                 @test has_tree(dsim)
                 @test get_tree(dsim).lhalotree == MOCK.lhalotree
             end
-            nsim = mock_simulation(MOCK.dir; trees=GR.LHaloTreeManager(mock_tree_config(); dir="trees"))
+            nsim = mock_simulation(
+                MOCK.dir;
+                trees=GR.LHaloTreeManager(; tree_config=mock_tree_config(), dir="trees"),
+            )
             @test !has_tree(nsim)
             @test_throws "there is no merger tree directory $(joinpath(MOCK.dir, "trees"))" get_tree(nsim)
             pdsim = mock_simulation(MOCK.dir; trees=GR.PoorMansTreeManager(; dir=MOCK.pmtdir))

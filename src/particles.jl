@@ -7,8 +7,15 @@ function CosmoReaderBase.read_particles_in_cuboid(
     unitful::Bool=false,
     verbose::Bool=false,
     shift_to_center::Bool=false,
-    use_keys=true,
+    use_keys::Union{Nothing,Bool}=nothing,
 )
+    length(lowerleft) == length(upperright) == 3 || throw(
+        DimensionMismatch(
+            "the corners of the cuboid have to have 3 coordinates, but have $(length(lowerleft)) and " *
+            "$(length(upperright))",
+        ),
+    )
+    Base.require_one_based_indexing(lowerleft, upperright)
     CosmoReaderBase.assert_pos_of_unit_type(lowerleft, units, unitful)
     CosmoReaderBase.assert_pos_of_unit_type(upperright, units, unitful)
 
@@ -23,20 +30,14 @@ function CosmoReaderBase.read_particles_in_cuboid(
     lowerleftsim = CosmoReaderBase.convert_to_sim(lowerleft, :pos, simunits, params; units, propexp)
     upperrightsim = CosmoReaderBase.convert_to_sim(upperright, :pos, simunits, params; units, propexp)
 
-    # don't use keys if keys don't exist
-    if use_keys
-        if !isfile(snapbase * ".key") && !isfile(snapbase * ".0.key")
-            @warn "Keys do not exist for this snapshot, reading particles in without keys"
-            use_keys = false
-        end
-    end
+    withkeys = _use_keys(s, snapbase, config.format, use_keys)
 
     # copy values to not overwrite anything
     lowerleftsim_ph = collect(lowerleftsim)
     upperrightsim_ph = collect(upperrightsim)
 
     # shift positions for Peano Hilbert key read-in
-    if use_keys && config.centered
+    if withkeys && config.centered
         simlengths = boxlengths(s; units=:sim)
         simlengths .*= 1 // 2
         lowerleftsim_ph .+= simlengths
@@ -49,21 +50,10 @@ function CosmoReaderBase.read_particles_in_cuboid(
     for typeprop in typeprops
         (ptype, props_tmp) = typeprop
 
-        # prevent duplicate typeprops from interfering with each other, like the following causing problems for mass:
-        # props = [:id, :pos, :vel, :mass]
-        # [:gas => props, :stars => props]
-        props = copy(props_tmp)
-
-        # get file internal properties: particle type number and property names; the particle type is looked up
-        # before `Particles(ptype)`, which also accepts `AllParticles`, so that it is inferred as a `Symbol`
-        ptypeint = config.particle_types[ptype]
-        p = Particles(ptype)
-        for prop in props
-            _assert_prop_available(config.particle_config, prop)
-        end
-        propstrings = getindex.((config.particle_config,), props)
-
-        headermass = _header_mass!(s, ptype, props, propstrings, config, params, units, unitful)
+        ptypeint, props, propstrings, headermass =
+            _type_request(s, config, params, ptype, props_tmp, units, unitful)
+        # the type is asserted before `Particles(ptype)`, which also accepts `AllParticles`, so that it stays a `Symbol`
+        p = Particles(ptype::Symbol)
 
         # the positions select the particles, so they are read if only the mass from the header is requested
         blocks = isempty(propstrings) ? ["POS"] : unique(propstrings)
@@ -77,7 +67,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
                 period,
                 ptypeint,
             )
-        elseif use_keys
+        elseif withkeys
             pdict = read_particles_in_box(
                 snapbase,
                 blocks,
@@ -85,7 +75,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
                 upperrightsim_ph;
                 parttype=ptypeint,
                 verbose,
-                use_keys,
+                use_keys=withkeys,
             )
         else
             filter_function =
@@ -157,12 +147,50 @@ end
 _select_particles(a::AbstractVector, inds) = a[inds]
 _select_particles(a::AbstractMatrix, inds) = a[:, inds]
 
+# The Gadget type of the particle type `ptype`, the requested properties `props_tmp` and their blocks without the masses
+# given by the header, and these masses as returned by `_header_mass!`. The properties are copied, so that the same
+# vector of properties can be requested for several types.
+function _type_request(s, config, params, ptype, props_tmp, units, unitful)
+    props = copy(props_tmp)
+    ptypeint = config.particle_types[ptype]
+    for prop in props
+        _assert_prop_available(config.particle_config, prop)
+    end
+    propstrings = getindex.((config.particle_config,), props)
+    headermass = _header_mass!(s, ptype, props, propstrings, config, params, units, unitful)
+    return ptypeint, props, propstrings, headermass
+end
+
+# Whether the particles in a cuboid are read with the Peano-Hilbert keys of the key files: `use_keys=nothing` uses
+# them if they exist, and `use_keys=true` requires them.
+function _use_keys(s::GadgetSnapshot, snapbase::String, format, use_keys)
+    format isa GadgetFormat1 &&
+        use_keys === true &&
+        throw(
+            ArgumentError(
+                "the particles of Gadget format 1 are read without the key files, so use_keys cannot be true",
+            ),
+        )
+    format isa GadgetFormat1 && return false
+    use_keys === false && return false
+    haskeys = isfile(snapbase * ".key") || isfile(snapbase * ".0.key")
+    use_keys === true &&
+        !haskeys &&
+        throw(
+            ArgumentError(
+                "snapshot $(s.id) has no key files $(basename(snapbase)).key or $(basename(snapbase)).0.key, which " *
+                "use_keys=true requires",
+            ),
+        )
+    return haskeys
+end
+
 function _assert_prop_available(c::PropertyConfig, prop)
     if !haskey(c, prop)
         throw(
             ArgumentError(
                 "the property :$prop is not in the config of the simulation; if the snapshots have it, add it with " *
-                "CosmoReaderBase.ConfigManager.add_property! or CosmoReaderBase.ConfigManager.add_identifier!",
+                "ConfigManager.add_property! or ConfigManager.add_identifier!",
             ),
         )
     end
@@ -262,8 +290,15 @@ function CosmoReaderBase.read_particles(
     unitful::Bool=false,
     verbose::Bool=false,
 )
-    !isnothing(files) && return _read_particles_from_files(s, typeprops, files; units, unitful, verbose)
     _check_snapdata(s)
+    if !isnothing(files)
+        isfile(s.snapbase::String) && throw(
+            ArgumentError(
+                "snapshot $(s.id) is a single file, so the keyword argument files cannot select some of its files",
+            ),
+        )
+        return _read_particles_from_files(s, typeprops, files; units, unitful, verbose)
+    end
     snapbase = s.snapbase::String
     return _read_particles(s, snapbase, read_header(s), typeprops; units, unitful)
 end
@@ -275,21 +310,10 @@ function _read_particles(s::GadgetSnapshot, snapbase::String, h, typeprops; unit
 
     pc = SimulationParticleCollection(s)
     for (ptype, props_tmp) in typeprops
-        # prevent duplicate typeprops from interfering with each other, like the following causing problems for mass:
-        # props = [:id, :pos, :vel, :mass]
-        # [:gas => props, :stars => props]
-        props = copy(props_tmp)
-
-        # get file internal properties: particle type number and property names; the particle type is looked up
-        # before `Particles(ptype)`, which also accepts `AllParticles`, so that it is inferred as a `Symbol`
-        ptypeint = config.particle_types[ptype]
-        p = Particles(ptype)
-        for prop in props
-            _assert_prop_available(config.particle_config, prop)
-        end
-        propstrings = getindex.((config.particle_config,), props)
-
-        headermass = _header_mass!(s, ptype, props, propstrings, config, params, units, unitful)
+        ptypeint, props, propstrings, headermass =
+            _type_request(s, config, params, ptype, props_tmp, units, unitful)
+        # the type is asserted before `Particles(ptype)`, which also accepts `AllParticles`, so that it stays a `Symbol`
+        p = Particles(ptype::Symbol)
 
         for propstring in unique(propstrings)
             if config.format isa GadgetFormat1
@@ -335,21 +359,10 @@ function CosmoReaderBase.read_particles(
 
     pc = SimulationParticleCollection(s)
     for (ptype, props_tmp) in typeprops
-        # prevent duplicate typeprops from interfering with each other, like the following causing problems for mass:
-        # props = [:id, :pos, :vel, :mass]
-        # [:gas => props, :stars => props]
-        props = copy(props_tmp)
-
-        # get file internal properties: particle type number and property names; the particle type is looked up
-        # before `Particles(ptype)`, which also accepts `AllParticles`, so that it is inferred as a `Symbol`
-        ptypeint = config.particle_types[ptype]
-        p = Particles(ptype)
-        for prop in props
-            _assert_prop_available(config.particle_config, prop)
-        end
-        propstrings = getindex.((config.particle_config,), props)
-
-        headermass = _header_mass!(s, ptype, props, propstrings, config, params, units, unitful)
+        ptypeint, props, propstrings, headermass =
+            _type_request(s, config, params, ptype, props_tmp, units, unitful)
+        # the type is asserted before `Particles(ptype)`, which also accepts `AllParticles`, so that it stays a `Symbol`
+        p = Particles(ptype::Symbol)
 
         # the IDs are always read
         pdict = read_particles_by_id(snapbase, _vector(ids), unique(propstrings); parttype=ptypeint, verbose)
@@ -459,7 +472,6 @@ end
 function _read_particles_from_files(s::GadgetSnapshot, typeprops, files; units, unitful, verbose)
     isempty(files) &&
         throw(ArgumentError("the keyword argument `files` selects no files of snapshot $(s.id)"))
-    _check_snapdata(s)
     pcs = map(files) do i
         file = string(s.snapbase, ".", i)
         return _read_particles(s, file, read_header(file), typeprops; units, unitful)

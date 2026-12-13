@@ -25,6 +25,14 @@ const _HALO_RADII = (:rvir, :rmea, :r500, :rcri, :r5cc, :r25k)
 # the photometric bands of the stellar luminosities of the subhalos
 const _BANDS = (:u, :V, :g, :r, :i, :z, :Y, :J, :H, :K, :L, :M)
 
+_check_kind(kind) =
+    kind in (:cosmological, :zoom, :isolated) ||
+    throw(ArgumentError("the kind of simulation has to be :cosmological, :zoom, or :isolated, but is :$kind"))
+
+# The names of the Gadget types 0 to 5 in the masses by type of the subhalos.
+_type_rownames(kind) =
+    kind === :isolated ? (:gas, :dm, :disk, :bulge, :stars, :bh) : (:gas, :dm, :bound1, :bound2, :stars, :bh)
+
 # The internal unit of time is the internal unit of length divided by the one of velocity, (kpc/h) / (km/s), and
 # 1 kpc / (km/s) = 0.9777922216807892 Gyr, as `ustrip(u"Gyr", 1u"kpc" / 1u"km/s")` gives.
 """
@@ -44,7 +52,7 @@ julia> f((; h0=1.0, z=0.0)), unit
 default_time_units() = (p -> 0.9777922216807892 / p.h0, u"Gyr")
 
 """
-    default_block_alternatives()
+    default_subfind_block_alternatives()
 
 Returns the blocks of the subfind output of OpenGadget3 that are called differently depending on how it was
 compiled, as the names of the blocks in [`default_halo_config`](@ref) and their other names. With `SO_BAR_INFO`,
@@ -52,12 +60,12 @@ the masses and radii `MTOP`, `RTOP`, `MMEA`, and `RMEA` are written as `MVIR`, `
 
 # Examples
 ```jldoctest
-julia> GadgetReader.default_block_alternatives()["MMEA"]
+julia> GadgetReader.default_subfind_block_alternatives()["MMEA"]
 1-element Vector{String}:
  "M200"
 ```
 """
-default_block_alternatives() = Dict{String,Vector{String}}(
+default_subfind_block_alternatives() = Dict{String,Vector{String}}(
     "MTOP" => ["MVIR"],
     "RTOP" => ["RVIR"],
     "MMEA" => ["M200"],
@@ -82,9 +90,7 @@ julia> types[:bulge]
 ```
 """
 function default_particle_types(kind::Symbol=:cosmological)
-    kind in (:cosmological, :zoom, :isolated) || throw(
-        ArgumentError("the kind of simulation has to be :cosmological, :zoom, or :isolated, but is :$kind"),
-    )
+    _check_kind(kind)
     c = ParticleTypeConfig{Int}()
     add_particle_type!(c, 0, :gas, 1)
     add_particle_type!(c, 1, :dm, 2)
@@ -190,7 +196,7 @@ function default_halo_config()
     add_property!(c, "MTOT", _MASS, :mtot, :GroupMass, :MTOT)
     add_property!(c, "GPOS", _POS, 1, :pos, :GroupPos, :GroupPosition, :Position, :GPOS)
     # the blocks MTOP, RTOP, MMEA, and RMEA are called MVIR, RVIR, M200, and R200 in some outputs, see
-    # default_block_alternatives
+    # default_subfind_block_alternatives
     add_property!(
         c,
         "MTOP",
@@ -269,14 +275,16 @@ function default_halo_config()
 end
 
 """
-    default_subhalo_config()
+    default_subhalo_config(kind::Symbol=:cosmological)
 
-Returns the configuration of the blocks of the subhalos in the subfind output of OpenGadget3.
+Returns the configuration of the blocks of the subhalos in the subfind output of OpenGadget3 for the kind of
+simulation, `:cosmological`, `:zoom`, or `:isolated`, which sets the row names of the masses by particle type.
 
 The positions and centers of mass are comoving, while subfind computes the velocities, radii, velocity dispersions,
 and angular momenta in physical units, which the conversion factors account for.
 
-The masses by particle type have the row names `(:gas, :dm, :bound1, :bound2, :stars, :bh)`, and the luminosities
+The masses by particle type have the row names `(:gas, :dm, :bound1, :bound2, :stars, :bh)`, or for isolated
+simulations `(:gas, :dm, :disk, :bulge, :stars, :bh)`, and the luminosities
 the row names of the photometric bands `(:u, :V, :g, :r, :i, :z, :Y, :J, :H, :K, :L, :M)`.
 
 # Examples
@@ -287,7 +295,8 @@ julia> c[:SubhaloMassType]
 "SMST"
 ```
 """
-function default_subhalo_config()
+function default_subhalo_config(kind::Symbol=:cosmological)
+    _check_kind(kind)
     c = PropertyConfig{String}()
     add_property!(c, "SLEN", _NONE, :slen, :SubhaloLen, :SubhaloLength, :SLEN)
     add_property!(c, "SOFF", _NONE, :soff, :SubhaloOffset, :SOFF)
@@ -329,16 +338,7 @@ function default_subhalo_config()
     )
     add_property!(c, "MBID", _NONE, :mbid, :SubhaloIDMostbound, :IDMostbound, :MBID)
     add_property!(c, "GRNR", _NONE, :grnr, :SubhaloGrNr, :GrNr, :SubhaloGroupNumber, :GroupNumber, :GRNR)
-    add_property!(
-        c,
-        "SMST",
-        _MASS,
-        (:gas, :dm, :bound1, :bound2, :stars, :bh),
-        :smst,
-        :SubhaloMassType,
-        :MassType,
-        :SMST,
-    )
+    add_property!(c, "SMST", _MASS, _type_rownames(kind), :smst, :SubhaloMassType, :MassType, :SMST)
     add_property!(
         c,
         "SLUM",
@@ -403,7 +403,7 @@ function default_subhalo_config()
 end
 
 """
-    default_tree_config()
+    default_tree_config(halo_config=default_halo_config(); m_mean200=:m200, m_crit200=:mcri, m_tophat=:mtop)
 
 Returns the configuration of the fields of the halo data of the nodes of the merger trees of L-HaloTree, see
 `LHaloTreeReader.LHaloNodeData`. The fields have the units of the corresponding blocks of the subhalos in the subfind
@@ -411,7 +411,7 @@ output, see [`default_subhalo_config`](@ref).
 
 The masses `m_mean200`, `m_crit200`, and `m_tophat` hold the masses of the halos chosen when the tree was built,
 which need not be the masses that their names describe. The keyword arguments give the identifiers of these masses in
-[`default_halo_config`](@ref), whose identifiers the mass fields then have.
+the halo config, whose identifiers and units the mass fields then have.
 
 # Keyword arguments
 - `m_mean200::Symbol=:m200`: the mass in the field `m_mean200`
@@ -429,14 +429,18 @@ julia> GadgetReader.default_tree_config(; m_crit200=:m5cc)[:M_Crit500]
 :m_crit200
 ```
 """
-function default_tree_config(; m_mean200::Symbol=:m200, m_crit200::Symbol=:mcri, m_tophat::Symbol=:mtop)
-    halo_config = default_halo_config()
+function default_tree_config(
+    halo_config::PropertyConfig=default_halo_config();
+    m_mean200::Symbol=:m200,
+    m_crit200::Symbol=:mcri,
+    m_tophat::Symbol=:mtop,
+)
     c = PropertyConfig{Symbol}()
     for (field, mass) in ((:m_mean200, m_mean200), (:m_crit200, m_crit200), (:m_tophat, m_tophat))
         haskey(halo_config, mass) ||
-            throw(ArgumentError("the mass :$mass of the field $field is not in the default halo config"))
+            throw(ArgumentError("the mass :$mass of the field $field is not in the halo config"))
         identifiers = propertyidentifiers(halo_config, halo_config[mass])
-        add_property!(c, field, _MASS, identifiers..., field)
+        add_property!(c, field, halo_config.units[mass], identifiers..., field)
     end
     add_property!(
         c,

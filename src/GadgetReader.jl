@@ -16,20 +16,21 @@ using Cosmology
 using FillArrays
 using GadgetIO
 using LHaloTreeReader: LHaloTreeReader, LHaloTree, read_tree
+using Mmap: Mmap
 using NamedRowArrays
 @reexport using Unitful, UnitfulAstro
 
 export GadgetSimulation, GadgetReaderConfig, GadgetSnapshot, GadgetFormat1, GadgetFormat2
 export has_snapdata, has_subdata
 
-export Not
+export Not, ConfigManager
 
 public AbstractSnapshotManager, SnapshotManager, snapshot_ids, snapbase, subbase
 public AbstractMergerTreeManager, LHaloTreeManager, PoorMansTreeManager, LHaloOrPoorMansTreeManager
-public GadgetMergerTree, GadgetMergerTreeNode, PoorMansTree, PoorMansTreeNode
+public LHaloMergerTree, LHaloMergerTreeNode, PoorMansTree, PoorMansTreeNode
 public default_particle_types, default_particle_config, default_halo_config, default_subhalo_config
-public default_tree_config, default_time_units, default_block_alternatives
-public AbstractGadgetFormat, GadgetCache, clear_cache!, get_haloid, create_halo_subhalo_start_indices
+public default_tree_config, default_time_units, default_subfind_block_alternatives
+public AbstractGadgetFormat, clear_cache!, get_haloid, write_first_indices
 
 include("cache.jl")
 include("format.jl")

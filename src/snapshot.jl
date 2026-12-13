@@ -47,6 +47,17 @@ end
 # The header of the subfind output is cached for each snapshot ID.
 GadgetIO.read_subfind_header(s::GadgetSnapshot) = _subfind_header(s)
 
+"""
+    CosmoParticles.redshift(s::GadgetSnapshot)
+
+Returns the redshift of the snapshot from its header, or 0 for a non-cosmological simulation.
+
+# Examples
+```jldoctest
+julia> redshift(get_snapshot(sim, 2))
+1.0
+```
+"""
 CosmoParticles.redshift(s::GadgetSnapshot) = _get_snapparams(s).z
 
 function CosmoReaderBase.simulation_time_isolated(
@@ -56,8 +67,7 @@ function CosmoReaderBase.simulation_time_isolated(
 )
     config = CosmoReaderBase.get_config(get_simulation(s))
     h = read_header(s)
-    h0 = config.is_cosmological ? h.h0 : 1
-    params = CosmoReaderBase.SnapParams(h0, h.z)
+    params = _get_snapparams(s)
 
     return CosmoReaderBase.convert_sim_to(
         h.time,
@@ -69,10 +79,12 @@ function CosmoReaderBase.simulation_time_isolated(
     )
 end
 
+# The parameters of the unit conversions are h = 1 and z = 0 for a non-cosmological simulation.
 function _read_snapparams(s::GadgetSnapshot)
     h = read_header(s)
-    h0 = CosmoReaderBase.is_cosmological(get_simulation(s)) ? h.h0 : 1
-    return CosmoReaderBase.SnapParams{Float64,Float64}(h0, h.z)
+    CosmoReaderBase.is_cosmological(get_simulation(s)) ||
+        return CosmoReaderBase.SnapParams{Float64,Float64}(1, 0)
+    return CosmoReaderBase.SnapParams{Float64,Float64}(h.h0, h.z)
 end
 
 # The `CosmoReaderBase.SnapParams` of the snapshot for the conversion of units. They are read from the header of the
@@ -157,7 +169,7 @@ has_subdata(s::GadgetSnapshot) = !isnothing(s.subbase)
 function CosmoReaderBase.particle_properties(s::GadgetSnapshot)
     config = CosmoReaderBase.get_config(get_simulation(s))
     if has_snapdata(s)
-        infos = read_info(s.snapbase)
+        infos = _snapshot_infolines(s, config.format)
         available_props = [info.block_name for info in infos]
     else
         available_props = String[]
@@ -167,7 +179,7 @@ end
 
 # The blocks with the blocks of the config whose alternatives are among them.
 function _with_alternatives(blocks, config)
-    for (block, alternatives) in config.block_alternatives
+    for (block, alternatives) in config.subfind_block_alternatives
         any(in(blocks), alternatives) && push!(blocks, block)
     end
     return blocks
@@ -195,4 +207,19 @@ function CosmoReaderBase.subhalo_properties(s::GadgetSnapshot)
         available_props = String[]
     end
     return ConfigManager.properties(config.subhalo_config, available_props)
+end
+
+_property_config(config::GadgetReaderConfig, ::Type{<:AbstractParticles}) = config.particle_config
+_property_config(config::GadgetReaderConfig, ::Type{<:Halo}) = config.halo_config
+_property_config(config::GadgetReaderConfig, ::Type{<:Subhalo}) = config.subhalo_config
+_property_config(::GadgetReaderConfig, ::Type) = nothing
+
+function CosmoReaderBase.property_identifiers(
+    s::GadgetSnapshot,
+    prop::Symbol,
+    T::Type{<:Union{AbstractParticles,AbstractHalo}}=AbstractParticles,
+)
+    c = _property_config(CosmoReaderBase.get_config(get_simulation(s)), T)
+    (isnothing(c) || !haskey(c, prop)) && return [prop]
+    return propertyidentifiers(c, c[prop])
 end

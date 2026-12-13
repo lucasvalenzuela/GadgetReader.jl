@@ -18,18 +18,19 @@ end
 
 """
     struct PoorMansTreeNode{T<:PoorMansTree} <: AbstractSimulationMergerTreeNode
-        snap::Int
-        id::Int
+        snapshotid::Int
+        subhaloid::Int
         tree::T
     end
 
-Node of a [`PoorMansTree`](@ref): the subhalo with the ID `id` at the snapshot with the ID `snap`.
+Node of a [`PoorMansTree`](@ref): the subhalo with the 0-based ID `subhaloid` at the snapshot with the ID
+`snapshotid`.
 
 Two nodes are equal if their trees are identical (`===`) and they have the same snapshot and subhalo ID.
 """
 struct PoorMansTreeNode{T<:PoorMansTree} <: AbstractSimulationMergerTreeNode
-    snap::Int
-    id::Int
+    snapshotid::Int
+    subhaloid::Int
     tree::T
 end
 
@@ -47,13 +48,13 @@ function Base.show(io::IO, mime::MIME"text/plain", node::PoorMansTreeNode)
 end
 
 Base.:(==)(n1::PoorMansTreeNode, n2::PoorMansTreeNode) =
-    n1.tree === n2.tree && n1.snap == n2.snap && n1.id == n2.id
+    n1.tree === n2.tree && n1.snapshotid == n2.snapshotid && n1.subhaloid == n2.subhaloid
 # equal nodes have identical trees, so the hash leaves out the tree
-Base.hash(n::PoorMansTreeNode, h::UInt) = hash(n.id, hash(n.snap, hash(:PoorMansTreeNode, h)))
+Base.hash(n::PoorMansTreeNode, h::UInt) = hash(n.subhaloid, hash(n.snapshotid, hash(:PoorMansTreeNode, h)))
 
-CosmoReaderBase.get_snapshotid(h::PoorMansTreeNode) = h.snap
+CosmoReaderBase.get_snapshotid(h::PoorMansTreeNode) = h.snapshotid
 
-CosmoReaderBase.get_tree_subhalo_identifiers(h::PoorMansTreeNode) = (; subhaloid=h.id)
+CosmoReaderBase.get_tree_subhalo_identifiers(h::PoorMansTreeNode) = (; subhaloid=h.subhaloid)
 
 CosmoReaderBase.has_prop(::PoorMansTreeNode, prop) = false
 
@@ -72,28 +73,37 @@ function CosmoReaderBase.get_tree_node(tree::PoorMansTree, h::Subhalo)
 end
 
 
-_relation_file(dir, name, snap, padding) = joinpath(dir, "sub_$(name)_$(lpad(snap, padding, '0'))")
+# The relations `name` of the subhalos at the snapshot `snapshotid`: the number of subhalos, followed by the IDs and
+# then the snapshot IDs of their related subhalos, which are -1 if there is none, as `Int32`s. The file is mapped into
+# memory once and then taken from the cache of the simulation.
+function _relations(tree::PoorMansTree, name, snapshotid)
+    padded = lpad(snapshotid, tree.padding, '0')
+    file = joinpath(tree.dir, "sub_$(name)_$padded")
+    return _cached!(() -> _map_relation_file(file), _cache(tree.simulation).poormanstreefiles, file)
+end
 
-# The ID and snapshot ID of the related subhalo of the subhalo `isub` at the snapshot `snap`, which are -1 if there is
-# none. The file holds the number of subhalos, their related IDs, and their related snapshot IDs as `Int32`s.
-function _read_relation(tree::PoorMansTree, name, snap, isub)
-    file = _relation_file(tree.dir, name, snap, tree.padding)
-    isfile(file) || error("The file $file of the Poor Man's Tree does not exist")
-    return open(file) do f
-        nsub = read(f, Int32)
-        0 <= isub < nsub || error("The subhalo $isub is not one of the $nsub subhalos in $file")
-        skip(f, 4isub)
-        id = read(f, Int32)
-        skip(f, 4(nsub - 1))
-        relsnap = read(f, Int32)
-        return Int(id), Int(relsnap)
-    end
+function _map_relation_file(file)
+    isfile(file) || error("the file $file of the Poor Man's Tree does not exist")
+    relations = open(io -> Mmap.mmap(io, Vector{Int32}, filesize(file) ÷ 4), file)
+    nsub = isempty(relations) ? -1 : Int(first(relations))
+    length(relations) == 1 + 2nsub ||
+        error("the file $file of the Poor Man's Tree does not hold the relations of its number of subhalos")
+    return relations
 end
 
 function _related_node(h::PoorMansTreeNode, name)
-    id, snap = _read_relation(h.tree, name, h.snap, h.id)
+    relations = _relations(h.tree, name, h.snapshotid)
+    nsub = Int(first(relations))
+    0 <= h.subhaloid < nsub || throw(
+        ArgumentError(
+            "the subhalo $(h.subhaloid) is not one of the $nsub subhalos of snapshot $(h.snapshotid) in the Poor " *
+            "Man's Tree",
+        ),
+    )
+    id = Int(relations[2 + h.subhaloid])
+    snapshotid = Int(relations[2 + nsub + h.subhaloid])
     id == -1 && return nothing
-    return PoorMansTreeNode(snap, id, h.tree)
+    return PoorMansTreeNode(snapshotid, id, h.tree)
 end
 
 CosmoReaderBase.first_progenitor(h::PoorMansTreeNode) = _related_node(h, "firstprog")
@@ -104,7 +114,7 @@ CosmoReaderBase.next_progenitor_sibling(h::PoorMansTreeNode) = _related_node(h, 
 # The directory of the Poor Man's Tree, or `nothing` if neither the manager nor the config has one.
 function _poormansdir(sim::GadgetSimulation, manager::PoorMansTreeManager)
     isnothing(manager.dir) || return joinpath(sim.dir, manager.dir)
-    return CosmoReaderBase.get_config(sim).auxdir
+    return _auxdir(sim)
 end
 
 function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::PoorMansTreeManager)
@@ -123,6 +133,16 @@ function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::PoorMansTreeMa
                 ),
             ),
         )
-        return PoorMansTree(sim, _poormansdir(sim, manager), manager.padding)
+        config = CosmoReaderBase.get_config(sim)
+        padding = something(manager.padding, _snapshot_padding(config.snapshot_manager))
+        return PoorMansTree(sim, _poormansdir(sim, manager), padding)
     end
 end
+
+_snapshot_padding(manager::SnapshotManager) = manager.padding
+_snapshot_padding(::AbstractSnapshotManager) = throw(
+    ArgumentError(
+        "the padding of the snapshot IDs of the Poor Man's Tree is the one of the snapshot manager only for a " *
+        "SnapshotManager; pass it to the PoorMansTreeManager",
+    ),
+)
