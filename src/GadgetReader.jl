@@ -32,16 +32,19 @@ public default_tree_config, default_time_units, default_block_alternatives
 public AbstractGadgetFormat, GadgetCache, clear_cache!, get_haloid, create_halo_subhalo_start_indices
 
 include("cache.jl")
+include("format.jl")
 include("snapshot_manager.jl")
+include("mergertree_manager.jl")
 include("defaults.jl")
+include("config.jl")
 include("simulation.jl")
 include("snapshot.jl")
-include("snapshots.jl")
+include("simulation_snapshots.jl")
+include("particles.jl")
 include("halos.jl")
-include("readingsub.jl")
-include("readingsnap.jl")
-include("gadgettrees.jl")
-include("poormanstrees.jl")
-include("mergertree_manager.jl")
+include("haloids.jl")
+include("mergertrees.jl")
+include("lhalotree.jl")
+include("poormanstree.jl")
 
 end

@@ -125,3 +125,50 @@ function CosmoReaderBase.convert_halonode_prop(
     propexp = tree_config.dist_exponents
     return CosmoReaderBase.convert_sim_to(val, prop, tree_config.units, snapparams; propexp, units, unitful)
 end
+
+
+# The directory of the merger tree files of the simulation, or `nothing` if there is none.
+function _treedir(sim::GadgetSimulation, manager::LHaloTreeManager)
+    if isnothing(manager.dir)
+        for name in ("treedata", "treedata.orig")
+            dir = joinpath(sim.dir, name)
+            isdir(dir) && return dir
+        end
+        return nothing
+    end
+    dir = joinpath(sim.dir, manager.dir)
+    return isdir(dir) ? dir : nothing
+end
+
+_tree_files(dir) = filter(contains(r"^trees_\d+\.\d+$"), readdir(dir)::Vector{String})
+
+function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloTreeManager)
+    dir = _treedir(sim, manager)
+    return !isnothing(dir) && !isempty(_tree_files(dir))
+end
+
+
+CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose=false) =
+    _cached_tree(() -> _read_lhalotree(sim, manager; verbose), sim, manager)
+
+function _read_lhalotree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose)
+    dir = _treedir(sim, manager)
+    isnothing(dir) && throw(
+        ArgumentError(
+            "there is no merger tree directory " * (
+                isnothing(manager.dir) ? "treedata or treedata.orig in $(sim.dir)" :
+                joinpath(sim.dir, manager.dir)
+            ),
+        ),
+    )
+    files = _tree_files(dir)
+    isempty(files) && throw(ArgumentError("there are no merger tree files trees_<snapnum>.<filenr> in $dir"))
+    length(files) == 1 || throw(
+        ArgumentError(
+            "the merger tree in $dir is split over the files $(join(files, ", ")), " *
+            "but only merger trees in a single file are supported",
+        ),
+    )
+    lhalotree = read_tree(LHaloTree, joinpath(dir, only(files)); verbose)
+    return GadgetMergerTree(sim, lhalotree, manager.tree_config)
+end

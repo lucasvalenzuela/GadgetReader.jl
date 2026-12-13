@@ -99,3 +99,30 @@ end
 CosmoReaderBase.first_progenitor(h::PoorMansTreeNode) = _related_node(h, "firstprog")
 CosmoReaderBase.descendant(h::PoorMansTreeNode) = _related_node(h, "desc")
 CosmoReaderBase.next_progenitor_sibling(h::PoorMansTreeNode) = _related_node(h, "nextprog")
+
+
+# The directory of the Poor Man's Tree, or `nothing` if neither the manager nor the config has one.
+function _poormansdir(sim::GadgetSimulation, manager::PoorMansTreeManager)
+    isnothing(manager.dir) || return joinpath(sim.dir, manager.dir)
+    return CosmoReaderBase.get_config(sim).auxdir
+end
+
+function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::PoorMansTreeManager)
+    dir = _poormansdir(sim, manager)
+    return !isnothing(dir) && isfile(joinpath(dir, "poormanstree"))
+end
+
+# `verbose` is accepted like for the other managers; the tree is not read from files when it is created.
+function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::PoorMansTreeManager; verbose=false)
+    return _cached_tree(sim, manager) do
+        CosmoReaderBase.has_tree(sim, manager) || throw(
+            ArgumentError(
+                "there is no Poor Man's Tree, a file poormanstree, in " * (
+                    isnothing(manager.dir) ? "the directory auxdir of the config" :
+                    joinpath(sim.dir, manager.dir)
+                ),
+            ),
+        )
+        return PoorMansTree(sim, _poormansdir(sim, manager), manager.padding)
+    end
+end
