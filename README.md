@@ -31,8 +31,8 @@ read their particles and halos:
 ```julia
 using GadgetReader
 
-sim = GadgetSimulation("path/to/simulation"; name="Box")
-snapshot = get_last_snapshot(sim; forcesub=true)
+sim = GadgetSimulation("path/to/simulation"; name="Box")  # kind=:zoom or :isolated for other simulations
+snapshot = get_last_snapshot(sim; forcesnap=true, forcesub=true)
 
 # particles in physical units
 pc = read_particles(snapshot, [:gas => [:id, :pos, :mass], :stars => [:id, :pos, :mass]])

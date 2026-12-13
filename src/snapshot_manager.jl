@@ -14,9 +14,34 @@ The snapshots of a [`GadgetSimulation`](@ref) are found from these three functio
 config, which is [`SnapshotManager`](@ref) by default.
 
 # Examples
+A snapshot manager for particle files `snapshot_XXX.0`, `snapshot_XXX.1`, … in the directory of the simulation,
+without subfind files:
 ```jldoctest
-julia> GadgetReader.SnapshotManager() isa GadgetReader.AbstractSnapshotManager
-true
+julia> struct RootSnapshotManager <: GadgetReader.AbstractSnapshotManager end
+
+julia> function GadgetReader.snapshot_ids(::RootSnapshotManager, dir)
+           names = filter(name -> startswith(name, "snapshot_") && endswith(name, ".0"), readdir(dir))
+           return sort!([parse(Int, chopsuffix(chopprefix(name, "snapshot_"), ".0")) for name in names])
+       end
+
+julia> function GadgetReader.snapbase(::RootSnapshotManager, dir, id::Integer)
+           base = joinpath(dir, "snapshot_" * lpad(id, 3, '0'))
+           return isfile(base * ".0") ? base : nothing
+       end
+
+julia> GadgetReader.subbase(::RootSnapshotManager, dir, id::Integer) = nothing
+
+julia> dir = mktempdir();
+
+julia> for i in 0:1
+           cp(joinpath(MOCK.dir, "snapdir_002", "snap_002.\$i"), joinpath(dir, "snapshot_002.\$i"))
+       end
+
+julia> rootsim = GadgetSimulation(dir; snapshot_manager=RootSnapshotManager());
+
+julia> get_snapshotid.(snapshots(rootsim))
+1-element Vector{Int64}:
+ 2
 ```
 """
 abstract type AbstractSnapshotManager end

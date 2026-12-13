@@ -2,8 +2,9 @@
     GadgetSimulation(config::GadgetReaderConfig, dir)
     GadgetSimulation(dir; name=basename(normpath(dir)), kwargs...)
 
-A Gadget simulation in the directory `dir`, a `CosmoReaderBase.CosmoSimulation`. The second method creates the
-config with the keyword arguments of [`GadgetReaderConfig`](@ref).
+A Gadget simulation in the directory `dir`, a [`CosmoSimulation`](@extref CosmoReaderBase.CosmoSimulation). The
+second method creates the config with the keyword arguments of [`GadgetReaderConfig`](@ref), whose name is by default
+the name of the directory.
 
 # Examples
 ```jldoctest
@@ -38,7 +39,7 @@ snapshot. The cosmology has no radiation (`Tcmb=0`), like the expansion of OpenG
 # Examples
 ```jldoctest
 julia> cosmology(sim).h
-0.5
+0.7
 ```
 """
 function Cosmology.cosmology(sim::GadgetSimulation)

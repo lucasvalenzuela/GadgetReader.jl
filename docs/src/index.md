@@ -4,17 +4,19 @@ CurrentModule = GadgetReader
 
 # GadgetReader
 
-[`GadgetReader`](https://github.com/lucasvalenzuela/GadgetReader.jl) provides an implementation of
-[`CosmoReaderBase.jl`](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/) for reading the output of
-cosmological simulations run with Gadget, in the formats 1 and 2, to enable working with particle and halo data.
-Refer to the documentations of `CosmoReaderBase.jl` and
-[`CosmoParticles.jl`](https://github.com/lucasvalenzuela/CosmoParticles.jl) for details of reading in data and
-manipulating it.
+[`GadgetReader`](https://github.com/lucasvalenzuela/GadgetReader.jl) implements
+[`CosmoReaderBase.jl`](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/) for the output of simulations
+run with Gadget and OpenGadget3. It reads
+- the particles of the snapshots in the binary formats 1 and 2 (`SnapFormatType` 1 and 2),
+- the halos and subhalos of the subfind output of OpenGadget3,
+- the merger trees of L-HaloTree and the Poor Man's Tree.
 
-## CAST Simulations
+The HDF5 output of Gadget is not supported.
 
-Simulations that are commonly used in the CAST group of the University Observatory of Munich are provided by
-[`CASTSims.jl`](https://gitlab.com/juliacosmosims/CASTSims.jl).
+The [Guide](@ref) describes how a simulation is set up and what is specific to Gadget. The functions that read the
+data are introduced in the [Quick Start](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/quickstart/) of
+CosmoReaderBase, and the particles are handled with
+[`CosmoParticles.jl`](https://lucasvalenzuela.github.io/CosmoParticles.jl/stable/).
 
 ## Installation
 
@@ -36,7 +38,7 @@ Pkg.add("GadgetReader")
 
 A simulation is created from its directory. The keyword arguments of [`GadgetReaderConfig`](@ref) describe the
 output, with defaults for OpenGadget3. The functions of `CosmoReaderBase.jl` then return its snapshots and read their
-particles and halos:
+particles and halos, by default in physical units:
 ```jldoctest; setup = :(using Main.GadgetReaderDocs: MOCK)
 julia> using GadgetReader
 
@@ -57,3 +59,11 @@ julia> halos = read_halos(snapshot, [:pos, :m200cri]);
 julia> length(halos)
 12
 ```
+
+The properties of the particles and halos that the files of a snapshot have are listed by
+`particle_properties(snapshot)`, `halo_properties(snapshot)`, and `subhalo_properties(snapshot)`.
+
+## CAST simulations
+
+The simulations of the CAST group of the University Observatory of Munich are set up with
+[`CASTSims.jl`](https://gitlab.com/juliacosmosims/CASTSims.jl).

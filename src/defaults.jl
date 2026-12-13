@@ -113,7 +113,8 @@ end
 Returns the configuration of the blocks of the particles in the output of OpenGadget3.
 
 Each block has a lowercase identifier, e.g. `:pos` for `"POS"`, the name of the block, and the names of the
-corresponding datasets of the HDF5 output, e.g. `:Coordinates`. Dimensionless blocks, such as the electron
+corresponding datasets of the HDF5 output of OpenGadget3, e.g. `:Coordinates`, as further identifiers; GadgetReader
+reads the binary formats 1 and 2, not HDF5. Dimensionless blocks, such as the electron
 abundance `NE` and the neutral hydrogen fraction `NH`, and blocks whose units are not known have no units.
 
 # Examples

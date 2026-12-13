@@ -5,6 +5,7 @@ GadgetIO = "826b50da-1eb7-48f3-bd4b-d2350582c309"
 GadgetReader = "4205221d-1450-4d3d-a9ef-d63f09db1551"
 LHaloTreeReader = "c1561d54-c8fd-4b62-8cbe-9518d79986bf"
 Logging = "56ddb016-857b-54e1-b83d-db4d58db5568"
+Markdown = "d6f4376e-aef5-505a-96c1-9c027394607a"
 StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 
 [sources]
@@ -16,4 +17,5 @@ DocumenterInterLinks = "1.1"
 GadgetIO = "0.8"
 LHaloTreeReader = "0.4"
 Logging = "1"
+Markdown = "1"
 StaticArrays = "1.9"

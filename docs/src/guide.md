@@ -1,0 +1,330 @@
+```@meta
+CurrentModule = GadgetReader
+```
+
+# Guide
+
+GadgetReader reads the binary output of Gadget and OpenGadget3 in the formats 1 and 2 through the functions of
+[CosmoReaderBase.jl](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/). This guide describes what is
+specific to Gadget: what the config of a simulation describes and how to adapt it, and how the snapshots, particles,
+halos, and merger trees of Gadget are found and read. The functions that read the data, such as
+[`get_snapshot`](@extref `CosmoReaderBase.get_snapshot-Tuple{CosmoReaderBase.AbstractCosmoSimulation, Any}`), [`read_particles`](@extref CosmoReaderBase.read_particles),
+and [`read_halos`](@extref CosmoReaderBase.read_halos), are introduced in the
+[Quick Start](@extref CosmoReaderBase Quick-Start) of CosmoReaderBase.
+
+GadgetReader re-exports CosmoReaderBase, CosmoParticles, Unitful, and UnitfulAstro. It also exports the module
+[`ConfigManager`](@extref CosmoReaderBase.ConfigManager) of CosmoReaderBase, whose functions adapt the configs, and
+`Not` of [InvertedIndices.jl](https://github.com/JuliaData/InvertedIndices.jl), which selects all rows of a
+[`NamedRowArray`](@extref NamedRowArrays.NamedRowArray) except the given ones.
+
+
+## Creating a simulation
+
+A simulation is created from the directory of its output and the keyword arguments of [`GadgetReaderConfig`](@ref):
+```jldoctest guide; setup = :(using Main.GadgetReaderDocs: MOCK)
+julia> using GadgetReader
+
+julia> sim = GadgetSimulation(MOCK.dir; name="Box")
+Simulation: Box
+```
+
+The defaults of the config describe the output of a cosmological simulation of OpenGadget3:
+- the files are in the format 2 ([`GadgetFormat2`](@ref)), in the file layout that [`SnapshotManager`](@ref)
+  describes;
+- the particle types are `:gas` (Gadget type 0), `:dm` (1), `:stars` (4), and `:bh` (5);
+- the blocks of the particles, halos, and subhalos, listed in [Default properties](@ref), are in the internal units
+  of OpenGadget3, see [Units](@ref);
+- the merger trees are the ones of L-HaloTree or the Poor Man's Tree, see [Merger trees](@ref).
+
+A config belongs to the simulation that uses it first, since it keeps the objects that are read from the files of the
+simulation, such as the headers. For another simulation, a new config is created, also from an existing one with the
+keyword arguments that differ:
+```jldoctest guide
+julia> config = GadgetReaderConfig(; name="Zoom 1", kind=:zoom);
+
+julia> zoom1 = GadgetSimulation(config, MOCK.dir);
+
+julia> zoom2 = GadgetSimulation(GadgetReaderConfig(config; name="Zoom 2"), MOCK.dir)
+Simulation: Zoom 2
+```
+
+### Kinds of simulations
+
+The keyword argument `kind` of the config sets the defaults for zoom-in and isolated simulations:
+
+| `kind`          | particle types in addition to `:gas`, `:dm`, `:stars`, and `:bh` | `centered` | `isperiodic` | `is_cosmological` |
+|:----------------|:-----------------------------------------------------------------|:-----------|:-------------|:------------------|
+| `:cosmological` |                                                                  | `false`    | `true`       | `true`            |
+| `:zoom`         | the low-resolution dark matter `:bound1` (2) and `:bound2` (3)   | `true`     | `true`       | `true`            |
+| `:isolated`     | the disk `:disk` (2) and the bulge `:bulge` (3)                  | `true`     | `false`      | `false`           |
+
+`centered` means that the origin of the coordinates is at the center of the box, as in the zoom-in and isolated
+simulations of OpenGadget3, and not at a corner. The keyword arguments that are passed override these defaults:
+```julia
+sim = GadgetSimulation("path/to/zoom"; kind=:zoom)
+sim = GadgetSimulation("path/to/galaxy"; kind=:isolated, centered=false)
+```
+
+In the unit conversions of a non-cosmological simulation, the Hubble parameter is h = 1 and the redshift is 0, so
+that the default config reads masses in 1e10 M☉ and lengths in kpc. The time in the headers is converted with the
+keyword argument `time_units`, by default from kpc / (km/s) to Gyr, see [`default_time_units`](@ref). The redshift of
+the snapshots is 0, and the simulation has no cosmology.
+
+### Units
+
+The default config assumes the internal units of OpenGadget3: masses in 1e10 M☉/h, comoving lengths in kpc/h, and
+velocities in km/s, where the velocities of the particles in the snapshots are their peculiar velocities divided by
+√a. Subfind computes the velocities, radii, velocity dispersions, and angular momenta of the subhalos in physical
+units, which the default subhalo config takes into account. The units of all blocks are listed in
+[Default properties](@ref).
+
+The values are read in physical units by default, and with the keyword argument `units=:comoving` or `units=:sim` of
+the reading functions in comoving or simulation units, see the
+[Quick Start](@extref CosmoReaderBase Quick-Start) of CosmoReaderBase.
+
+### Adapting the config
+
+The particle, halo, and subhalo configs map the identifiers of the properties to the names of the blocks in the files
+and give their units. They are changed with the functions of [`ConfigManager`](@extref CosmoReaderBase.ConfigManager),
+e.g., [`add_property!`](@extref CosmoReaderBase.ConfigManager.add_property!),
+[`add_identifier!`](@extref CosmoReaderBase.ConfigManager.add_identifier!),
+[`set_units!`](@extref CosmoReaderBase.ConfigManager.set_units!), and
+[`set_rownames!`](@extref CosmoReaderBase.ConfigManager.set_rownames!), and passed to the config:
+```julia
+using GadgetReader
+
+pc = GadgetReader.default_particle_config()
+# a block that the default config does not have, read in simulation units
+ConfigManager.add_property!(pc, "BFLD", (nothing, nothing), :bfld)
+# another identifier of a block
+ConfigManager.add_identifier!(pc, "TEMP", :T)
+# the names of the elements of the metal masses, in the order of the simulation
+ConfigManager.set_rownames!(pc, "Zs", (:He, :C, :Ca, :O, :N, :Ne, :Mg, :S, :Si, :Fe, :Ej))
+# lengths in the internal unit Mpc/h instead of kpc/h
+for block in ("POS", "HSML", "HSMS", "ACRS", "ACRB")
+    ConfigManager.set_units!(pc, block, (p -> 1000 / p.h0, u"kpc"))
+end
+
+sim = GadgetSimulation("path/to/simulation"; particle_config=pc)
+```
+
+The units of a block are a tuple of a conversion factor and a unit. The factor is `nothing` or a function of the
+parameters `p` of the snapshot, which has the Hubble parameter `p.h0` and the redshift `p.z`, and converts the values
+in the files into comoving values in the unit. The physical values are the comoving ones times the scale factor to the
+power of the distance exponent of the block, which is an optional argument of `add_property!`, e.g. 1 for lengths and
+-3 for densities. Blocks without units, `(nothing, nothing)`, are read in simulation units.
+
+Some blocks of the subfind output have different names depending on how OpenGadget3 was compiled. The keyword
+argument `subfind_block_alternatives` of the config lists such names: a block of the halo or subhalo config that the
+subfind output does not have is read under the first of its other names that the output has. The defaults are given
+by [`default_subfind_block_alternatives`](@ref), e.g. the mass `MMEA`, which is `M200` with `SO_BAR_INFO`.
+
+Files with other names are found with the keyword arguments of [`SnapshotManager`](@ref), and files in the format 1
+are read with [`GadgetFormat1`](@ref), which lists the blocks of the files:
+```julia
+sim = GadgetSimulation(
+    "path/to/simulation";
+    snapshot_manager=GadgetReader.SnapshotManager(; snapprefix="snapshot_", padding=4),
+    format=GadgetFormat1(; has_bh=true),
+)
+```
+
+### Default properties
+
+The blocks of the default configs, with their identifiers, their units in physical units, and the names of the rows
+of blocks with several values per particle or halo. The identifiers of a snapshot whose files have the blocks are
+listed by [`particle_properties(snapshot)`](@extref CosmoReaderBase.particle_properties),
+[`halo_properties(snapshot)`](@extref CosmoReaderBase.halo_properties), and
+[`subhalo_properties(snapshot)`](@extref CosmoReaderBase.subhalo_properties).
+
+```@setup tables
+using GadgetReader, Markdown
+
+function proptable(rows)
+    lines = ["| Block | Identifiers | Unit | Row names |", "|:--|:--|:--|:--|"]
+    for row in sort(rows; by=row -> string(row.prop))
+        identifiers = join(("`:$id`" for id in row.identifiers), ", ")
+        unit = isnothing(row.unit) ? "" : "$(row.unit)"
+        rownames = isnothing(row.rownames) ? "" : join(("`:$name`" for name in row.rownames), ", ")
+        push!(lines, "| `$(row.prop)` | $identifiers | $unit | $rownames |")
+    end
+    return Markdown.parse(join(lines, "\n"))
+end
+
+config = GadgetReaderConfig(; name="Box")
+```
+
+#### Particles
+```@example tables
+proptable(particle_properties(config)) # hide
+```
+
+#### Halos
+```@example tables
+proptable(halo_properties(config)) # hide
+```
+
+#### Subhalos
+```@example tables
+proptable(subhalo_properties(config)) # hide
+```
+
+#### Nodes of the merger tree of L-HaloTree
+The blocks are the fields of the halo data of the nodes, see [`default_tree_config`](@ref).
+```@example tables
+proptable(ConfigManager.properties(GadgetReader.default_tree_config())) # hide
+```
+
+
+## Snapshots
+
+The snapshots of a simulation are found in its directory by the snapshot manager of its config. The default
+[`SnapshotManager`](@ref) finds the files in the standard layout of Gadget, here for snapshot 144:
+- the particle files `snapdir_144/snap_144.0`, `snapdir_144/snap_144.1`, …, or the single file
+  `snapdir_144/snap_144` or `snap_144`;
+- the subfind files `groups_144/sub_144.0`, `groups_144/sub_144.1`, …, or the single file `groups_144/sub_144`.
+
+The prefixes of the names and the number of digits of the IDs are its keyword arguments. Particle files
+`snap_144.0`, `snap_144.1`, … without a directory are not found by it, but by a snapshot manager of another type, see
+[`AbstractSnapshotManager`](@ref).
+
+A snapshot can have particle files, subfind files, or both. The functions `get_first_snapshot`,
+`get_last_snapshot`, `snapshots`, `prev_snapshot`, and `next_snapshot` return snapshots that have at least one of
+them, and take the keyword arguments `forcesnap` and `forcesub`, which require the snapshots to have particle files
+or subfind files:
+```jldoctest guide
+julia> get_snapshotid.(snapshots(sim))
+4-element Vector{Int64}:
+ 0
+ 1
+ 2
+ 4
+
+julia> get_snapshotid.(snapshots(sim; forcesub=true))
+3-element Vector{Int64}:
+ 0
+ 1
+ 2
+
+julia> get_snapshotid(get_last_snapshot(sim; forcesnap=true, forcesub=true))
+2
+```
+
+
+## Reading particles
+
+`read_particles(snapshot)` and `read_particles(snapshot, type)` read all the properties of the config that the files
+have, and the keyword argument `files` reads only some of the files of a snapshot, see
+[`read_particles`](@ref CosmoReaderBase.read_particles(::GadgetSnapshot, ::AbstractVector{<:Union{Tuple,Pair}})).
+The masses of particle types whose masses are equal and given by the header, such as the dark matter, are a `Fill`
+array of [FillArrays.jl](https://github.com/JuliaArrays/FillArrays.jl):
+```jldoctest guide
+julia> snapshot = get_snapshot(sim, 2);
+
+julia> pc = read_particles(snapshot, [:dm => [:id, :mass]]; units=:sim);
+
+julia> pc[:dm][:mass]
+55-element Fill{Float64}, with entries equal to 0.05
+```
+
+The particles in a volume are selected with the Peano-Hilbert keys of the key files `snap_144.key` or
+`snap_144.0.key`, `snap_144.1.key`, … if they exist, so that only the parts of the files in the volume are read.
+Otherwise, the positions of all particles are read to select them. The keyword argument `use_keys` of
+[`read_particles_in_cuboid`](@extref CosmoReaderBase.read_particles_in_cuboid) can require the key files
+(`use_keys=true`) or ignore them (`use_keys=false`). The particles of the format 1 are always selected by their
+positions, and they cannot be read by their IDs.
+
+
+## Halos and subhalos
+
+The halos and subhalos of a snapshot are read from its subfind files. Their IDs are their 0-based indices in the
+snapshot, so that `Halo(snapshot, 0)` is the first halo, and `read_halos` and `read_subhalos` return them as `:id`,
+together with the `GadgetIO.HaloID`s of the halos as `:haloid`, which are the numbers of their subfind files and
+their 1-based indices in these files:
+```jldoctest guide
+julia> halos = read_halos(snapshot, [:m200cri]);
+
+julia> halos[:id][1:3]
+3-element Vector{Int64}:
+ 0
+ 1
+ 2
+
+julia> halos[:haloid][1:3]
+3-element Vector{GadgetIO.HaloID}:
+ GadgetIO.HaloID(0, 1)
+ GadgetIO.HaloID(0, 2)
+ GadgetIO.HaloID(1, 1)
+```
+
+The properties with several values per halo, such as the masses of the subhalos by particle type, are
+[`NamedRowArray`](@extref NamedRowArrays.NamedRowArray)s whose rows are selected by their names:
+```jldoctest guide
+julia> masses = read_prop(Subhalo(snapshot, 0), :smst; units=:sim);
+
+julia> masses[:dm]
+0.41599998f0
+
+julia> masses[Not(:gas)]
+5-element NamedRowVector(::Vector{Float32}) with eltype Float32 with row names:
+ dm bound1 bound2 stars bh
+ 0.41599998
+ 0.0
+ 0.0
+ 0.0
+ 0.0
+```
+
+All blocks of the subfind output are read in simulation units by their names, also those that the config does not
+have:
+```jldoctest guide
+julia> read_prop(Halo(snapshot, 0), "MCRI")
+1.2f0
+```
+
+To read a property of a halo, GadgetReader finds the subfind file of the halo from the numbers of halos and subhalos
+in the headers of the subfind files, which are read when a snapshot is first used. For snapshots with many subfind
+files, [`write_first_indices`](@ref) saves these numbers to files in the directory `auxdir` of the config, which are
+then read instead of the headers.
+
+
+## Merger trees
+
+The merger trees of a simulation are found and read by the merger tree manager of its config:
+
+- [`LHaloTreeManager`](@ref) reads the merger tree of L-HaloTree with
+  [LHaloTreeReader.jl](https://github.com/lucasvalenzuela/LHaloTreeReader.jl) from the directory `treedata` or
+  `treedata.orig` of the simulation, or another directory. The tree is an [`LHaloMergerTree`](@ref) with nodes of
+  the type [`LHaloMergerTreeNode`](@ref), whose properties are the fields of the halo data of L-HaloTree in the units
+  of the corresponding blocks of the subhalos. Merger trees split over several files are not supported.
+- [`PoorMansTreeManager`](@ref) reads the Poor Man's Tree created by `PoorMansTrees.jl` from the directory `auxdir`
+  of the config, or another directory. The directory holds a file `poormanstree` and the files `sub_firstprog_144`,
+  `sub_desc_144`, and `sub_nextprog_144` of the first progenitors, descendants, and next progenitors of the subhalos
+  of each snapshot. The tree is a [`PoorMansTree`](@ref) with nodes of the type [`PoorMansTreeNode`](@ref), which
+  have no properties.
+- [`LHaloOrPoorMansTreeManager`](@ref), the default, uses the Poor Man's Tree if it exists and otherwise the tree of
+  L-HaloTree.
+
+The trees of L-HaloTree hold three masses of the halos, which are chosen when the tree is built. Their identifiers in
+the halo config are the keyword arguments of [`default_tree_config`](@ref), e.g. for a tree whose field `m_crit200`
+holds the mass `M5CC`:
+```julia
+tree_config = GadgetReader.default_tree_config(; m_crit200=:m5cc)
+manager = GadgetReader.LHaloOrPoorMansTreeManager(;
+    lhalotree_manager=GadgetReader.LHaloTreeManager(; tree_config),
+)
+sim = GadgetSimulation("path/to/simulation"; mergertree_manager=manager)
+```
+
+The functions that traverse the trees are introduced in the
+[Quick Start](@extref CosmoReaderBase Working-with-Merger-Trees) of CosmoReaderBase.
+
+
+## Auxiliary files and the cache
+
+The directory `auxdir` of the config holds the files that are created for the simulation: the first indices of
+[`write_first_indices`](@ref) and the Poor Man's Tree. It is relative to the directory of the simulation unless it is
+an absolute path.
+
+The objects of a simulation that are read once, such as headers, snapshots, and merger trees, are kept in memory and
+removed with [`clear_cache!`](@ref).
