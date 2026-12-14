@@ -1,10 +1,13 @@
 """
     GadgetSimulation(config::GadgetReaderConfig, dir)
-    GadgetSimulation(dir; name=basename(normpath(dir)), kwargs...)
+    GadgetSimulation(dir; name=basename(normpath(string(dir))), kwargs...)
 
 A Gadget simulation in the directory `dir`, a [`CosmoSimulation`](@extref CosmoReaderBase.CosmoSimulation). The
 second method creates the config with the keyword arguments of [`GadgetReaderConfig`](@ref), whose name is by default
 the name of the directory.
+
+The simulation holds the directory as a `String`, so `dir` can be any path that converts to a `String`, such as the
+paths of FilePathsBase.
 
 # Examples
 ```jldoctest
@@ -18,10 +21,8 @@ julia> first(boxcorners(sim))
  -714.2857142857143
 ```
 """
-const GadgetSimulation{T} = CosmoSimulation{GadgetReaderConfig,T}
-GadgetSimulation(config::GadgetReaderConfig, dir::T) where {T} =
-    CosmoSimulation{GadgetReaderConfig,T}(config, dir)
-GadgetSimulation(dir; name=basename(normpath(dir)), kwargs...) =
+const GadgetSimulation = CosmoSimulation{GadgetReaderConfig,String}
+GadgetSimulation(dir; name=basename(normpath(string(dir))), kwargs...) =
     GadgetSimulation(GadgetReaderConfig(; name, kwargs...), dir)
 
 
@@ -108,8 +109,8 @@ end
 end
 
 @noinline function _bind_cache!(cache::GadgetCache, sim::GadgetSimulation)
-    old, _ = @atomicreplace :acquire_release :acquire cache.dir nothing => String(sim.dir)
-    return something(old, String(sim.dir))
+    old, _ = @atomicreplace :acquire_release :acquire cache.dir nothing => sim.dir
+    return something(old, sim.dir)
 end
 
 @noinline _throw_cache_dir(dir, sim) = throw(

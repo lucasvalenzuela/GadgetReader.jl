@@ -96,7 +96,7 @@ mutable struct GadgetCache
     const firstindexfiles::CacheDict{Symbol,Union{Nothing,Matrix{Int32}}}
     const firstindices::CacheDict{Int,FirstIndices}
     const snapparams::CacheDict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
-    const trees::CacheDict{Any,Any}
+    const trees::CacheDict{Tuple{Symbol,Any},Any}
     const poormanstreefiles::CacheDict{String,Vector{Int32}}
 end
 
@@ -110,7 +110,7 @@ GadgetCache() = GadgetCache(
     CacheDict{Symbol,Union{Nothing,Matrix{Int32}}}(),
     CacheDict{Int,FirstIndices}(),
     CacheDict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}(),
-    CacheDict{Any,Any}(),
+    CacheDict{Tuple{Symbol,Any},Any}(),
     CacheDict{String,Vector{Int32}}(),
 )
 

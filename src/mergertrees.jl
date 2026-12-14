@@ -16,7 +16,8 @@ CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager)
     CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::AbstractMergerTreeManager)
 
 Returns the merger tree of the simulation that the manager finds. `get_tree(sim)` uses the manager of the config of
-the simulation. The tree is read once for each manager and then taken from the cache of the simulation.
+the simulation. The files of the tree are read once and then taken from the cache of the simulation, also for other
+manager objects with the same directory.
 
 # Examples
 ```jldoctest
@@ -35,9 +36,12 @@ CosmoReaderBase.get_tree(sim::GadgetSimulation; kwargs...) =
     get_tree(sim, CosmoReaderBase.get_config(sim).mergertree_manager; kwargs...)
 
 
-# The merger tree of `key`, the manager or the manager and the kind of tree, in the cache of the simulation, which
-# `read` reads if it is not cached yet, so that it is read once and all its nodes belong to the same tree object.
-_cached_tree(read, sim::GadgetSimulation, key) = _cached!(read, _cache(sim).trees, key)
+# The value of `key` in the cache of the trees of the simulation, which `read` reads if it is not cached yet. The keys
+# are tuples of a Symbol and values that are equal for equal managers, so that new manager objects find the cached
+# values: `(:lhalotree, dir)` for the LHaloTree in the directory `dir` of an `LHaloTreeManager`,
+# `(:poormanstree, manager)` for the tree of a `PoorMansTreeManager`, and `(:kind, manager)` for the kind of tree that
+# an `LHaloOrPoorMansTreeManager` with that `PoorMansTreeManager` chooses for `type=nothing`.
+_cached_tree(read, sim::GadgetSimulation, key::Tuple{Symbol,Any}) = _cached!(read, _cache(sim).trees, key)
 
 
 function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloOrPoorMansTreeManager; type=nothing)
@@ -63,18 +67,19 @@ function CosmoReaderBase.get_tree(
     type=nothing,
     kwargs...,
 )
-    # the tree is cached for each value of `type`, so that `type=nothing` chooses the kind of tree once
-    return _cached_tree(sim, (manager, type)) do
-        kind = type
-        if isnothing(kind)
-            kind = CosmoReaderBase.has_tree(sim, manager.poormanstree_manager) ? :poormanstree : :lhalotree
+    # `type=nothing` chooses the kind of tree once
+    kind = type
+    if isnothing(kind)
+        pmt_manager = manager.poormanstree_manager
+        kind = _cached_tree(sim, (:kind, pmt_manager)) do
+            CosmoReaderBase.has_tree(sim, pmt_manager) ? :poormanstree : :lhalotree
         end
-        if kind === :poormanstree
-            CosmoReaderBase.get_tree(sim, manager.poormanstree_manager; kwargs...)
-        elseif kind === :lhalotree
-            CosmoReaderBase.get_tree(sim, manager.lhalotree_manager; kwargs...)
-        else
-            _throw_tree_type(type)
-        end
+    end
+    if kind === :poormanstree
+        return CosmoReaderBase.get_tree(sim, manager.poormanstree_manager; kwargs...)
+    elseif kind === :lhalotree
+        return CosmoReaderBase.get_tree(sim, manager.lhalotree_manager; kwargs...)
+    else
+        _throw_tree_type(type)
     end
 end

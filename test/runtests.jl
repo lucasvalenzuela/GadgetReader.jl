@@ -5,6 +5,7 @@ using ExplicitImports
 using JET
 using GadgetIO: read_header, read_subfind_header
 using OffsetArrays: OffsetVector
+using FilePathsBase: Path
 
 include("mockdata.jl")
 
@@ -128,6 +129,18 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test "POS" in [row.prop for row in particle_properties(CRB.get_config(sim))]
         @test "GPOS" in [row.prop for row in halo_properties(CRB.get_config(sim))]
         @test "SPOS" in [row.prop for row in subhalo_properties(CRB.get_config(sim))]
+
+        # paths of FilePathsBase are converted to strings
+        psim = GadgetSimulation(
+            Path(MOCK.dir);
+            auxdir=Path(MOCK.pmtdir),
+            mergertree_manager=GR.PoorMansTreeManager(; dir=Path(MOCK.pmtdir)),
+        )
+        @test psim.dir == MOCK.dir
+        @test CRB.get_name(psim) == basename(MOCK.dir)
+        @test CRB.get_config(psim).auxdir == MOCK.pmtdir
+        @test has_tree(psim)
+        @test GadgetSimulation(GadgetReaderConfig(; name="Box"), Path(MOCK.dir)).dir == MOCK.dir
     end
 
     @testset "Config" begin
@@ -255,7 +268,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         sim = mock_simulation(MOCK.dir)
         @testset "get_snapshot" begin
             s1 = get_snapshot(sim, 1)
-            @test s1 isa GadgetSnapshot{String}
+            @test s1 isa GadgetSnapshot
             @test s1.snapbase == joinpath(MOCK.dir, "snapdir_001", "snap_001")
             @test s1.subbase == joinpath(MOCK.dir, "groups_001", "sub_001")
             @test has_snapdata(s1) && has_subdata(s1)
@@ -864,13 +877,9 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @testset "Halos and subhalos of Halos and Subhalos" begin
             halos = read_halos(s, [:m200], [4, 2])
             @test halos[1] == Halo(s, 4)
-            @test halos[1].props[:haloid] == mock_halo_haloid(cat, 4)
             @test [h.id for h in halos] == [4, 2]
             @test GR.get_haloid(halos[2]) == mock_halo_haloid(cat, 2)
-            # the HaloID of a halo created without it is not stored in the halo
-            halo = Halo(s, 3)
-            @test GR.get_haloid(halo) == mock_halo_haloid(cat, 3)
-            @test !haskey(halo.props, :haloid)
+            @test GR.get_haloid(Halo(s, 3)) == mock_halo_haloid(cat, 3)
             subhalos = read_subhalos(s, [:mass])
             @test collect(subhalos) == Subhalo.((s,), 0:(cat.nsubhalos - 1))
         end
@@ -1048,7 +1057,6 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 haloid = mock_subhalo_haloid(cat, id)
                 @test GR.get_haloid(Subhalo(s, id)) == haloid
                 @test GR._get_subhalo(haloid, s) == Subhalo(s, id)
-                @test GR._get_subhalo(haloid, s).props[:haloid] == haloid
             end
             for id in 0:(cat.nhalos - 1)
                 haloid = mock_halo_haloid(cat, id)
@@ -1299,6 +1307,14 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test has_tree(psim)
             @test get_tree(psim) isa GR.PoorMansTree
             @test get_tree(psim) === get_tree(psim)
+            # the tree files are cached for new manager objects with the same directory
+            msim = mock_simulation(MOCK.dir; auxdir=MOCK.pmtdir)
+            t1 = get_tree(msim, GR.LHaloTreeManager(; tree_config=mock_tree_config()))
+            t2 = get_tree(msim, GR.LHaloTreeManager(; tree_config=mock_tree_config()))
+            @test t2.lhalotree === t1.lhalotree
+            @test t2.tree_config !== t1.tree_config
+            @test get_tree(msim, GR.PoorMansTreeManager()) === get_tree(msim, GR.PoorMansTreeManager())
+            @test get_tree(msim, GR.LHaloOrPoorMansTreeManager()) === get_tree(msim, GR.PoorMansTreeManager())
 
             # managers with the directories of their files, relative to the simulation or absolute
             for dir in ("treedata", joinpath(MOCK.dir, "treedata"))

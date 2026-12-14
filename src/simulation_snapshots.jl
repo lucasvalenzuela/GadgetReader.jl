@@ -1,10 +1,10 @@
 _snapshot_manager(sim::GadgetSimulation) = CosmoReaderBase.get_config(sim).snapshot_manager
 
 # The snapshot `id` with the files that the snapshot manager finds for it.
-function _find_snapshot(sim::GadgetSimulation{P}, id::Int) where {P}
+function _find_snapshot(sim::GadgetSimulation, id::Int)
     manager = _snapshot_manager(sim)
     dir = CosmoReaderBase.get_dir(sim)
-    return GadgetSnapshot{P}(sim, id, snapbase(manager, dir, id), subbase(manager, dir, id))
+    return GadgetSnapshot(sim, id, snapbase(manager, dir, id), subbase(manager, dir, id))
 end
 
 _has_files(s::GadgetSnapshot) = has_snapdata(s) || has_subdata(s)
@@ -12,13 +12,13 @@ _has_files(s::GadgetSnapshot) = has_snapdata(s) || has_subdata(s)
 # The snapshot `id` from the cache of the simulation, or the snapshot with the files that the snapshot manager finds
 # for it, which is cached if it has files. Snapshots without files are not cached, so that they are found once their
 # files are written.
-function _snapshot(sim::GadgetSimulation{P}, id::Int) where {P}
+function _snapshot(sim::GadgetSimulation, id::Int)
     snapshots = _cache(sim).snapshots
     s = _cached_value(snapshots, id)
-    isnothing(s) || return s::GadgetSnapshot{P}
+    isnothing(s) || return s::GadgetSnapshot
     s = _find_snapshot(sim, id)
     _has_files(s) || return s
-    return _cached!(() -> s, snapshots, id)::GadgetSnapshot{P}
+    return _cached!(() -> s, snapshots, id)::GadgetSnapshot
 end
 
 # The snapshot `id` if it has particle or subfind files, and both of them if `forcesnap` or `forcesub` require them,
@@ -82,12 +82,12 @@ function _throw_no_snapshots(forcesnap, forcesub)
 end
 
 function CosmoReaderBase.snapshots(
-    sim::GadgetSimulation{P};
+    sim::GadgetSimulation;
     rev::Bool=false,
     forcesnap::Bool=false,
     forcesub::Bool=false,
-) where {P}
-    snaps = GadgetSnapshot{P}[]
+)
+    snaps = GadgetSnapshot[]
     for id in _snapshot_ids(sim)
         s = _snapshot_with_files(sim, id, forcesnap, forcesub)
         isnothing(s) || push!(snaps, s)

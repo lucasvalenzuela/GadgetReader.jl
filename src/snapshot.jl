@@ -1,6 +1,6 @@
 """
-    struct GadgetSnapshot{P} <: AbstractSnapshot{GadgetSimulation}
-        sim::GadgetSimulation{P}
+    struct GadgetSnapshot <: AbstractSnapshot{GadgetSimulation}
+        sim::GadgetSimulation
         id::Int
         snapbase::Union{Nothing,String}
         subbase::Union{Nothing,String}
@@ -20,8 +20,8 @@ Snapshot of a [`GadgetSimulation`](@ref), returned by the snapshot functions of 
 The paths are the ones that [`snapbase`](@ref) and [`subbase`](@ref) return for the snapshot manager of the config
 of the simulation.
 """
-struct GadgetSnapshot{P} <: AbstractSnapshot{GadgetSimulation}
-    sim::GadgetSimulation{P}
+struct GadgetSnapshot <: AbstractSnapshot{GadgetSimulation}
+    sim::GadgetSimulation
     id::Int
     snapbase::Union{Nothing,String}
     subbase::Union{Nothing,String}

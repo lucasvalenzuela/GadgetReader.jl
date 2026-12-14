@@ -27,6 +27,8 @@ julia> using GadgetReader
 julia> sim = GadgetSimulation(MOCK.dir; name="Box")
 Simulation: Box
 ```
+The directory can also be given as a path of [FilePathsBase.jl](https://github.com/rofinn/FilePathsBase.jl), such as
+`p"path/to/simulation"`, since the simulation converts it to a `String`.
 
 The defaults of the config describe the output of a cosmological simulation of OpenGadget3:
 - the files are in the format 2 ([`GadgetFormat2`](@ref)), in the file layout that [`SnapshotManager`](@ref)

@@ -1,7 +1,7 @@
 """
-    struct PoorMansTree{S<:CosmoReaderBase.AbstractCosmoSimulation,D} <: AbstractMergerTree{S}
-        simulation::S
-        dir::D
+    struct PoorMansTree <: AbstractMergerTree{GadgetSimulation}
+        simulation::GadgetSimulation
+        dir::String
         padding::Int
     end
 
@@ -10,17 +10,17 @@ directory `dir`, whose names have snapshot IDs with `padding` digits.
 
 Its nodes are [`PoorMansTreeNode`](@ref)s, which have no properties.
 """
-struct PoorMansTree{S<:CosmoReaderBase.AbstractCosmoSimulation,D} <: AbstractMergerTree{S}
-    simulation::S
-    dir::D
+struct PoorMansTree <: AbstractMergerTree{GadgetSimulation}
+    simulation::GadgetSimulation
+    dir::String
     padding::Int
 end
 
 """
-    struct PoorMansTreeNode{T<:PoorMansTree} <: AbstractSimulationMergerTreeNode
+    struct PoorMansTreeNode <: AbstractSimulationMergerTreeNode
         snapshotid::Int
         subhaloid::Int
-        tree::T
+        tree::PoorMansTree
     end
 
 Node of a [`PoorMansTree`](@ref): the subhalo with the 0-based ID `subhaloid` at the snapshot with the ID
@@ -28,10 +28,10 @@ Node of a [`PoorMansTree`](@ref): the subhalo with the 0-based ID `subhaloid` at
 
 Two nodes are equal if their trees are identical (`===`) and they have the same snapshot and subhalo ID.
 """
-struct PoorMansTreeNode{T<:PoorMansTree} <: AbstractSimulationMergerTreeNode
+struct PoorMansTreeNode <: AbstractSimulationMergerTreeNode
     snapshotid::Int
     subhaloid::Int
-    tree::T
+    tree::PoorMansTree
 end
 
 function Base.show(io::IO, mime::MIME"text/plain", t::PoorMansTree)
@@ -124,18 +124,17 @@ end
 
 # `verbose` is accepted like for the other managers; the tree is not read from files when it is created.
 function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::PoorMansTreeManager; verbose=false)
-    return _cached_tree(sim, manager) do
+    return _cached_tree(sim, (:poormanstree, manager)) do
+        dir = manager.dir
         CosmoReaderBase.has_tree(sim, manager) || throw(
             ArgumentError(
-                "there is no Poor Man's Tree, a file poormanstree, in " * (
-                    isnothing(manager.dir) ? "the directory auxdir of the config" :
-                    joinpath(sim.dir, manager.dir)
-                ),
+                "there is no Poor Man's Tree, a file poormanstree, in " *
+                (isnothing(dir) ? "the directory auxdir of the config" : joinpath(sim.dir, dir)),
             ),
         )
         config = CosmoReaderBase.get_config(sim)
         padding = something(manager.padding, _snapshot_padding(config.snapshot_manager))
-        return PoorMansTree(sim, _poormansdir(sim, manager), padding)
+        return PoorMansTree(sim, _poormansdir(sim, manager)::String, padding)
     end
 end
 

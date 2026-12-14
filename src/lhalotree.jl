@@ -1,6 +1,6 @@
 """
-    struct LHaloMergerTree{T<:LHaloTree,D} <: AbstractMergerTree{GadgetSimulation{D}}
-        simulation::GadgetSimulation{D}
+    struct LHaloMergerTree{T<:LHaloTree} <: AbstractMergerTree{GadgetSimulation}
+        simulation::GadgetSimulation
         lhalotree::T
         tree_config::PropertyConfig{Symbol}
     end
@@ -11,8 +11,8 @@ Merger tree of a simulation, read from the output of `L-HaloTree` with
 Its nodes are [`LHaloMergerTreeNode`](@ref)s. `tree_config` names the fields of the halo data of the nodes (see
 `LHaloTreeReader.LHaloNodeData`) and gives their units, see [`default_tree_config`](@ref).
 """
-struct LHaloMergerTree{T<:LHaloTree,D} <: AbstractMergerTree{GadgetSimulation{D}}
-    simulation::GadgetSimulation{D}
+struct LHaloMergerTree{T<:LHaloTree} <: AbstractMergerTree{GadgetSimulation}
+    simulation::GadgetSimulation
     lhalotree::T
     tree_config::PropertyConfig{Symbol}
 end
@@ -144,8 +144,11 @@ function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloTreeManag
 end
 
 
-CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose=false) =
-    _cached_tree(() -> _read_lhalotree(sim, manager; verbose), sim, manager)
+# The LHaloTree is cached for the directory of the manager, so that managers with other tree configs share it.
+function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose=false)
+    lhalotree = _cached_tree(() -> _read_lhalotree(sim, manager; verbose), sim, (:lhalotree, manager.dir))
+    return LHaloMergerTree(sim, lhalotree::LHaloTree, manager.tree_config)
+end
 
 function _read_lhalotree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose)
     dir = _treedir(sim, manager)
@@ -165,6 +168,5 @@ function _read_lhalotree(sim::GadgetSimulation, manager::LHaloTreeManager; verbo
             "but only merger trees in a single file are supported",
         ),
     )
-    lhalotree = read_tree(LHaloTree, joinpath(dir, only(files)); verbose)
-    return LHaloMergerTree(sim, lhalotree, manager.tree_config)
+    return read_tree(LHaloTree, joinpath(dir, only(files)); verbose)
 end

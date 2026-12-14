@@ -3,8 +3,8 @@
 
 Returns the `GadgetIO.HaloID` of the halo.
 
-The `HaloID` is taken from the halo if it was created with it, and otherwise found from the first indices of the halos in
-the subfind files, which are kept in the cache of the simulation.
+The `HaloID` is found from the first indices of the halos in the subfind files, which are kept in the cache of the
+simulation.
 
 # Examples
 ```jldoctest
@@ -12,8 +12,7 @@ julia> GadgetReader.get_haloid(Halo(get_snapshot(sim, 2), 1))
 GadgetIO.HaloID(0, 2)
 ```
 """
-get_haloid(halo::AbstractHalo{<:GadgetSnapshot}) =
-    haskey(halo.props, :haloid) ? halo.props[:haloid]::HaloID : _get_haloid(halo)
+get_haloid(halo::AbstractHalo{<:GadgetSnapshot}) = _get_haloid(halo)
 
 
 # The first indices of the halos and subhalos in the subfind files of the snapshot, which are kept in the cache of the
@@ -224,13 +223,13 @@ end
 # The `Halo` of the `GadgetIO.HaloID` in the snapshot. The halo ID has to be one of the snapshot: it is not checked
 # against the subfind output.
 function _get_halo(haloid::HaloID, s::GadgetSnapshot)
-    Halo(s, _get_halo_id(haloid, s), Dict{Symbol,Any}(:haloid => haloid))
+    Halo(s, _get_halo_id(haloid, s))
 end
 
 # The `Subhalo` of the `GadgetIO.HaloID` in the snapshot. The subhalo ID has to be one of the snapshot: it is not
 # checked against the subfind output.
 function _get_subhalo(haloid::HaloID, s::GadgetSnapshot)
-    Subhalo(s, _get_subhalo_id(haloid, s), Dict{Symbol,Any}(:haloid => haloid))
+    Subhalo(s, _get_subhalo_id(haloid, s))
 end
 
 
