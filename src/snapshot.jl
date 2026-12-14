@@ -127,10 +127,8 @@ function Base.show(io::IO, mime::MIME"text/plain", s::GadgetSnapshot)
         print(io, "particle and subfind data")
     elseif !isnothing(s.snapbase)
         print(io, "particle data")
-    elseif !isnothing(s.subbase)
-        print(io, "subfind data")
     else
-        print(io, "no data")
+        print(io, "subfind data")
     end
 end
 

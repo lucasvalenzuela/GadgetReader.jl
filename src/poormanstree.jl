@@ -133,7 +133,8 @@ function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::PoorMansTreeMa
             ),
         )
         config = CosmoReaderBase.get_config(sim)
-        padding = something(manager.padding, _snapshot_padding(config.snapshot_manager))
+        padding = manager.padding
+        isnothing(padding) && (padding = _snapshot_padding(config.snapshot_manager))
         return PoorMansTree(sim, _poormansdir(sim, manager)::String, padding)
     end
 end

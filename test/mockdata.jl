@@ -214,6 +214,107 @@ function write_mock_format1(dir, cat)
     return nothing
 end
 
+"""
+    write_mock_keyed_snapshot(dir; bits=2)
+
+Writes snapshot 0 of a centered simulation, with gas particles whose positions are in the box from `-L/2` to `L/2`
+for `L = MOCK_BOXSIZE`, into `dir/snapdir_000/snap_000.N`, together with the Peano-Hilbert key files of the
+particles. The keys are those of a grid of `2^bits` cells per dimension over the box shifted to the corner, from
+`0` to `L`, as OpenGadget3 writes them for centered simulations. Each cell has three particles, which are sorted by
+their keys; the first file has the particles of the first half of the keys. Returns the IDs and positions of the particles.
+"""
+function write_mock_keyed_snapshot(dir; bits=2)
+    snapdir = joinpath(dir, "snapdir_000")
+    mkpath(snapdir)
+    L = MOCK_BOXSIZE
+    ncells = 2^bits
+    # three particles in each cell, away from its borders
+    cells = [[i, j, k] for i in 0:(ncells - 1) for j in 0:(ncells - 1) for k in 0:(ncells - 1) for _ in 1:3]
+    n = length(cells)
+    fracs(m) = [0.2, 0.5, 0.8][mod1.(m .+ (0:2), 3)]
+    pos = Float32.(reduce(hcat, [(c .+ fracs(m)) .* (L / ncells) .- L / 2 for (m, c) in pairs(cells)]))
+    keys = [GadgetIO.peano_hilbert_key(bits, c...) for c in cells]
+    order = sortperm(keys)
+    pos = pos[:, order]
+    keys = keys[order]
+    ids = UInt32.(1:n)
+    nkeys = ncells^3
+    filekeys = [0:(nkeys ÷ 2 - 1), (nkeys ÷ 2):(nkeys - 1)]
+    info = [
+        InfoLine("POS", Float32, Int32(3), Int32[1, 0, 0, 0, 0, 0]),
+        InfoLine("ID", UInt32, Int32(1), Int32[1, 0, 0, 0, 0, 0]),
+    ]
+    keyinfo = [
+        InfoLine("KEY", UInt64, Int32(1), Int32[1, 0, 0, 0, 0, 0]),
+        InfoLine("NKEY", UInt32, Int32(1), Int32[1, 0, 0, 0, 0, 0]),
+        InfoLine("OKEY", UInt32, Int32(1), Int32[1, 0, 0, 0, 0, 0]),
+    ]
+    for (file, fkeys) in zip(0:1, filekeys)
+        inds = findall(in(fkeys), keys)
+        h = _mock_header(0.0, [length(inds), 0, 0, 0, 0, 0], [n, 0, 0, 0, 0, 0], 2)
+        filename = joinpath(snapdir, "snap_000.$file")
+        open(filename, "w") do f
+            write_header(f, h)
+            write_info_block(f, info)
+            write_block(f, pos[:, inds], "POS")
+            write_block(f, ids[inds], "ID")
+        end
+        # the keys of the file with their numbers of particles and the offsets of their first particles
+        filekeylist = unique(keys[inds])
+        nkey = UInt32[count(==(k), keys[inds]) for k in filekeylist]
+        okey = UInt32[findfirst(==(k), keys[inds]) - 1 for k in filekeylist]
+        # the header of a key file has the numbers of keys as npart, the corner of the domain as the first three
+        # masses and the factor from positions to cells as the fourth, and the bits of the keys as flag_feedback
+        kh = _mock_header(
+            0.0,
+            [length(filekeylist), 0, 0, 0, 0, 0],
+            [nkeys, 0, 0, 0, 0, 0],
+            2,
+            [0, 0, 0, ncells / L, 0, 0],
+        )
+        kh.flag_feedback = bits
+        open(filename * ".key", "w") do f
+            write_header(f, kh)
+            write_info_block(f, keyinfo)
+            write_block(f, UInt64.(filekeylist), "KEY")
+            write_block(f, nkey, "NKEY")
+            write_block(f, okey, "OKEY")
+        end
+    end
+    open(joinpath(snapdir, "snap_000.key.index"), "w") do f
+        write(f, Int32(2))
+        write(f, UInt64[first(k) for k in filekeys])
+        write(f, UInt64[last(k) for k in filekeys])
+        write(f, UInt32[0, 1])
+    end
+    return (; ids, pos)
+end
+
+"""
+    write_mock_format1_gas(dir, cat)
+
+Writes the gas and dark matter particles of the catalog in Gadget format 1 into the single file `snap_XXX` in `dir`,
+with the blocks of the default info lines of format 1 for a snapshot with gas, without star formation: POS, VEL, ID,
+MASS (of the gas, since the dark matter has its mass in the header), U, RHO, and HSML. The internal energies,
+densities, and smoothing lengths of the gas particles are `1:n`, `2 .* (1:n)`, and `3 .* (1:n)`.
+"""
+function write_mock_format1_gas(dir, cat)
+    (; gas, dm) = cat
+    ng, nd = length(gas.id), length(dm.id)
+    h = _mock_header(cat.z, [ng, nd, 0, 0, 0, 0], [ng, nd, 0, 0, 0, 0], 1, [0, MOCK_DM_MASS, 0, 0, 0, 0])
+    open(joinpath(dir, "snap_$(lpad(cat.snap, 3, '0'))"), "w") do f
+        write_header(f, h; snap_format=1)
+        write_block(f, hcat(gas.pos, dm.pos); snap_format=1)
+        write_block(f, hcat(gas.vel, dm.vel); snap_format=1)
+        write_block(f, vcat(gas.id, dm.id); snap_format=1)
+        write_block(f, gas.mass; snap_format=1)
+        for factor in 1:3
+            write_block(f, Float32.(factor .* (1:ng)); snap_format=1)
+        end
+    end
+    return nothing
+end
+
 # The indices of the particles of a type in the snapshot file `file`, which holds every `MOCK_NSNAPFILES`th particle.
 mock_snapfile_indices(n, file) = (file + 1):MOCK_NSNAPFILES:n
 

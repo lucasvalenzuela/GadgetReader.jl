@@ -23,6 +23,9 @@ function mock_copy(names...)
     return dir
 end
 
+# A snapshot manager without the padding of the snapshot IDs.
+struct OtherSnapshotManager <: GR.AbstractSnapshotManager end
+
 # The masses of the dark matter particles are in the header; they are read in the testset "Masses from the header".
 const TYPEPROPS = [:gas => [:id, :pos, :vel, :mass], :dm => [:id, :pos, :vel]]
 
@@ -643,6 +646,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test issetequal(CRB.property_identifiers(is, :pos), [:pos, :Coordinates])
             @test CRB.property_identifiers(is, :foo) == [:foo]
             @test CRB.property_identifiers(is, :pos, Halo) == [:pos]
+            CRB.ConfigManager.add_identifier!(config.halo_config, "GPOS", :GroupPos)
+            CRB.ConfigManager.add_identifier!(config.subhalo_config, "SPOS", :SubhaloPos)
+            @test issetequal(CRB.property_identifiers(is, :pos, Halo), [:pos, :GroupPos])
+            @test issetequal(CRB.property_identifiers(is, :pos, Subhalo), [:pos, :SubhaloPos])
             ipc = read_particles(
                 is,
                 [:gas => [:Coordinates, :id]],
@@ -669,6 +676,56 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             pc = CRB.read_particles_in_cuboid(s, TYPEPROPS, lower2, upper2; use_keys=false)
             @test issetequal(pc[:gas][:id], expected2)
             @test all(lower2[1] - 1e-3 .<= pc[:gas][:pos][1, :] .<= upper2[1] + 1e-3)
+
+            # in a box that is not periodic, the positions are shifted to the center without wrapping
+            nsim = GadgetSimulation(GadgetReaderConfig(CRB.get_config(sim); isperiodic=false), MOCK.dir)
+            ns = get_snapshot(nsim, 1)
+            pc = CRB.read_particles_in_cuboid(
+                ns,
+                TYPEPROPS,
+                lower,
+                upper;
+                use_keys=false,
+                shift_to_center=true,
+            )
+            @test issetequal(pc[:gas][:id], expected)
+            for (j, id) in pairs(pc[:gas][:id])
+                k = findfirst(==(id), cat.gas.id)
+                @test pc[:gas][:pos][:, j] ≈ cat.gas.pos[:, k] .* f.pos .- (lower .+ upper) ./ 2
+            end
+        end
+
+        @testset "Particles in a cuboid with key files" begin
+            dir = mktempdir()
+            keyed = Logging.with_logger(Logging.NullLogger()) do
+                return write_mock_keyed_snapshot(dir)
+            end
+            ksim = mock_simulation(dir; centered=true)
+            ks = get_snapshot(ksim, 0)
+            # the cuboid is in the cell from -L/2 to -L/4 in x and from -L/4 to 0 in y and z, whose particles are read
+            L = MOCK_BOXSIZE
+            lower, upper = [-0.48L, -0.24L, -0.24L], [-0.27L, -0.01L, -0.01L]
+            incell(pos) = -L / 2 <= pos[1] < -L / 4 && all(-L / 4 .<= pos[2:3] .< 0)
+            expected = keyed.ids[[incell(keyed.pos[:, i]) for i in eachindex(keyed.ids)]]
+            @test !isempty(expected)
+            for use_keys in (nothing, true)
+                pc = CRB.read_particles_in_cuboid(
+                    ks,
+                    [:gas => [:id, :pos]],
+                    lower,
+                    upper;
+                    units=:sim,
+                    use_keys,
+                )
+                @test issetequal(pc[:gas][:id], expected)
+            end
+            # without the key files, only the particles in the cuboid are read
+            insidecuboid(pos) = all(lower .<= pos .<= upper)
+            pc = CRB.read_particles_in_cuboid(ks, [:gas => [:id]], lower, upper; units=:sim, use_keys=false)
+            @test issetequal(
+                pc[:gas][:id],
+                keyed.ids[[insidecuboid(keyed.pos[:, i]) for i in eachindex(keyed.ids)]],
+            )
         end
 
         @testset "Gadget format 1" begin
@@ -678,6 +735,30 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 return write_mock_format1(dir, c)
             end
             fsim = mock_simulation(dir; format=GadgetFormat1())
+            # the default info lines of snapshots with gas
+            h = read_header(joinpath(dir, "snap_000"))
+            h.nall[1] = 1
+            h.flag_sfr = 1
+            h.flag_stellarage = 1
+            blocknames(args...) = [line.block_name for line in GR._get_default_infolines_format1(h, args...)]
+            @test blocknames(false, false, false) ==
+                  ["POS", "VEL", "ID", "MASS", "U", "RHO", "HSML", "SFR", "AGE"]
+            @test blocknames(false, true, true) ==
+                  ["POS", "VEL", "ID", "MASS", "U", "RHO", "NE", "NH", "HSML", "SFR", "AGE", "BHMA", "BHMD"]
+            @test blocknames(true, true, true) == ["POS", "VEL", "ID", "MASS", "U"]
+            gdir = mktempdir()
+            Logging.with_logger(Logging.NullLogger()) do
+                return write_mock_format1_gas(gdir, c)
+            end
+            gs = get_snapshot(GadgetSimulation(gdir; format=GadgetFormat1()), 0)
+            ng = length(c.gas.id)
+            gpc = read_particles(gs, [:gas => [:id, :mass, :u, :rho, :hsml], :dm => [:id]]; units=:sim)
+            @test gpc[:gas][:id] == c.gas.id
+            @test gpc[:gas][:mass] == c.gas.mass
+            @test gpc[:gas][:u] == 1:ng
+            @test gpc[:gas][:rho] == 2 .* (1:ng)
+            @test gpc[:gas][:hsml] == 3 .* (1:ng)
+            @test gpc[:dm][:id] == c.dm.id
             fs = get_snapshot(fsim, 0)
             @test issetequal(
                 [row.prop for row in particle_properties(fs) if row.available],
@@ -1339,6 +1420,13 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test_throws "there is no Poor Man's Tree, a file poormanstree, in $(joinpath(MOCK.dir, "pmt"))" get_tree(
                 pnsim,
             )
+            # the padding of the snapshot IDs is the one of the snapshot manager only for a SnapshotManager
+            osim = mock_simulation(MOCK.dir; auxdir=MOCK.pmtdir, snapshot_manager=OtherSnapshotManager())
+            @test_throws "the padding of the snapshot IDs of the Poor Man's Tree is the one of the snapshot manager only for a SnapshotManager; pass it to the PoorMansTreeManager" get_tree(
+                osim,
+                GR.PoorMansTreeManager(),
+            )
+            @test get_tree(osim, GR.PoorMansTreeManager(; padding=3)).padding == 3
         end
 
         @testset "Simulations without merger trees" begin
