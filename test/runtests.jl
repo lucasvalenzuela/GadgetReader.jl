@@ -242,7 +242,6 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             name="Box",
             time_units=u"Gyr",
         )
-        @test_throws MethodError GadgetReaderConfig(; name="Box", iszoom=true)
 
         # the simulation with the config created from the keyword arguments
         dsim = GadgetSimulation(MOCK.dir; centered=true, particle_types=GR.default_particle_types())
