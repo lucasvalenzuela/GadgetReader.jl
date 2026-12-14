@@ -28,10 +28,12 @@ Manager of the merger tree of a simulation in the output of L-HaloTree, which is
 
 This type is not exported; it is accessible as `GadgetReader.LHaloTreeManager`.
 
-`tree_config` names the fields of the halo data of the nodes and gives their units, see [`default_tree_config`](@ref).
-The tree files `trees_<snapnum>.<filenr>` are in the directory `dir`, which is relative to the directory of the
-simulation unless it is an absolute path. For `dir=nothing`, they are in `treedata` or, if that does not exist, in
-`treedata.orig` in the directory of the simulation.
+# Keyword arguments
+- `tree_config::PropertyConfig{Symbol}=default_tree_config()`: names the fields of the halo data of the nodes and
+  gives their units, see [`default_tree_config`](@ref)
+- `dir=nothing`: the directory of the tree files `trees_<snapnum>.<filenr>`, which is relative to the directory of
+  the simulation unless it is an absolute path; for `dir=nothing`, `treedata` or, if that does not exist,
+  `treedata.orig` in the directory of the simulation
 
 # Examples
 ```jldoctest
@@ -56,10 +58,13 @@ Manager of the Poor Man's Tree of a simulation, whose files are created by `Poor
 
 This type is not exported; it is accessible as `GadgetReader.PoorMansTreeManager`.
 
-The files of the tree are in the directory `dir`, which is relative to the directory of the simulation unless it is
-an absolute path, or for `dir=nothing` in the directory `auxdir` of the config. The directory holds a file
-`poormanstree`. `padding` is the number of digits of the snapshot IDs in the names of the files, which for
-`padding=nothing` is the one of the [`SnapshotManager`](@ref) of the config.
+The directory of the tree holds a file `poormanstree`.
+
+# Keyword arguments
+- `dir=nothing`: the directory of the files of the tree, which is relative to the directory of the simulation unless
+  it is an absolute path; for `dir=nothing`, the directory `auxdir` of the config
+- `padding::Union{Nothing,Int}=nothing`: the number of digits of the snapshot IDs in the names of the files; for
+  `padding=nothing`, the one of the [`SnapshotManager`](@ref) of the config
 
 # Examples
 ```jldoctest
@@ -87,14 +92,17 @@ PoorMansTreeManager(; dir=nothing, padding=nothing) = PoorMansTreeManager(dir, p
 """
     LHaloOrPoorMansTreeManager(; lhalotree_manager=LHaloTreeManager(), poormanstree_manager=PoorMansTreeManager())
 
-Manager of both the merger tree of L-HaloTree and the Poor Man's Tree, which uses the managers `lhalotree_manager`
-and `poormanstree_manager`.
+Manager of both the merger tree of L-HaloTree and the Poor Man's Tree.
 
 This type is not exported; it is accessible as `GadgetReader.LHaloOrPoorMansTreeManager`.
 
 Both [`CosmoReaderBase.has_tree`](@ref) and [`CosmoReaderBase.get_tree`](@ref) take a keyword argument `type`:
 `type=nothing` uses the Poor Man's Tree if it exists and else the tree of L-HaloTree, and `type=:poormanstree` or
 `type=:lhalotree` uses that tree. This keyword argument can be passed to all the functions that traverse the tree.
+
+# Keyword arguments
+- `lhalotree_manager::LHaloTreeManager=LHaloTreeManager()`: the manager of the merger tree of L-HaloTree
+- `poormanstree_manager::PoorMansTreeManager=PoorMansTreeManager()`: the manager of the Poor Man's Tree
 
 # Examples
 ```jldoctest

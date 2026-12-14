@@ -4,6 +4,10 @@
 Returns whether the manager finds a merger tree of the simulation. `has_tree(sim)` uses the manager of the config of
 the simulation.
 
+# Keyword arguments
+- `type=nothing`: for an [`LHaloOrPoorMansTreeManager`](@ref), the tree that is looked for, `nothing` for either
+  tree, `:poormanstree`, or `:lhalotree`
+
 # Examples
 ```jldoctest
 julia> has_tree(sim, GadgetReader.PoorMansTreeManager())
@@ -18,6 +22,11 @@ CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager)
 Returns the merger tree of the simulation that the manager finds. `get_tree(sim)` uses the manager of the config of
 the simulation. The files of the tree are read once and then taken from the cache of the simulation, also for other
 manager objects with the same directory.
+
+# Keyword arguments
+- `verbose::Bool=false`: whether LHaloTreeReader prints what it reads, for the merger tree of L-HaloTree
+- `type=nothing`: for an [`LHaloOrPoorMansTreeManager`](@ref), the tree that is returned: for `nothing`, the Poor
+  Man's Tree if it exists and else the tree of L-HaloTree; `:poormanstree` or `:lhalotree` for that tree
 
 # Examples
 ```jldoctest

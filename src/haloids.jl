@@ -239,8 +239,7 @@ end
 
 Writes the first indices of the subfind files of all snapshots of the simulation, the 0-based IDs of the first halo
 and subhalo in each subfind file, into the files `first_indices_halos` and `first_indices_subhalos` in the directory
-`dir`, by default the directory `auxdir` of the config, which is created if it does not exist. `verbose` logs the
-snapshots as they are read.
+`dir`, by default the directory `auxdir` of the config, which is created if it does not exist.
 
 The first indices give the subfind file of a halo or subhalo from its ID. Without these files, they are found from
 the headers of the subfind files, which are read when the first halo of a snapshot is looked up: this takes long
@@ -262,6 +261,9 @@ close(io)
 snap, subfile = 10, 4
 fi_halos[snap + 1, subfile + 1]
 ```
+
+# Keyword arguments
+- `verbose::Bool=true`: whether the snapshots are logged as they are read
 
 # Examples
 ```jldoctest

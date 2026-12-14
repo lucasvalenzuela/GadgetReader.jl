@@ -117,7 +117,7 @@ number of digits of the snapshot IDs, which are padded with zeros.
 
 This type is not exported; it is accessible as `GadgetReader.SnapshotManager`.
 
-The files of snapshot 144 are either in directories,
+With the default keyword arguments, the files of snapshot 144 are either in directories,
 ```
 ├── snapdir_144
 │   ├── snap_144.0
@@ -130,6 +130,13 @@ The files of snapshot 144 are either in directories,
 ```
 or in the single files `snapdir_144/snap_144` and `groups_144/sub_144`. The particle data can also be in the single
 file `snap_144` without a directory.
+
+# Keyword arguments
+- `snapdirprefix::String="snapdir_"`: the prefix of the directories of the particle files
+- `snapprefix::String="snap_"`: the prefix of the particle files
+- `subdirprefix::String="groups_"`: the prefix of the directories of the subfind files
+- `subprefix::String="sub_"`: the prefix of the subfind files
+- `padding::Int=3`: the number of digits of the snapshot IDs
 
 # Examples
 ```jldoctest

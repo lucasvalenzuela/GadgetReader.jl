@@ -3,11 +3,14 @@
     GadgetSimulation(dir; name=basename(normpath(string(dir))), kwargs...)
 
 A Gadget simulation in the directory `dir`, a [`CosmoSimulation`](@extref CosmoReaderBase.CosmoSimulation). The
-second method creates the config with the keyword arguments of [`GadgetReaderConfig`](@ref), whose name is by default
-the name of the directory.
+second method creates the config with the keyword arguments of [`GadgetReaderConfig`](@ref).
 
 The simulation holds the directory as a `String`, so `dir` can be any path that converts to a `String`, such as the
 paths of FilePathsBase.
+
+# Keyword arguments
+- `name=basename(normpath(string(dir)))`: the name of the simulation, by default the name of the directory
+- the other keyword arguments of [`GadgetReaderConfig`](@ref)
 
 # Examples
 ```jldoctest

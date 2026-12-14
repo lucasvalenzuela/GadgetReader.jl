@@ -267,7 +267,8 @@ A block that is requested under several identifiers is read once and returned un
 - `files=nothing`: the files `.0`, `.1`, … of the snapshot that are read: for an integer `n`, the first `n` files
   `0:(n-1)`, or at most all files; for a collection of integers, these files. The files are read one after the other,
   which takes longer than reading the whole snapshot if most of the files are read.
-- `units`, `unitful`, `verbose`: as defined by [`read_particles`](@extref CosmoReaderBase.read_particles)
+- `units::Symbol=:physical`, `unitful::Bool=false`, `verbose::Bool=false`: as defined by
+  [`read_particles`](@extref CosmoReaderBase.read_particles)
 
 # Examples
 ```jldoctest

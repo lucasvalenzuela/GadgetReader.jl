@@ -68,13 +68,14 @@ function CosmoReaderBase.read_particle_ids(halo::Subhalo{<:GadgetSnapshot}; verb
 end
 
 """
-    CosmoReaderBase.read_prop(halo::AbstractHalo{<:GadgetSnapshot}, block::AbstractString; units=:sim, unitful=false)
+    CosmoReaderBase.read_prop(halo::AbstractHalo{<:GadgetSnapshot}, block::AbstractString; kwargs...)
 
 Returns the value of the block of the subfind output of the halo in simulation units, also for blocks that the
-config of the halos or subhalos does not have. The units of the block are not known, so `units` has to be `:sim` and
-`unitful` has to be `false`. The value is not cached.
+config of the halos or subhalos does not have. The value is not cached.
 
 # Keyword arguments
+- `units::Symbol=:sim`: has to be `:sim`, since the units of the block are not known
+- `unitful::Bool=false`: has to be `false`
 - `verbose::Bool=false`: whether GadgetIO prints what it reads
 
 # Examples

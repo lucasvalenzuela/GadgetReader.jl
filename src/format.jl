@@ -23,12 +23,16 @@ abstract type AbstractGadgetFormat end
 
 Gadget format 1, whose files have no info block that lists their blocks.
 
-`infolines` are the info lines of the blocks in the files. For `infolines=nothing`, the default info lines of format 1
-are determined from the other fields:
+The blocks in the files are given by their info lines `infolines` or, for `infolines=nothing`, by the default info
+lines of format 1 in the order of Gadget, which are determined from the header and the other keyword arguments. The
+files are not checked against these info lines, so the keyword arguments have to describe the files.
 
-- `is_inifile`: whether the files are initial conditions
-- `has_chem`: whether the simulation was run with chemistry (blocks `NE` and `NH`)
-- `has_bh`: whether the simulation was run with black holes (blocks `BHMA` and `BHMD`)
+# Keyword arguments
+- `infolines::Union{Nothing,Vector{InfoLine}}=nothing`: the `GadgetIO.InfoLine`s of the blocks in the files, or
+  `nothing` for the default info lines
+- `is_inifile::Bool=false`: whether the files are initial conditions, which have no blocks after `U`
+- `has_chem::Bool=false`: whether the files have the blocks `NE` and `NH` of chemistry
+- `has_bh::Bool=false`: whether the files have the blocks `BHMA` and `BHMD` of black holes
 
 See [GadgetIO.jl](https://ludwigboess.github.io/GadgetIO.jl/stable/read_snapshots/#Read-Snapshot-Data) for more
 details.
