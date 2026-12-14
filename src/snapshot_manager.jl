@@ -34,7 +34,8 @@ julia> GadgetReader.subbase(::RootSnapshotManager, dir, id::Integer) = nothing
 julia> dir = mktempdir();
 
 julia> for i in 0:1
-           cp(joinpath(MOCK.dir, "snapdir_002", "snap_002.\$i"), joinpath(dir, "snapshot_002.\$i"))
+           file = joinpath(CosmoReaderBase.get_dir(sim), "snapdir_002", "snap_002.\$i")
+           cp(file, joinpath(dir, "snapshot_002.\$i"))
        end
 
 julia> rootsim = GadgetSimulation(dir; snapshot_manager=RootSnapshotManager());
@@ -74,9 +75,11 @@ Returns the path of the particle files of the snapshot `id` in the directory `di
 
 # Examples
 ```jldoctest
-julia> base = GadgetReader.snapbase(GadgetReader.SnapshotManager(), MOCK.dir, 2);
+julia> dir = CosmoReaderBase.get_dir(sim);
 
-julia> relpath(base, MOCK.dir)
+julia> base = GadgetReader.snapbase(GadgetReader.SnapshotManager(), dir, 2);
+
+julia> relpath(base, dir)
 "snapdir_002/snap_002"
 ```
 """
@@ -90,12 +93,14 @@ Returns the path of the subfind files of the snapshot `id` in the directory `dir
 
 # Examples
 ```jldoctest
-julia> base = GadgetReader.subbase(GadgetReader.SnapshotManager(), MOCK.dir, 2);
+julia> dir = CosmoReaderBase.get_dir(sim);
 
-julia> relpath(base, MOCK.dir)
+julia> base = GadgetReader.subbase(GadgetReader.SnapshotManager(), dir, 2);
+
+julia> relpath(base, dir)
 "groups_002/sub_002"
 
-julia> GadgetReader.subbase(GadgetReader.SnapshotManager(), MOCK.dir, 4) === nothing
+julia> GadgetReader.subbase(GadgetReader.SnapshotManager(), dir, 4) === nothing
 true
 ```
 """

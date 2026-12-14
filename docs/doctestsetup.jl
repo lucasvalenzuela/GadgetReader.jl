@@ -7,6 +7,9 @@ module GadgetReaderDocs
 using GadgetReader
 include(joinpath(@__DIR__, "..", "test", "mockdata.jl"))
 const MOCK = write_mockdata(mktempdir())
+
+# The simulation `sim` of the doctests on the docs pages.
+docs_simulation() = GadgetSimulation(MOCK.dir; name="Box")
 end
 
 DocMeta.setdocmeta!(
@@ -14,8 +17,7 @@ DocMeta.setdocmeta!(
     :DocTestSetup,
     quote
         using GadgetReader
-        using Main.GadgetReaderDocs: MOCK, mock_simulation
-        sim = mock_simulation(MOCK.dir)
+        sim = Main.GadgetReaderDocs.mock_simulation(Main.GadgetReaderDocs.MOCK.dir)
     end;
     recursive=true,
 )

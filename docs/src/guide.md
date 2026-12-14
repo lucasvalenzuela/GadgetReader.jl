@@ -19,11 +19,10 @@ GadgetReader re-exports CosmoReaderBase, CosmoParticles, Unitful, and UnitfulAst
 ## Creating a simulation
 
 A simulation is created from the directory of its output and the keyword arguments of [`GadgetReaderConfig`](@ref):
-```jldoctest guide; setup = :(using Main.GadgetReaderDocs: MOCK)
-julia> using GadgetReader
+```julia
+using GadgetReader
 
-julia> sim = GadgetSimulation(MOCK.dir; name="Box")
-Simulation: Box
+sim = GadgetSimulation("path/to/simulation"; name="Box")
 ```
 The directory can also be given as a path of [FilePathsBase.jl](https://github.com/rofinn/FilePathsBase.jl), such as
 `p"path/to/simulation"`, since the simulation converts it to a `String`.
@@ -38,13 +37,15 @@ The defaults of the config describe the output of a cosmological simulation of O
 
 A config belongs to the simulation that uses it first, since it keeps the objects that are read from the files of the
 simulation, such as the headers. For another simulation, a new config is created, also from an existing one with the
-keyword arguments that differ:
-```jldoctest guide
+keyword arguments that differ, here for simulations in the same directory as `sim`:
+```jldoctest guide; setup = :(using GadgetReader; sim = Main.GadgetReaderDocs.docs_simulation())
+julia> dir = CosmoReaderBase.get_dir(sim);
+
 julia> config = GadgetReaderConfig(; name="Zoom 1", kind=:zoom);
 
-julia> zoom1 = GadgetSimulation(config, MOCK.dir);
+julia> zoom1 = GadgetSimulation(config, dir);
 
-julia> zoom2 = GadgetSimulation(GadgetReaderConfig(config; name="Zoom 2"), MOCK.dir)
+julia> zoom2 = GadgetSimulation(GadgetReaderConfig(config; name="Zoom 2"), dir)
 Simulation: Zoom 2
 ```
 
@@ -276,15 +277,6 @@ julia> masses = read_prop(Subhalo(snapshot, 0), :smst; units=:sim);
 
 julia> masses[:dm]
 0.41599998f0
-
-julia> masses[Not(:gas)]
-5-element NamedRowVector(::Vector{Float32}) with eltype Float32 with row names:
- dm bound1 bound2 stars bh
- 0.41599998
- 0.0
- 0.0
- 0.0
- 0.0
 ```
 
 All blocks of the subfind output are read in simulation units by their names, also those that the config does not

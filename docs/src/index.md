@@ -39,14 +39,14 @@ Pkg.add("GadgetReader")
 A simulation is created from its directory. The keyword arguments of [`GadgetReaderConfig`](@ref) describe the
 output, with defaults for OpenGadget3. The functions of `CosmoReaderBase.jl` then return its snapshots and read their
 particles and halos, by default in physical units:
-```jldoctest; setup = :(using Main.GadgetReaderDocs: MOCK)
-julia> using GadgetReader
+```julia
+using GadgetReader
 
-julia> sim = GadgetSimulation(MOCK.dir; name="Mock")
-Simulation: Mock
-
+sim = GadgetSimulation("path/to/simulation"; name="Box")
+```
+```jldoctest; setup = :(using GadgetReader; sim = Main.GadgetReaderDocs.docs_simulation())
 julia> snapshot = get_snapshot(sim, 2)
-Snapshot 2 of Mock at z=1.0
+Snapshot 2 of Box at z=1.0
  available: particle and subfind data
 
 julia> typeprops = [:gas => [:id, :pos, :mass]];  # pairs of a particle type and its properties

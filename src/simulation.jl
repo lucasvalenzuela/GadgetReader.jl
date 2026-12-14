@@ -11,10 +11,10 @@ paths of FilePathsBase.
 
 # Examples
 ```jldoctest
-julia> sim = GadgetSimulation(MOCK.dir; name="Mock", centered=true)
-Simulation: Mock
+julia> centeredsim = GadgetSimulation(CosmoReaderBase.get_dir(sim); name="Centered", centered=true)
+Simulation: Centered
 
-julia> first(boxcorners(sim))
+julia> first(boxcorners(centeredsim))
 3-element Vector{Float64}:
  -714.2857142857143
  -714.2857142857143
