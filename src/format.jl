@@ -3,6 +3,8 @@
 
 Abstract type of the formats of the output of Gadget, [`GadgetFormat1`](@ref) and [`GadgetFormat2`](@ref).
 
+This type is not exported; it is accessible as `GadgetReader.AbstractGadgetFormat`.
+
 # Examples
 ```jldoctest
 julia> GadgetFormat2() isa GadgetReader.AbstractGadgetFormat

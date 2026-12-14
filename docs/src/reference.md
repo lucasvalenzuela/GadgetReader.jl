@@ -19,13 +19,13 @@ CosmoReaderBase.read_particles(::GadgetSnapshot)
 CosmoReaderBase.read_prop(::AbstractHalo{<:GadgetSnapshot}, ::AbstractString)
 CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager)
 CosmoReaderBase.get_tree(::GadgetSimulation, ::AbstractMergerTreeManager)
-default_particle_types
-default_particle_config
-default_halo_config
-default_subhalo_config
-default_tree_config
-default_subfind_block_alternatives
-default_time_units
+GadgetReader.default_particle_types
+GadgetReader.default_particle_config
+GadgetReader.default_halo_config
+GadgetReader.default_subhalo_config
+GadgetReader.default_tree_config
+GadgetReader.default_subfind_block_alternatives
+GadgetReader.default_time_units
 SnapshotManager
 LHaloTreeManager
 PoorMansTreeManager
@@ -34,9 +34,9 @@ LHaloMergerTree
 LHaloMergerTreeNode
 PoorMansTree
 PoorMansTreeNode
-get_haloid
-write_first_indices
-clear_cache!
+GadgetReader.get_haloid
+GadgetReader.write_first_indices
+GadgetReader.clear_cache!
 ```
 
 
@@ -46,9 +46,9 @@ These are the interfaces of the snapshot managers, the merger tree managers, and
 
 ```@docs
 AbstractSnapshotManager
-snapshot_ids
-snapbase
-subbase
+GadgetReader.snapshot_ids
+GadgetReader.snapbase
+GadgetReader.subbase
 AbstractMergerTreeManager
 AbstractGadgetFormat
 ```

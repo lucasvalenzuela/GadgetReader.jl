@@ -36,7 +36,7 @@ _type_rownames(kind) =
 # The internal unit of time is the internal unit of length divided by the one of velocity, (kpc/h) / (km/s), and
 # 1 kpc / (km/s) = 0.9777922216807892 Gyr, as `ustrip(u"Gyr", 1u"kpc" / 1u"km/s")` gives.
 """
-    default_time_units()
+    GadgetReader.default_time_units()
 
 Returns the units of the time of non-cosmological simulations in the header of OpenGadget3, `kpc / (km/s) / h`, as
 the conversion factor to Gyr and the unit.
@@ -52,7 +52,7 @@ julia> f((; h0=1.0, z=0.0)), unit
 default_time_units() = (p -> 0.9777922216807892 / p.h0, u"Gyr")
 
 """
-    default_subfind_block_alternatives()
+    GadgetReader.default_subfind_block_alternatives()
 
 Returns the blocks of the subfind output of OpenGadget3 that are called differently depending on how it was
 compiled, as the names of the blocks in [`default_halo_config`](@ref) and their other names. With `SO_BAR_INFO`,
@@ -73,7 +73,7 @@ default_subfind_block_alternatives() = Dict{String,Vector{String}}(
 )
 
 """
-    default_particle_types(kind::Symbol=:cosmological)
+    GadgetReader.default_particle_types(kind::Symbol=:cosmological)
 
 Returns the particle types of OpenGadget3 for the kind of simulation:
 - `:cosmological`: `:gas` (type 0), `:dm` (1), `:stars` (4), and `:bh` (5);
@@ -108,7 +108,7 @@ function default_particle_types(kind::Symbol=:cosmological)
 end
 
 """
-    default_particle_config()
+    GadgetReader.default_particle_config()
 
 Returns the configuration of the blocks of the particles in the output of OpenGadget3.
 
@@ -175,7 +175,7 @@ function default_particle_config()
 end
 
 """
-    default_halo_config()
+    GadgetReader.default_halo_config()
 
 Returns the configuration of the blocks of the halos in the subfind output of OpenGadget3.
 
@@ -276,7 +276,7 @@ function default_halo_config()
 end
 
 """
-    default_subhalo_config(kind::Symbol=:cosmological)
+    GadgetReader.default_subhalo_config(kind::Symbol=:cosmological)
 
 Returns the configuration of the blocks of the subhalos in the subfind output of OpenGadget3 for the kind of
 simulation, `:cosmological`, `:zoom`, or `:isolated`, which sets the row names of the masses by particle type.
@@ -404,7 +404,7 @@ function default_subhalo_config(kind::Symbol=:cosmological)
 end
 
 """
-    default_tree_config(halo_config=default_halo_config(); m_mean200=:m200, m_crit200=:mcri, m_tophat=:mtop)
+    GadgetReader.default_tree_config(halo_config=default_halo_config(); m_mean200=:m200, m_crit200=:mcri, m_tophat=:mtop)
 
 Returns the configuration of the fields of the halo data of the nodes of the merger trees of L-HaloTree, see
 `LHaloTreeReader.LHaloNodeData`. The fields have the units of the corresponding blocks of the subhalos in the subfind

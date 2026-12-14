@@ -127,7 +127,7 @@ function _auxdir(sim::GadgetSimulation)
 end
 
 """
-    clear_cache!(sim::GadgetSimulation)
+    GadgetReader.clear_cache!(sim::GadgetSimulation)
 
 Removes the objects of the simulation that are kept in memory once they are read from the files, such as headers and
 merger trees, so that they are read again when they are next needed. Returns the simulation.

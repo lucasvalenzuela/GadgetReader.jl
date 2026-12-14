@@ -1,5 +1,5 @@
 """
-    get_haloid(halo::AbstractHalo{<:GadgetSnapshot})
+    GadgetReader.get_haloid(halo::AbstractHalo{<:GadgetSnapshot})
 
 Returns the `GadgetIO.HaloID` of the halo.
 
@@ -234,8 +234,8 @@ end
 
 
 """
-    write_first_indices(sim::GadgetSimulation; verbose::Bool=true)
-    write_first_indices(sim::GadgetSimulation, dir; verbose::Bool=true)
+    GadgetReader.write_first_indices(sim::GadgetSimulation; verbose::Bool=true)
+    GadgetReader.write_first_indices(sim::GadgetSimulation, dir; verbose::Bool=true)
 
 Writes the first indices of the subfind files of all snapshots of the simulation, the 0-based IDs of the first halo
 and subhalo in each subfind file, into the files `first_indices_halos` and `first_indices_subhalos` in the directory

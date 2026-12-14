@@ -8,6 +8,8 @@
 Merger tree of a simulation, read from the output of `L-HaloTree` with
 [LHaloTreeReader](https://github.com/lucasvalenzuela/LHaloTreeReader.jl).
 
+This type is not exported; it is accessible as `GadgetReader.LHaloMergerTree`.
+
 Its nodes are [`LHaloMergerTreeNode`](@ref)s. `tree_config` names the fields of the halo data of the nodes (see
 `LHaloTreeReader.LHaloNodeData`) and gives their units, see [`default_tree_config`](@ref).
 """
@@ -22,6 +24,8 @@ end
 
 Node of an [`LHaloMergerTree`](@ref): a `CosmoReaderBase.SimulationMergerTreeNode` that wraps an
 `LHaloTreeReader.LHaloNode` of the tree.
+
+This type is not exported; it is accessible as `GadgetReader.LHaloMergerTreeNode`.
 
 The node identifies its subhalo by the number of the file of the subfind output and the 0-based index of the
 subhalo in that file, `filenr` and `subhalo_index`.

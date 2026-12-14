@@ -8,6 +8,8 @@
 Poor Man's Tree of a simulation: the merger tree of the subhalos in the files created by `PoorMansTrees.jl` in the
 directory `dir`, whose names have snapshot IDs with `padding` digits.
 
+This type is not exported; it is accessible as `GadgetReader.PoorMansTree`.
+
 Its nodes are [`PoorMansTreeNode`](@ref)s, which have no properties.
 """
 struct PoorMansTree <: AbstractMergerTree{GadgetSimulation}
@@ -25,6 +27,8 @@ end
 
 Node of a [`PoorMansTree`](@ref): the subhalo with the 0-based ID `subhaloid` at the snapshot with the ID
 `snapshotid`.
+
+This type is not exported; it is accessible as `GadgetReader.PoorMansTreeNode`.
 
 Two nodes are equal if their trees are identical (`===`) and they have the same snapshot and subhalo ID.
 """

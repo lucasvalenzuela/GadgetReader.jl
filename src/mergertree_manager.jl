@@ -3,6 +3,8 @@
 
 Abstract type of the managers that find and read the merger trees of a [`GadgetSimulation`](@ref).
 
+This type is not exported; it is accessible as `GadgetReader.AbstractMergerTreeManager`.
+
 Subtypes implement the methods
 - [`has_tree(sim::GadgetSimulation, manager)`](@ref CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager))
 - [`get_tree(sim::GadgetSimulation, manager)`](@ref CosmoReaderBase.get_tree(::GadgetSimulation, ::AbstractMergerTreeManager))
@@ -23,6 +25,8 @@ abstract type AbstractMergerTreeManager end
 
 Manager of the merger tree of a simulation in the output of L-HaloTree, which is read with
 [LHaloTreeReader](https://github.com/lucasvalenzuela/LHaloTreeReader.jl).
+
+This type is not exported; it is accessible as `GadgetReader.LHaloTreeManager`.
 
 `tree_config` names the fields of the halo data of the nodes and gives their units, see [`default_tree_config`](@ref).
 The tree files `trees_<snapnum>.<filenr>` are in the directory `dir`, which is relative to the directory of the
@@ -49,6 +53,8 @@ LHaloTreeManager(; tree_config=default_tree_config(), dir=nothing) = LHaloTreeMa
     PoorMansTreeManager(; dir=nothing, padding=nothing)
 
 Manager of the Poor Man's Tree of a simulation, whose files are created by `PoorMansTrees.jl`.
+
+This type is not exported; it is accessible as `GadgetReader.PoorMansTreeManager`.
 
 The files of the tree are in the directory `dir`, which is relative to the directory of the simulation unless it is
 an absolute path, or for `dir=nothing` in the directory `auxdir` of the config. The directory holds a file
@@ -83,6 +89,8 @@ PoorMansTreeManager(; dir=nothing, padding=nothing) = PoorMansTreeManager(dir, p
 
 Manager of both the merger tree of L-HaloTree and the Poor Man's Tree, which uses the managers `lhalotree_manager`
 and `poormanstree_manager`.
+
+This type is not exported; it is accessible as `GadgetReader.LHaloOrPoorMansTreeManager`.
 
 Both [`CosmoReaderBase.has_tree`](@ref) and [`CosmoReaderBase.get_tree`](@ref) take a keyword argument `type`:
 `type=nothing` uses the Poor Man's Tree if it exists and else the tree of L-HaloTree, and `type=:poormanstree` or

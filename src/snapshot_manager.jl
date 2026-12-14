@@ -3,6 +3,8 @@
 
 Abstract type of the managers that find the files of the snapshots in the directory of a simulation.
 
+This type is not exported; it is accessible as `GadgetReader.AbstractSnapshotManager`.
+
 Subtypes implement:
 - [`snapshot_ids(manager, dir)`](@ref snapshot_ids): the sorted IDs of the snapshots whose names are in the directory
   `dir`, which do not need to have files;
@@ -48,7 +50,7 @@ julia> get_snapshotid.(snapshots(rootsim))
 abstract type AbstractSnapshotManager end
 
 """
-    snapshot_ids(manager::AbstractSnapshotManager, dir) -> Vector{Int}
+    GadgetReader.snapshot_ids(manager::AbstractSnapshotManager, dir) -> Vector{Int}
 
 Returns the sorted IDs of the snapshots whose names are in the directory `dir`, which do not need to have files.
 
@@ -68,7 +70,7 @@ julia> GadgetReader.snapshot_ids(GadgetReader.SnapshotManager(), dir)
 function snapshot_ids end
 
 """
-    snapbase(manager::AbstractSnapshotManager, dir, id::Integer) -> Union{String,Nothing}
+    GadgetReader.snapbase(manager::AbstractSnapshotManager, dir, id::Integer) -> Union{String,Nothing}
 
 Returns the path of the particle files of the snapshot `id` in the directory `dir` without the file numbers `.0`,
 `.1`, …, or `nothing` if the snapshot has no particle files.
@@ -86,7 +88,7 @@ julia> relpath(base, dir)
 function snapbase end
 
 """
-    subbase(manager::AbstractSnapshotManager, dir, id::Integer) -> Union{String,Nothing}
+    GadgetReader.subbase(manager::AbstractSnapshotManager, dir, id::Integer) -> Union{String,Nothing}
 
 Returns the path of the subfind files of the snapshot `id` in the directory `dir` without the file numbers `.0`,
 `.1`, …, or `nothing` if the snapshot has no subfind files.
@@ -112,6 +114,8 @@ function subbase end
 
 Manager of the files of the snapshots in the standard layout of Gadget, with the prefixes of their names and the
 number of digits of the snapshot IDs, which are padded with zeros.
+
+This type is not exported; it is accessible as `GadgetReader.SnapshotManager`.
 
 The files of snapshot 144 are either in directories,
 ```
