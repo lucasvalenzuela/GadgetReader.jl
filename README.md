@@ -34,8 +34,9 @@ using GadgetReader
 sim = GadgetSimulation("path/to/simulation"; name="Box")  # kind=:zoom or :isolated for other simulations
 snapshot = get_last_snapshot(sim; forcesnap=true, forcesub=true)
 
-# particles in physical units
-pc = read_particles(snapshot, [:gas => [:id, :pos, :mass], :stars => [:id, :pos, :mass]])
+# particles in physical units: pairs of a particle type and its properties
+typeprops = [:gas => [:id, :pos, :mass], :stars => [:id, :pos, :mass]]
+pc = read_particles(snapshot, typeprops)
 pc[:stars][:mass]
 
 # halos and subhalos from the subfind output

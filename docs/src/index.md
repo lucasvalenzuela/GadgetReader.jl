@@ -49,7 +49,9 @@ julia> snapshot = get_snapshot(sim, 2)
 Snapshot 2 of Mock at z=1.0
  available: particle and subfind data
 
-julia> pc = read_particles(snapshot, [:gas => [:id, :pos, :mass]]);
+julia> typeprops = [:gas => [:id, :pos, :mass]];  # pairs of a particle type and its properties
+
+julia> pc = read_particles(snapshot, typeprops);
 
 julia> size(pc[:gas][:pos])
 (3, 55)
