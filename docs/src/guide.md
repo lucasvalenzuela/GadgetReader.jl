@@ -13,9 +13,7 @@ and [`read_halos`](@extref CosmoReaderBase.read_halos), are introduced in the
 [Quick Start](@extref CosmoReaderBase Quick-Start) of CosmoReaderBase.
 
 GadgetReader re-exports CosmoReaderBase, CosmoParticles, Unitful, and UnitfulAstro. It also exports the module
-[`ConfigManager`](@extref CosmoReaderBase.ConfigManager) of CosmoReaderBase, whose functions adapt the configs, and
-`Not` of [InvertedIndices.jl](https://github.com/JuliaData/InvertedIndices.jl), which selects all rows of a
-[`NamedRowArray`](@extref NamedRowArrays.NamedRowArray) except the given ones.
+[`ConfigManager`](@extref CosmoReaderBase.ConfigManager) of CosmoReaderBase, whose functions adapt the configs.
 
 
 ## Creating a simulation
@@ -227,6 +225,18 @@ julia> pc = read_particles(snapshot, [:dm => [:id, :mass]]; units=:sim);
 
 julia> pc[:dm][:mass]
 55-element Fill{Float64}, with entries equal to 0.05
+```
+
+The properties with several values per particle, such as the masses of the elements `:zs` whose names are set by
+`ConfigManager.set_rownames!` as in [Adapting the config](@ref), are
+[`NamedRowArray`](@extref NamedRowArrays.NamedRowArray)s whose rows are selected by their names. GadgetReader exports
+`Not` of [InvertedIndices.jl](https://github.com/JuliaData/InvertedIndices.jl), which selects all rows except the
+given ones:
+```julia
+pc = read_particles(snapshot, [:stars => [:zs]])
+zs = pc[:stars][:zs]
+zs[:Fe, :]        # the iron masses of the star particles
+zs[Not(:He), :]   # the masses of all elements except helium
 ```
 
 The particles in a volume are selected with the Peano-Hilbert keys of the key files `snap_144.key` or
