@@ -14,8 +14,8 @@ With the Peano-Hilbert keys of the key files `.0.key`, `.1.key`, … and the ind
 only the parts of the files in the cuboid are read. The particles are then the ones in the Peano-Hilbert cells that
 overlap the cuboid, so they can include particles outside the cuboid. Without the keys, the positions of all
 particles are read to select the ones in the cuboid. The particles of Gadget format 1 are always selected by their
-positions. [`read_particles`](@extref CosmoReaderBase.read_particles) with a geometry passes the keyword argument `use_keys` on
-to this function.
+positions. [`read_particles`](@extref CosmoReaderBase.read_particles) with a geometry passes the keyword argument
+`use_keys` on to this function.
 
 # Keyword arguments
 - `use_keys::Union{Nothing,Bool}=nothing`: whether the particles are selected with the key files: for `nothing`, if

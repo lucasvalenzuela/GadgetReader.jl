@@ -63,7 +63,8 @@ function Cosmology.cosmology(sim::GadgetSimulation)
     is_cosmological(sim) || throw(ArgumentError("the simulation is not cosmological, so it has no cosmology"))
     h = _first_header(sim)
     omega_k = 1 - h.omega_l - h.omega_0
-    omega_k = isapprox(omega_k, 0; atol=1e-15) ? 0 : omega_k # don't let floating point errors create a non-zero value for Ω_k
+    # floating point errors must not make Ω_k non-zero
+    omega_k = isapprox(omega_k, 0; atol=1e-15) ? 0 : omega_k
     return cosmology(; h=h.h0, OmegaM=h.omega_0, OmegaK=omega_k, Tcmb=0)
 end
 

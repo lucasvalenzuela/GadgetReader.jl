@@ -8,9 +8,9 @@ GadgetReader reads the binary output of Gadget and OpenGadget3 in the formats 1 
 [CosmoReaderBase.jl](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/). This guide describes what is
 specific to Gadget: what the config of a simulation describes and how to adapt it, and how the snapshots, particles,
 halos, and merger trees of Gadget are found and read. The functions that read the data, such as
-[`get_snapshot`](@extref `CosmoReaderBase.get_snapshot-Tuple{CosmoReaderBase.AbstractCosmoSimulation, Any}`), [`read_particles`](@extref CosmoReaderBase.read_particles),
-and [`read_halos`](@extref CosmoReaderBase.read_halos), are introduced in the
-[Quick Start](@extref CosmoReaderBase Quick-Start) of CosmoReaderBase.
+[`get_snapshot`](@extref `CosmoReaderBase.get_snapshot-Tuple{CosmoReaderBase.AbstractCosmoSimulation, Any}`),
+[`read_particles`](@extref CosmoReaderBase.read_particles), and [`read_halos`](@extref CosmoReaderBase.read_halos),
+are introduced in the [Quick Start](@extref CosmoReaderBase Quick-Start) of CosmoReaderBase.
 
 GadgetReader re-exports CosmoReaderBase, CosmoParticles, Unitful, and UnitfulAstro. It also exports the module
 [`ConfigManager`](@extref CosmoReaderBase.ConfigManager) of CosmoReaderBase, whose functions adapt the configs.
@@ -115,10 +115,11 @@ The halo and subhalo configs have their own units, which are set in the same way
 `SPOS` and the radii of the halos and subhalos.
 
 The units of a block are a tuple of a conversion factor and a unit. The factor is `nothing` for values that are in
-the unit already, or a function of the parameters `p` of the snapshot, which has the Hubble parameter `p.h0` and the redshift `p.z`, and converts the values
-in the files into comoving values in the unit. The physical values are the comoving ones times the scale factor to the
-power of the distance exponent of the block, which is an optional argument of `add_property!`, e.g. 1 for lengths and
--3 for densities. Blocks without units, `(nothing, nothing)`, are read in simulation units.
+the unit already, or a function of the parameters `p` of the snapshot, which has the Hubble parameter `p.h0` and the
+redshift `p.z`, and converts the values in the files into comoving values in the unit. The physical values are the
+comoving ones times the scale factor to the power of the distance exponent of the block, which is an optional
+argument of `add_property!`, e.g. 1 for lengths and -3 for densities. Blocks without units, `(nothing, nothing)`,
+are read in simulation units.
 
 Some blocks of the subfind output have different names depending on how OpenGadget3 was compiled. The keyword
 argument `subfind_block_alternatives` of the config lists such names: a block of the halo or subhalo config that the
@@ -248,10 +249,11 @@ zs[Not(:He), :]   # the masses of all elements except helium
 The particles in a volume are selected with the Peano-Hilbert keys of the key files `snap_144.0.key`,
 `snap_144.1.key`, … and the index file `snap_144.key.index` if they exist, so that only the parts of the files in the
 volume are read. These particles are the ones in the Peano-Hilbert cells that overlap the volume, so they can include
-particles outside the volume. Otherwise, the positions of all particles are read to select the ones in the volume. The keyword argument `use_keys` of
+particles outside the volume. Otherwise, the positions of all particles are read to select the ones in the volume.
+The keyword argument `use_keys` of
 [`read_particles_in_cuboid`](@ref CosmoReaderBase.read_particles_in_cuboid(::GadgetSnapshot, ::AbstractVector{<:Union{Tuple,Pair}}, ::AbstractArray, ::AbstractArray))
-can require the key files (`use_keys=true`) or ignore them (`use_keys=false`). The particles of the format 1 are always selected by their
-positions, and they cannot be read by their IDs.
+can require the key files (`use_keys=true`) or ignore them (`use_keys=false`). The particles of the format 1 are
+always selected by their positions, and they cannot be read by their IDs.
 
 
 ## Halos and subhalos
