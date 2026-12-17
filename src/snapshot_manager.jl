@@ -153,6 +153,11 @@ struct SnapshotManager <: AbstractSnapshotManager
 
     function SnapshotManager(snapdirprefix, snapprefix, subdirprefix, subprefix, padding)
         for prefix in (snapdirprefix, snapprefix, subdirprefix, subprefix)
+            prefix isa String || throw(
+                ArgumentError(
+                    "the prefixes of the snapshot manager have to be Strings, but one is $(repr(prefix))",
+                ),
+            )
             isempty(prefix) && throw(ArgumentError("the prefixes of the snapshot manager cannot be empty"))
         end
         padding >= 1 ||

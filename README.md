@@ -47,4 +47,5 @@ subhalos = read_subhalos(snapshot, [:pos, :msub])
 progenitor = first_progenitor(Subhalo(snapshot, 0))
 ```
 
-See the [documentation](https://lucasvalenzuela.github.io/GadgetReader.jl/stable/) for more details.
+See the [documentation](https://lucasvalenzuela.github.io/GadgetReader.jl/stable/) for more details. The identifiers
+of the properties, such as `:m200cri` and `:msub`, are listed in its guide under Default properties.

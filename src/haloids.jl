@@ -245,7 +245,7 @@ The first indices give the subfind file of a halo or subhalo from its ID. Withou
 the headers of the subfind files, which are read when a halo or subhalo of a snapshot is first looked up, up to its
 file: this takes long for snapshots with many subfind files. With the files in `auxdir`, only the header of the first
 subfind file is read, to check that the files match the subfind output. Writing the files clears the first indices
-in the cache of the simulation, so that it uses the new files.
+in the cache of the simulation, so that it uses the new files if `dir` is its `auxdir`.
 
 The first indices are saved as an `nsnapshots×nsubfiles` `Matrix{Int32}`, where `nsnapshots` is the largest
 snapshot ID with subfind output plus one and `nsubfiles` is the largest number of subfind files of a snapshot. The
@@ -320,7 +320,9 @@ function _write_first_index_file(file, starts::Matrix{Int32})
 end
 
 function write_first_indices(sim::GadgetSimulation; verbose::Bool=true)
-    dir = _auxdir(sim; mustexist=false)
+    # auxdir is created before the cache, which checks that it exists, is used
+    dir = CosmoReaderBase.get_config(sim).auxdir
+    isnothing(dir) || mkpath(dir)
     isnothing(dir) && throw(
         ArgumentError(
             "the config of the simulation has no directory auxdir; pass the directory for the files as the second " *

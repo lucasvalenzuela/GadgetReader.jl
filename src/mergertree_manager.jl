@@ -31,14 +31,15 @@ This type is not exported; it is accessible as `GadgetReader.LHaloTreeManager`.
 # Keyword arguments
 - `tree_config::Union{Nothing,PropertyConfig{Symbol}}=nothing`: names the fields of the halo data of the nodes and
   gives their units, see [`default_tree_config`](@ref); for `tree_config=nothing`, the default tree config for the
-  halo config of the simulation, `default_tree_config(config.halo_config)`
-- `dir=nothing`: the directory of the tree files `trees_<snapnum>.<filenr>`, which is relative to the directory of
-  the simulation unless it is an absolute path; for `dir=nothing`, `treedata` or, if that does not exist,
-  `treedata.orig` in the directory of the simulation
+  halo config of the simulation, `default_tree_config(config.halo_config)`, without the masses that the halo config
+  does not have
+- `dir=nothing`: the directory of the tree files `trees_<snapnum>.<filenr>`, which the manager holds as an absolute
+  path; for `dir=nothing`, `treedata` or, if that does not exist, `treedata.orig` in the directory of the
+  simulation
 
 # Examples
 ```jldoctest
-julia> manager = GadgetReader.LHaloTreeManager(; dir="treedata");
+julia> manager = GadgetReader.LHaloTreeManager(; dir=joinpath(CosmoReaderBase.get_dir(sim), "treedata"));
 
 julia> has_tree(sim, manager)
 true
@@ -48,8 +49,7 @@ struct LHaloTreeManager <: AbstractMergerTreeManager
     tree_config::Union{Nothing,PropertyConfig{Symbol}}
     dir::Union{Nothing,String}
 
-    LHaloTreeManager(tree_config, dir) =
-        new(tree_config, _pathstring(dir, "the directory of the merger tree"))
+    LHaloTreeManager(tree_config, dir) = new(tree_config, _abspath(dir, "the directory of the merger tree"))
 end
 
 LHaloTreeManager(; tree_config=nothing, dir=nothing) = LHaloTreeManager(tree_config, dir)
@@ -65,14 +65,14 @@ This type is not exported; it is accessible as `GadgetReader.PoorMansTreeManager
 The directory of the tree holds a file `poormanstree`.
 
 # Keyword arguments
-- `dir=nothing`: the directory of the files of the tree, which is relative to the directory of the simulation unless
-  it is an absolute path; for `dir=nothing`, the directory `auxdir` of the config
+- `dir=nothing`: the directory of the files of the tree, which the manager holds as an absolute path; for
+  `dir=nothing`, the directory `auxdir` of the config
 - `padding::Union{Nothing,Int}=nothing`: the number of digits of the snapshot IDs in the names of the files; for
   `padding=nothing`, the one of the snapshot manager of the config, which then has to be a [`SnapshotManager`](@ref)
 
 # Examples
 ```jldoctest
-julia> manager = GadgetReader.PoorMansTreeManager(; dir="pmtcache");
+julia> manager = GadgetReader.PoorMansTreeManager(; dir=joinpath(CosmoReaderBase.get_dir(sim), "pmtcache"));
 
 julia> get_tree(sim, manager) isa GadgetReader.PoorMansTree
 true
@@ -86,7 +86,7 @@ struct PoorMansTreeManager <: AbstractMergerTreeManager
         isnothing(padding) ||
             padding >= 1 ||
             throw(ArgumentError("the padding of the snapshot IDs has to be positive, but is $padding"))
-        return new(_pathstring(dir, "the directory of the Poor Man's Tree"), padding)
+        return new(_abspath(dir, "the directory of the Poor Man's Tree"), padding)
     end
 end
 

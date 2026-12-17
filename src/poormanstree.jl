@@ -38,6 +38,12 @@ struct PoorMansTreeNode <: AbstractSimulationMergerTreeNode
     tree::PoorMansTree
 end
 
+# The compact forms, e.g. in collections and error messages, leave out the simulation.
+Base.show(io::IO, t::PoorMansTree) =
+    print(io, "Poor Man's Merger Tree of ", CosmoReaderBase.get_name(t.simulation))
+Base.show(io::IO, node::PoorMansTreeNode) =
+    print(io, "PoorMansTreeNode(snapshot ", node.snapshotid, ", subhalo ", node.subhaloid, ")")
+
 function Base.show(io::IO, mime::MIME"text/plain", t::PoorMansTree)
     printstyled(io, "Poor Man's Merger Tree"; bold=true)
     sim = get_simulation(t)
@@ -117,7 +123,7 @@ CosmoReaderBase.next_progenitor_sibling(h::PoorMansTreeNode) = _related_node(h, 
 
 # The directory of the Poor Man's Tree, or `nothing` if neither the manager nor the config has one.
 function _poormansdir(sim::GadgetSimulation, manager::PoorMansTreeManager)
-    isnothing(manager.dir) || return joinpath(sim.dir, manager.dir)
+    isnothing(manager.dir) || return manager.dir
     return _auxdir(sim)
 end
 
@@ -129,13 +135,15 @@ end
 # `verbose` is accepted like for the other managers; the tree is not read from files when it is created.
 function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::PoorMansTreeManager; verbose=false)
     return _cached_tree(sim, (:poormanstree, manager)) do
-        dir = manager.dir
-        CosmoReaderBase.has_tree(sim, manager) || throw(
+        dir = _poormansdir(sim, manager)
+        isnothing(dir) && throw(
             ArgumentError(
-                "there is no Poor Man's Tree, a file poormanstree, in " *
-                (isnothing(dir) ? "the directory auxdir of the config" : joinpath(sim.dir, dir)),
+                "there is no directory of the Poor Man's Tree: neither the manager nor the config, with its auxdir, " *
+                "has one",
             ),
         )
+        CosmoReaderBase.has_tree(sim, manager) ||
+            throw(ArgumentError("there is no Poor Man's Tree, a file poormanstree, in $dir"))
         config = CosmoReaderBase.get_config(sim)
         padding = manager.padding
         isnothing(padding) && (padding = _snapshot_padding(config.snapshot_manager))

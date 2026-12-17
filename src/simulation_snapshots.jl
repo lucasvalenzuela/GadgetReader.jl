@@ -30,8 +30,24 @@ function _snapshot_with_files(sim::GadgetSimulation, id::Int, forcesnap::Bool, f
     return s
 end
 
-_snapshot_ids(sim::GadgetSimulation) =
-    snapshot_ids(_snapshot_manager(sim), CosmoReaderBase.get_dir(sim))::Vector{Int}
+# The IDs of the snapshot manager, which have to be a sorted `Vector{Int}` without repeated IDs. The cache is used
+# first, so that a simulation in a directory that does not exist throws.
+function _snapshot_ids(sim::GadgetSimulation)
+    _cache(sim)
+    manager = _snapshot_manager(sim)
+    ids = snapshot_ids(manager, CosmoReaderBase.get_dir(sim))
+    ids isa Vector{Int} || throw(
+        ArgumentError(
+            "the snapshot IDs of the snapshot manager have to be a Vector{Int}, but are $(repr(ids))",
+        ),
+    )
+    issorted(ids) && allunique(ids) || throw(
+        ArgumentError(
+            "the snapshot IDs of the snapshot manager have to be sorted without repeated IDs, but are $(repr(ids))",
+        ),
+    )
+    return ids
+end
 
 # The first snapshot with the requested files among the snapshots `ids`, in their order.
 function _first_snapshot_with_files(sim::GadgetSimulation, ids, forcesnap, forcesub)

@@ -31,7 +31,7 @@ manager objects with the same directory of the tree.
 
 # Examples
 ```jldoctest
-julia> manager = GadgetReader.LHaloTreeManager(; tree_config=GadgetReader.default_tree_config());
+julia> manager = GadgetReader.LHaloTreeManager();
 
 julia> get_tree(sim, manager) isa GadgetReader.LHaloMergerTree
 true
@@ -48,9 +48,10 @@ CosmoReaderBase.get_tree(sim::GadgetSimulation; kwargs...) =
 
 # The value of `key` in the cache of the trees of the simulation, which `read` reads if it is not cached yet. The keys
 # are tuples of a Symbol and values that are equal for equal managers, so that new manager objects find the cached
-# values: `(:lhalotree, dir)` for the LHaloTree in the directory `dir` of an `LHaloTreeManager`,
-# `(:poormanstree, manager)` for the tree of a `PoorMansTreeManager`, and `(:kind, manager)` for the kind of tree that
-# an `LHaloOrPoorMansTreeManager` with that `PoorMansTreeManager` chooses for `type=nothing`.
+# values: `(:lhalotree, dir)` for the LHaloTree in the directory `dir`, `(:lhalotreedir, dir)` for the directory of
+# the tree of an `LHaloTreeManager` with the field `dir`, `(:treeconfig, nothing)` for the default tree config of an
+# `LHaloTreeManager`, `(:poormanstree, manager)` for the tree of a `PoorMansTreeManager`, and `(:kind, manager)` for
+# the kind of tree that an `LHaloOrPoorMansTreeManager` with that `PoorMansTreeManager` chooses for `type=nothing`.
 _cached_tree(read, sim::GadgetSimulation, key::Tuple{Symbol,Any}) = _cached!(read, _cache(sim).trees, key)
 
 

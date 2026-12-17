@@ -52,7 +52,8 @@ Simulation: Zoom 2
 
 ### Kinds of simulations
 
-The keyword argument `kind` of the config sets the defaults for zoom-in and isolated simulations:
+The keyword argument `kind` of the config sets the defaults for zoom-in and isolated simulations, including the row
+names of the masses of the subhalos by particle type, which are the particle types:
 
 | `kind`          | particle types in addition to `:gas`, `:dm`, `:stars`, and `:bh` | `centered` | `isperiodic` | `is_cosmological` |
 |:----------------|:-----------------------------------------------------------------|:-----------|:-------------|:------------------|
@@ -68,9 +69,9 @@ sim = GadgetSimulation("path/to/galaxy"; kind=:isolated, centered=false)
 ```
 
 In the unit conversions of a non-cosmological simulation, the Hubble parameter is h = 1 and the redshift is 0, so
-that the default config reads masses in 1e10 M☉ and lengths in kpc. The time in the headers is converted with the
-keyword argument `time_units`, by default from kpc / (km/s) to Gyr, see [`default_time_units`](@ref). The redshift of
-the snapshots is 0, and the simulation has no cosmology.
+that the default config takes the masses in the files to be in 1e10 M☉ and the lengths in kpc. The time in the
+headers is converted with the keyword argument `time_units`, by default from kpc / (km/s) to Gyr, see
+[`default_time_units`](@ref). The simulation has no cosmology.
 
 ### Units
 
@@ -102,13 +103,16 @@ ConfigManager.add_property!(pc, "BFLD", (nothing, nothing), :bfld)
 ConfigManager.add_identifier!(pc, "TEMP", :T)
 # the names of the elements of the metal masses, in the order of the simulation
 ConfigManager.set_rownames!(pc, "Zs", (:He, :C, :Ca, :O, :N, :Ne, :Mg, :S, :Si, :Fe, :Ej))
-# lengths in the internal unit Mpc/h instead of kpc/h
+# lengths in the internal unit Mpc/h instead of kpc/h, and the densities in 1e10 M☉/h / (Mpc/h)^3
 for block in ("POS", "HSML", "HSMS", "ACRS", "ACRB")
     ConfigManager.set_units!(pc, block, (p -> 1000 / p.h0, u"kpc"))
 end
+ConfigManager.set_units!(pc, "RHO", (p -> 10 * p.h0^2, u"Msun/kpc^3"))
 
 sim = GadgetSimulation("path/to/simulation"; particle_config=pc)
 ```
+The halo and subhalo configs have their own units, which are set in the same way, e.g. for the positions `GPOS` and
+`SPOS` and the radii of the halos and subhalos.
 
 The units of a block are a tuple of a conversion factor and a unit. The factor is `nothing` for values that are in
 the unit already, or a function of the parameters `p` of the snapshot, which has the Hubble parameter `p.h0` and the redshift `p.z`, and converts the values
@@ -350,9 +354,31 @@ All functions that traverse the trees are introduced in the
 ## Auxiliary files and the cache
 
 The directory `auxdir` of the config holds the files that are created for the simulation: the first indices of
-[`write_first_indices`](@ref) and the Poor Man's Tree. It is relative to the directory of the simulation unless it is
-an absolute path. If it is set, it has to exist when files are read from it, so that a wrong directory throws instead of
-being taken for missing files; `write_first_indices` creates it.
+[`write_first_indices`](@ref) and the Poor Man's Tree of `PoorMansTrees.jl`. A relative path is relative to the
+current working directory, like the directories of the merger tree managers, and the config holds the absolute path.
+If it is set, it has to exist when the simulation is first used, so that a wrong directory throws instead of being
+taken for missing files; `write_first_indices` creates it.
 
 The objects of a simulation that are read once, such as headers, snapshots, and merger trees, are kept in memory and
 removed with [`clear_cache!`](@ref).
+
+
+## Updating from GadgetReader 0.5
+
+- The config is created from keyword arguments with defaults for OpenGadget3, `GadgetReaderConfig(; name, kwargs...)`
+  or `GadgetSimulation(dir; kwargs...)`, instead of from all of its fields. The field `iszoom` is `centered`, which
+  `kind=:zoom` sets, see [Kinds of simulations](@ref). A config belongs to the directory of its first simulation:
+  `copy(config)` is replaced by `GadgetReaderConfig(config; kwargs...)`.
+- `GadgetSnapshotManager`, a set of functions, is replaced by the snapshot managers, which find the files of the
+  snapshots: [`SnapshotManager`](@ref) for the standard file layout, or a subtype of
+  [`AbstractSnapshotManager`](@ref).
+- The directory of `GadgetCache(dir)` is the keyword argument `auxdir` of the config. The files of
+  `create_halo_subhalo_start_indices` are written by [`write_first_indices`](@ref), with the same names and format.
+- The merger tree managers take keyword arguments, e.g. `LHaloOrPoorMansTreeManager(tree_config, padding)` is
+  `LHaloOrPoorMansTreeManager(; lhalotree_manager=LHaloTreeManager(; tree_config),
+  poormanstree_manager=PoorMansTreeManager(; padding))`. `GadgetMergerTree` is [`LHaloMergerTree`](@ref), and the
+  fields `snap` and `id` of [`PoorMansTreeNode`](@ref) are `snapshotid` and `subhaloid`.
+- `GadgetSimulation` and `GadgetSnapshot` have no type parameters.
+- The halos and subhalos taken from `Halos` and `Subhalos` do not hold their HaloIDs, which
+  [`get_haloid`](@ref) returns.
+- The redshift of non-cosmological simulations is 0, and they have no cosmology.

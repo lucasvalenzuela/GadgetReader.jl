@@ -7,12 +7,14 @@ Config of a Gadget simulation: what the files hold and where they are.
 The kind of simulation, `kind=:cosmological`, `:zoom`, or `:isolated`, sets the defaults of the other keyword
 arguments: a zoom-in simulation has the low-resolution particle types `:bound1` and `:bound2`, an isolated simulation
 has the particle types `:disk` and `:bulge` and is neither periodic nor cosmological, and both have the origin of
-their coordinates at the center of the box.
+their coordinates at the center of the box. The particle types are also the row names of the masses of the subhalos
+by particle type.
 
 The second method returns a config with the fields of `config` except for those given as keyword arguments. It has
 copies of the particle types, the property configs, and the subfind block alternatives, the same format and managers,
-and its own empty cache. With a new `halo_config` or `subhalo_config`, the subfind block alternatives are the default
-ones for the new configs, unless they are given too.
+and its own empty cache. With a new `halo_config` or `subhalo_config`, the subfind block alternatives are the ones of
+`config` for the blocks that the new configs have, and the default ones for their other blocks, unless they are given
+too.
 
 # Keyword arguments
 - `name`: name of the simulation
@@ -42,9 +44,10 @@ ones for the new configs, unless they are given too.
   see [`SnapshotManager`](@ref)
 - `mergertree_manager::AbstractMergerTreeManager=LHaloOrPoorMansTreeManager()`: the manager of the merger trees, see
   [`LHaloOrPoorMansTreeManager`](@ref)
-- `auxdir=nothing`: the directory of the files that GadgetReader creates for the simulation, the first indices of
-  [`write_first_indices`](@ref) and the Poor Man's Tree, which is relative to the directory of the simulation unless
-  it is an absolute path and has to exist when files are read from it, or `nothing`
+- `auxdir=nothing`: the directory of the files created for the simulation, the first indices of
+  [`write_first_indices`](@ref) and the Poor Man's Tree of `PoorMansTrees.jl`, or `nothing`. A relative path is
+  relative to the current working directory, and the config holds the absolute path. The directory has to exist when
+  the simulation is first used.
 
 The config has these keyword arguments as fields, except for `kind`, and its field `cache` holds the objects read
 from the files of the simulation. A config belongs to the directory of the first simulation that uses it.
@@ -139,7 +142,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
             time_units,
             snapshot_manager,
             mergertree_manager,
-            _pathstring(auxdir, "auxdir"),
+            _abspath(auxdir, "auxdir"),
             GadgetCache(),
         )
     end
@@ -152,16 +155,18 @@ function GadgetReaderConfig(config::GadgetReaderConfig; kwargs...)
             "pass the keyword arguments that differ from it",
         ),
     )
-    # the alternatives belong to the blocks of the halo and subhalo configs, so new configs get the default ones
-    alternatives = if haskey(kwargs, :halo_config) || haskey(kwargs, :subhalo_config)
-        (;)
-    else
-        (;
-            subfind_block_alternatives=Dict(
-                block => copy(alternatives) for (block, alternatives) in config.subfind_block_alternatives
-            ),
-        )
-    end
+    # the alternatives belong to the blocks of the halo and subhalo configs: with new configs, the alternatives of the
+    # blocks that they have are kept, and the blocks without alternatives get the default ones
+    halo_config = get(kwargs, :halo_config, config.halo_config)
+    subhalo_config = get(kwargs, :subhalo_config, config.subhalo_config)
+    kept = Dict(
+        block => copy(alternatives) for (block, alternatives) in
+        _config_blocks(config.subfind_block_alternatives, halo_config, subhalo_config)
+    )
+    newconfigs = haskey(kwargs, :halo_config) || haskey(kwargs, :subhalo_config)
+    alternatives =
+        newconfigs ?
+        merge(_config_blocks(default_subfind_block_alternatives(), halo_config, subhalo_config), kept) : kept
     return GadgetReaderConfig(;
         config.name,
         config.isperiodic,
@@ -172,7 +177,7 @@ function GadgetReaderConfig(config::GadgetReaderConfig; kwargs...)
         particle_config=copy(config.particle_config),
         halo_config=copy(config.halo_config),
         subhalo_config=copy(config.subhalo_config),
-        alternatives...,
+        subfind_block_alternatives=alternatives,
         config.time_units,
         config.snapshot_manager,
         config.mergertree_manager,
@@ -190,6 +195,14 @@ function _pathstring(path, what)
         e isa MethodError || rethrow()
         throw(ArgumentError("$what has to be a path, such as a string, but is $(repr(path))"))
     end
+end
+
+# The normalized absolute path of the path, without a trailing slash, which is relative to the current working
+# directory unless it is absolute, or `nothing`.
+function _abspath(path, what)
+    path = _pathstring(path, what)
+    isnothing(path) && return nothing
+    return dirname(joinpath(normpath(abspath(path)), ""))
 end
 
 # The time units are a tuple of a conversion factor, which is `nothing` or a function of the parameters of a snapshot,
@@ -225,6 +238,9 @@ CosmoReaderBase.particle_properties(config::GadgetReaderConfig) =
 CosmoReaderBase.halo_properties(config::GadgetReaderConfig) = ConfigManager.properties(config.halo_config)
 CosmoReaderBase.subhalo_properties(config::GadgetReaderConfig) =
     ConfigManager.properties(config.subhalo_config)
+
+# The compact form, e.g. in collections and error messages, leaves out the property configs and the cache.
+Base.show(io::IO, config::GadgetReaderConfig) = print(io, "Config for ", config.name)
 
 function Base.show(io::IO, mime::MIME"text/plain", config::GadgetReaderConfig)
     printstyled(io, "Config"; bold=true)

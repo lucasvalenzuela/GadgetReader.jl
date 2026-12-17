@@ -77,7 +77,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
 
     withkeys = _use_keys(s, snapbase, config.format, use_keys)
 
-    # copy values to not overwrite anything
+    # the corners for the keys, which are shifted for centered boxes, are separate from the ones that select particles
     lowerleftsim_ph = collect(lowerleftsim)
     upperrightsim_ph = collect(upperrightsim)
 
@@ -168,7 +168,7 @@ end
 # of each file are read once to select the particles, and the selected ones are kept, so that only the other blocks
 # are read afterwards. GadgetIO calls the filter function for the files in their order, as it orders the particles.
 function _read_cuboid_filtered(snapbase, blocks, lowerleft, upperright, period, parttype, verbose)
-    # the type has particles in at least one file, whose positions are kept
+    # the caller skips types without particles, so at least one file adds positions and `reduce` gets a value
     selectedpos = AbstractMatrix[]
     filter_function = function (file)
         iszero(read_header(file).npart[parttype + 1]) && return Int[]
@@ -218,6 +218,7 @@ end
 # fourth block for the masses also in files without the block MASS.
 function _read_block_format1(snapbase, infolines, block, parttype)
     i = _get_infoline_index(block, infolines)
+    _check_block_present(infolines[i], parttype)
     files =
         isfile(snapbase) ? [snapbase] :
         [string(snapbase, ".", n) for n in 0:(read_header(snapbase).num_files - 1)]
@@ -240,6 +241,12 @@ _select_particles(a::AbstractMatrix, inds) = a[:, inds]
 # given by the header, and these masses as returned by `_header_mass!`. The properties are copied, so that the same
 # vector of properties can be requested for several types.
 function _type_request(s, config, params, ptype, props_tmp, units, unitful)
+    props_tmp isa AbstractVector || throw(
+        ArgumentError(
+            "the properties of a particle type are given as a vector, e.g. :gas => [:pos], but the ones of " *
+            "$(repr(ptype)) are $(repr(props_tmp))",
+        ),
+    )
     props = copy(props_tmp)
     haskey(config.particle_types, ptype) || throw(
         ArgumentError(
@@ -508,7 +515,8 @@ function _id_indices_in_file(file::AbstractString, ids, parttype)
 end
 
 # The values of the block for a particle type without particles: an empty array with the element type and the
-# number of values per particle of the info line of the block.
+# number of values per particle of the info line of the block. The info lines need not mark the block as present for
+# a type without particles, e.g. the default ones of format 1 for the masses.
 function _empty_block(infolines, block)
     i = findfirst(info -> info.block_name == block, infolines)
     isnothing(i) && throw(ArgumentError("the block $block is not in the files of the snapshot"))
@@ -516,10 +524,19 @@ function _empty_block(infolines, block)
     return isone(info.n_dim) ? info.data_type[] : Matrix{info.data_type}(undef, info.n_dim, 0)
 end
 
-_empty_blocks(s::GadgetSnapshot, format, blocks) = (
-    infolines=_snapshot_infolines(s, format);
-    Dict(block => _empty_block(infolines, block) for block in blocks)
-)
+function _empty_blocks(s::GadgetSnapshot, format, blocks)
+    infolines = _snapshot_infolines(s, format)
+    return Dict(block => _empty_block(infolines, block) for block in blocks)
+end
+
+# The block has to have values of the particle type, which GadgetIO does not check when it is given the position of
+# the block.
+function _check_block_present(info, parttype)
+    isone(info.is_present[parttype + 1]) || throw(
+        ArgumentError("the block $(info.block_name) has no values of the particles of Gadget type $parttype"),
+    )
+    return nothing
+end
 
 # The values of `v` in a `Vector`, which GadgetIO requires and which has the indices `1:length(v)`.
 _vector(v::Vector) = v

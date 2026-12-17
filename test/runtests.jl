@@ -26,6 +26,14 @@ end
 # A snapshot manager without the padding of the snapshot IDs.
 struct OtherSnapshotManager <: GR.AbstractSnapshotManager end
 
+# A snapshot manager with the files of a `SnapshotManager` and the snapshot IDs `ids`.
+struct IDsSnapshotManager{T} <: GR.AbstractSnapshotManager
+    ids::T
+end
+GR.snapshot_ids(manager::IDsSnapshotManager, dir) = manager.ids
+GR.snapbase(::IDsSnapshotManager, dir, id::Integer) = GR.snapbase(GR.SnapshotManager(), dir, id)
+GR.subbase(::IDsSnapshotManager, dir, id::Integer) = GR.subbase(GR.SnapshotManager(), dir, id)
+
 # The masses of the dark matter particles are in the header; they are read in the testset "Masses from the header".
 const TYPEPROPS = [:gas => [:id, :pos, :vel, :mass], :dm => [:id, :pos, :vel]]
 
@@ -162,7 +170,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             1,
         )
         # auxdir has to exist to be read from
-        asim = mock_simulation(MOCK.dir; auxdir="missing")
+        asim = mock_simulation(MOCK.dir; auxdir=missingdir)
         @test_throws "the directory auxdir of the config, $missingdir, does not exist" has_tree(
             asim,
             GR.PoorMansTreeManager(),
@@ -170,6 +178,15 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test_throws "the directory auxdir of the config, $missingdir, does not exist" GR.get_haloid(
             Halo(get_snapshot(asim, 1), 0),
         )
+        @test_throws "the directory auxdir of the config, $missingdir, does not exist" has_tree(asim)
+        @test_throws "the directory of the simulation, $missingdir, does not exist" snapshots(
+            GadgetSimulation(GadgetReaderConfig(; name="Missing"), missingdir),
+        )
+        # the compact forms of the objects leave out their configs
+        @test repr(sim) == "Simulation: Mock simulation"
+        @test repr(CRB.get_config(sim)) == "Config for Mock simulation"
+        @test repr(get_snapshot(sim, 1)) == "Snapshot 1 of Mock simulation"
+        @test repr(get_tree(sim)) == "Merger Tree of Mock simulation"
     end
 
     @testset "Config" begin
@@ -211,6 +228,14 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test derived.subfind_block_alternatives["MMEA"] !== config.subfind_block_alternatives["MMEA"]
             @test derived.cache !== config.cache
             @test derived.mergertree_manager === config.mergertree_manager
+            # the alternatives of the blocks are kept, and new configs get the default ones for their other blocks
+            custom = GadgetReaderConfig(; name="Custom", subfind_block_alternatives=Dict("MCRI" => ["M2CR"]))
+            @test GadgetReaderConfig(custom; name="Copy").subfind_block_alternatives ==
+                  Dict("MCRI" => ["M2CR"])
+            newsub =
+                GadgetReaderConfig(custom; subhalo_config=GR.default_subhalo_config()).subfind_block_alternatives
+            @test newsub["MCRI"] == ["M2CR"]
+            @test newsub["MTOP"] == GR.default_subfind_block_alternatives()["MTOP"]
             # new halo or subhalo configs get the default alternatives of their blocks
             hc = GR.default_halo_config()
             CRB.ConfigManager.delete!(hc, :mtop)
@@ -251,6 +276,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test_throws "the mass :foo of the field m_crit200 is not in the halo config" GR.default_tree_config(;
             m_crit200=:foo,
         )
+        @test_throws "the masses of the fields m_mean200, m_crit200, and m_tophat have to be different blocks of the halo config, but are the blocks MCRI, MCRI, MTOP" GR.default_tree_config(;
+            m_mean200=:mcri,
+            m_crit200=:mcri,
+        )
         # the masses have the identifiers and units of the halo config
         hc = GR.default_halo_config()
         CRB.ConfigManager.add_identifier!(hc, "MCRI", :mymass)
@@ -259,7 +288,11 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test tc[:mymass] == :m_crit200 && tc.units[:m_crit200] == (nothing, u"Msun")
         @test config.subhalo_config[:SubhaloMassType] == "SMST"
         @test isnothing(config.mergertree_manager.lhalotree_manager.tree_config)
-        @test GR.LHaloTreeManager(; dir="trees").dir == "trees"
+        # the directories of the managers and auxdir are relative to the current working directory
+        @test cd(() -> GR.LHaloTreeManager(; dir="trees").dir, MOCK.dir) == joinpath(MOCK.dir, "trees")
+        @test cd(() -> GR.PoorMansTreeManager(; dir="pmt").dir, MOCK.dir) == joinpath(MOCK.dir, "pmt")
+        @test cd(() -> GadgetReaderConfig(; name="Box", auxdir="aux").auxdir, MOCK.dir) ==
+              joinpath(MOCK.dir, "aux")
         @test GR.LHaloOrPoorMansTreeManager(; poormanstree_manager=GR.PoorMansTreeManager(; padding=4)).poormanstree_manager.padding ==
               4
         @test_throws "the padding of the snapshot IDs has to be positive, but is 0" GR.PoorMansTreeManager(;
@@ -399,6 +432,25 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test_throws "a non-cosmological simulation has no redshifts" get_nearest_snapshot(noncosmo, 1.0)
             @test redshift(get_snapshot(noncosmo, 1)) == 0
             @test_throws "the simulation is not cosmological, so it has no cosmology" cosmology(noncosmo)
+        end
+
+        @testset "Snapshot IDs of other snapshot managers" begin
+            @test_throws "the snapshot IDs of the snapshot manager have to be sorted without repeated IDs, but are [2, 0, 1]" snapshots(
+                mock_simulation(MOCK.dir; snapshot_manager=IDsSnapshotManager([2, 0, 1])),
+            )
+            @test_throws "the snapshot IDs of the snapshot manager have to be sorted without repeated IDs, but are [0, 1, 1]" get_last_snapshot(
+                mock_simulation(MOCK.dir; snapshot_manager=IDsSnapshotManager([0, 1, 1])),
+            )
+            @test_throws "the snapshot IDs of the snapshot manager have to be a Vector{Int}, but are 0:2" snapshots(
+                mock_simulation(MOCK.dir; snapshot_manager=IDsSnapshotManager(0:2)),
+            )
+            @test [
+                s.id for
+                s in snapshots(mock_simulation(MOCK.dir; snapshot_manager=IDsSnapshotManager([0, 2])))
+            ] == [0, 2]
+            @test_throws "the prefixes of the snapshot manager have to be Strings, but one is :snap_" GR.SnapshotManager(;
+                snapprefix=:snap_,
+            )
         end
 
         @testset "Snapshot manager with prefixes" begin
@@ -869,6 +921,19 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test gpc[:gas][:rho] == 2 .* (1:ng)
             @test gpc[:gas][:hsml] == 3 .* (1:ng)
             @test gpc[:dm][:id] == c.dm.id
+            # a block without values of the type throws
+            @test_throws "the block U has no values of the particles of Gadget type 1" read_particles(
+                gs,
+                [:dm => [:u]],
+            )
+            box = boxlengths(gs; units=:sim)
+            @test_throws "the block U has no values of the particles of Gadget type 1" CRB.read_particles_in_cuboid(
+                gs,
+                [:dm => [:u]],
+                zero(box),
+                box;
+                units=:sim,
+            )
             # the block MASS has only the masses that are not in the header
             for massblock in (false, true)
                 mdir = mktempdir()
@@ -1023,6 +1088,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 [:gas => [:foo]],
                 [1],
             )
+            @test_throws "the properties of a particle type are given as a vector, e.g. :gas => [:pos], but the ones of :gas are :pos" read_particles(
+                s,
+                [:gas => :pos],
+            )
             @test_throws "the particle type :stars is not in the config of the simulation, whose particle types are :gas, :dm" read_particles(
                 s,
                 [:stars => [:id]],
@@ -1087,6 +1156,20 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @testset "read_halos and read_subhalos with IDs" begin
+            # the IDs are Ints, and they have to be integers
+            @test read_halos(s, [:m200], Int32[3, 1])[:id] == [3, 1]
+            @test read_halos(s, [:m200], Int32[3, 1])[:id] isa Vector{Int}
+            @test read_subhalos(s, [:mass], UInt32[2])[:id] isa Vector{Int}
+            @test_throws "the IDs of the halos have to be integers, but are [1.0]" read_halos(
+                s,
+                [:m200],
+                [1.0],
+            )
+            @test_throws "the IDs of the subhalos have to be integers, but are Bool[1]" read_subhalos(
+                s,
+                [:mass],
+                [true],
+            )
             for ids in ([5, 1, 5, 12], [0, 3, 13], [7], Int[])
                 halos = read_halos(s, [:pos, :m200], ids; units=:sim)
                 @test halos[:id] == ids
@@ -1135,6 +1218,12 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test has_prop(Halo(ds, 0), :mcri)
             @test has_prop(Subhalo(ds, 0), :smst)
             @test !has_prop(Subhalo(ds, 0), :mcri)
+            # the halo has to be one of the snapshot
+            @test_throws "the halo ID 100 is outside of the IDs 0:13 of snapshot 1" has_prop(
+                Halo(ds, 100),
+                :mcri,
+            )
+            @test_throws "snapshot 4 has no subfind output" has_prop(Halo(get_snapshot(sim, 4), 0), :m200)
             subhalo = Subhalo(s, 20)
             @test read_prop(subhalo, :massbytype; units=:sim) == cat.smst[:, 21]
             @test read_prop(subhalo, :massbytype; units=:sim) isa GR.NamedRowArrays.NamedRowArray
@@ -1392,12 +1481,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @testset "write_first_indices" begin
             auxdir = joinpath(mktempdir(), "cache")
             sim = mock_simulation(MOCK.dir; auxdir)
-            s = get_snapshot(sim, 1)
-            # auxdir has to exist to be read from
-            @test_throws "the directory auxdir of the config, $auxdir, does not exist" GR.get_haloid(
-                Subhalo(s, 3),
-            )
+            # auxdir has to exist when the simulation is first used
+            @test_throws "the directory auxdir of the config, $auxdir, does not exist" get_snapshot(sim, 1)
             mkpath(auxdir)
+            s = get_snapshot(sim, 1)
             # the lookups before the files exist read the headers
             @test GR.get_haloid(Subhalo(s, 3)) == mock_subhalo_haloid(cat, 3)
             @test_logs (:info, "Reading snapshot 0") (:info, "Reading snapshot 1") (
@@ -1483,9 +1570,9 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 Subhalo(os, 3),
             )
 
-            # auxdir is relative to the directory of the simulation
+            # a relative auxdir is relative to the current working directory
             reldir = mock_copy("groups_000", "groups_001", "groups_002")
-            rsim = mock_simulation(reldir; auxdir="aux")
+            rsim = cd(() -> mock_simulation(reldir; auxdir="aux"), reldir)
             @test_logs GR.write_first_indices(rsim; verbose=false)
             @test isfile(joinpath(reldir, "aux", "first_indices_halos"))
         end
@@ -1559,13 +1646,16 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test sprint(show, MIME"text/plain"(), lhalotree) ==
                   "Merger Tree of Mock\n $(length(MOCK.rel)) halo nodes"
             @test sprint(show, MIME"text/plain"(), pmt) == "Poor Man's Merger Tree of Mock"
+            @test repr(pmt) == "Poor Man's Merger Tree of Mock"
+            @test repr(CRB.get_tree_node(pmt, Subhalo(get_snapshot(sim, 2), 0))) ==
+                  "PoorMansTreeNode(snapshot 2, subhalo 0)"
 
             # without the Poor Man's Tree, the L-HaloTree is used
             lsim = mock_simulation(MOCK.dir)
             @test get_tree(lsim) isa GR.LHaloMergerTree
             @test !has_tree(lsim; type=:poormanstree)
             @test_throws ArgumentError(
-                "there is no Poor Man's Tree, a file poormanstree, in the directory auxdir of the config",
+                "there is no directory of the Poor Man's Tree: neither the manager nor the config, with its auxdir, has one",
             ) get_tree(lsim; type=:poormanstree)
             # managers of a single kind of tree
             @test get_tree(mock_simulation(MOCK.dir; trees=:lhalotree)) isa GR.LHaloMergerTree
@@ -1582,7 +1672,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test get_tree(msim, GR.PoorMansTreeManager()) === get_tree(msim, GR.PoorMansTreeManager())
             @test get_tree(msim, GR.LHaloOrPoorMansTreeManager()) === get_tree(msim, GR.PoorMansTreeManager())
             # the same directory given differently reads the files once
-            t3 = get_tree(msim, GR.LHaloTreeManager(; tree_config=mock_tree_config(), dir="treedata"))
+            t3 = get_tree(
+                msim,
+                cd(() -> GR.LHaloTreeManager(; tree_config=mock_tree_config(), dir="treedata/"), MOCK.dir),
+            )
             t4 = get_tree(
                 msim,
                 GR.LHaloTreeManager(; tree_config=mock_tree_config(), dir=joinpath(MOCK.dir, "treedata")),
@@ -1595,26 +1688,31 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             ht = get_tree(hsim, GR.LHaloTreeManager())
             @test ht.tree_config[:mymass] == :m_crit200
             @test get_tree(hsim, GR.LHaloTreeManager()).tree_config === ht.tree_config
+            # the default tree config leaves out the masses that the halo config does not have
+            mt = get_tree(mock_simulation(MOCK.dir), GR.LHaloTreeManager())
+            @test haskey(mt.tree_config, :m_mean200) && !haskey(mt.tree_config, :m_crit200)
+            @test !isnothing(first_progenitor(Subhalo(get_snapshot(mt.simulation, 2), 0)))
 
-            # managers with the directories of their files, relative to the simulation or absolute
-            for dir in ("treedata", joinpath(MOCK.dir, "treedata"))
-                dsim = mock_simulation(
-                    MOCK.dir;
-                    trees=GR.LHaloTreeManager(; tree_config=mock_tree_config(), dir),
-                )
-                @test has_tree(dsim)
-                @test get_tree(dsim).lhalotree == MOCK.lhalotree
-            end
+            # managers with the directories of their files
+            dsim = mock_simulation(
+                MOCK.dir;
+                trees=GR.LHaloTreeManager(;
+                    tree_config=mock_tree_config(),
+                    dir=joinpath(MOCK.dir, "treedata"),
+                ),
+            )
+            @test has_tree(dsim)
+            @test get_tree(dsim).lhalotree == MOCK.lhalotree
             nsim = mock_simulation(
                 MOCK.dir;
-                trees=GR.LHaloTreeManager(; tree_config=mock_tree_config(), dir="trees"),
+                trees=GR.LHaloTreeManager(; tree_config=mock_tree_config(), dir=joinpath(MOCK.dir, "trees")),
             )
             @test !has_tree(nsim)
             @test_throws "there is no merger tree directory $(joinpath(MOCK.dir, "trees"))" get_tree(nsim)
             pdsim = mock_simulation(MOCK.dir; trees=GR.PoorMansTreeManager(; dir=MOCK.pmtdir))
             @test has_tree(pdsim)
             @test get_tree(pdsim).dir == MOCK.pmtdir
-            pnsim = mock_simulation(MOCK.dir; trees=GR.PoorMansTreeManager(; dir="pmt"))
+            pnsim = mock_simulation(MOCK.dir; trees=GR.PoorMansTreeManager(; dir=joinpath(MOCK.dir, "pmt")))
             @test !has_tree(pnsim)
             @test_throws "there is no Poor Man's Tree, a file poormanstree, in $(joinpath(MOCK.dir, "pmt"))" get_tree(
                 pnsim,

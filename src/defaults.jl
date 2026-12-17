@@ -412,8 +412,9 @@ output, see [`default_subhalo_config`](@ref).
 
 The masses `m_mean200`, `m_crit200`, and `m_tophat` hold the masses of the halos chosen when the tree was built,
 which need not be the masses that their names describe. The keyword arguments give the identifiers of these masses in
-the halo config `halo_config`, whose identifiers and units the mass fields then have. [`LHaloTreeManager`](@ref)
-passes the halo config of the simulation by default.
+the halo config `halo_config`, whose identifiers and units the mass fields then have, and which have to be different
+blocks. By default, [`LHaloTreeManager`](@ref) uses the tree config for the halo config of the simulation without
+the masses that it does not have.
 
 # Keyword arguments
 - `m_mean200::Symbol=:m200`: the mass in the field `m_mean200`
@@ -437,15 +438,39 @@ function default_tree_config(
     m_crit200::Symbol=:mcri,
     m_tophat::Symbol=:mtop,
 )
-    c = PropertyConfig{Symbol}()
-    for (field, mass) in ((:m_mean200, m_mean200), (:m_crit200, m_crit200), (:m_tophat, m_tophat))
+    masses = [:m_mean200 => m_mean200, :m_crit200 => m_crit200, :m_tophat => m_tophat]
+    for (field, mass) in masses
         haskey(halo_config, mass) || throw(
             ArgumentError(
-                "the mass :$mass of the field $field is not in the halo config; pass the identifier of the mass " *
-                "in the halo config as the keyword argument $field of default_tree_config, and the tree config " *
-                "to the LHaloTreeManager",
+                "the mass :$mass of the field $field is not in the halo config of default_tree_config",
             ),
         )
+    end
+    blocks = [halo_config[mass] for (_, mass) in masses]
+    allunique(blocks) || throw(
+        ArgumentError(
+            "the masses of the fields m_mean200, m_crit200, and m_tophat have to be different blocks of the halo " *
+            "config, but are the blocks $(join(blocks, ", "))",
+        ),
+    )
+    return _tree_config(halo_config, masses)
+end
+
+# The default tree config of an `LHaloTreeManager` for the halo config of the simulation: the default masses that
+# the halo config does not have are left out, so that the tree can be traversed with any halo config.
+_manager_tree_config(halo_config::PropertyConfig) = _tree_config(
+    halo_config,
+    filter(
+        ((_, mass),) -> haskey(halo_config, mass),
+        [:m_mean200 => :m200, :m_crit200 => :mcri, :m_tophat => :mtop],
+    ),
+)
+
+# The tree config with the fields of the masses `masses`, pairs of a field and the identifier of its mass in the halo
+# config.
+function _tree_config(halo_config::PropertyConfig, masses)
+    c = PropertyConfig{Symbol}()
+    for (field, mass) in masses
         identifiers = propertyidentifiers(halo_config, halo_config[mass])
         add_property!(c, field, halo_config.units[mass], identifiers..., field)
     end

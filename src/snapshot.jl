@@ -106,6 +106,10 @@ Base.hash(s::GadgetSnapshot, h::UInt) =
     hash(s.subbase, hash(s.snapbase, hash(s.id, h ⊻ _GADGET_SNAPSHOT_SEED)))
 const _GADGET_SNAPSHOT_SEED = 0x3d8f1c07a2b94e65 % UInt
 
+# The compact form, e.g. in collections and error messages, leaves out the simulation and its config.
+Base.show(io::IO, s::GadgetSnapshot) =
+    print(io, "Snapshot ", s.id, " of ", CosmoReaderBase.get_name(get_simulation(s)))
+
 function Base.show(io::IO, mime::MIME"text/plain", s::GadgetSnapshot)
     printstyled(io, "Snapshot $(s.id)"; bold=true)
     sim = get_simulation(s)

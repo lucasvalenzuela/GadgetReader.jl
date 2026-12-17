@@ -144,12 +144,16 @@ function CosmoReaderBase.convert_halo_prop(
     return CosmoReaderBase.convert_sim_to(val, prop, halo_config.units, snapparams; propexp, units, unitful)
 end
 
-# The property has to be in the config, and its block or one of its alternatives in the subfind output.
+# The property has to be in the config, and its block or one of its alternatives in the subfind output. The halo has
+# to be one of the snapshot, as for `read_prop`.
 function CosmoReaderBase.has_prop(halo::AbstractHalo{<:GadgetSnapshot}, prop::Symbol)
+    s = get_snapshot(halo)
+    _check_subdata(s)
+    h = _subfind_header(s)
+    halo isa Halo ? _check_id(halo.id, h.tothalos, "halo", s) :
+    _check_id(halo.id, h.totsubhalos, "subhalo", s)
     halo_config = _get_halo_config(halo)
     haskey(halo_config, prop) || return false
-    s = get_snapshot(halo)
-    has_subdata(s) || return false
     info = _subfind_info(s)
     type = _subfind_type(halo)
     block = halo_config[prop]
@@ -237,8 +241,10 @@ function _read_halos!(
         haloids = _all_haloids(si, total, field)
         vals = _read_subfind_all(subbase, blocks)
     else
-        # the values are stored in vectors with the order of the IDs
-        idvals = _vector(ids)
+        # the values are stored in vectors with the order of the IDs, which are `Int`s like the IDs of all halos
+        all(id -> id isa Integer && !(id isa Bool), ids) ||
+            throw(ArgumentError("the IDs of the $(what)s have to be integers, but are $(repr(ids))"))
+        idvals = copyto!(Vector{Int}(undef, length(ids)), ids)
         foreach(id -> _check_id(id, total, what, s), idvals)
         haloids, vals =
             _read_subfind_ids(subbase, blocks, idvals, s, si, field, _subfind_type(halos); verbose)

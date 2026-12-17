@@ -32,6 +32,9 @@ subhalo in that file, `filenr` and `subhalo_index`.
 """
 const LHaloMergerTreeNode = SimulationMergerTreeNode{<:LHaloMergerTree}
 
+# The compact form, e.g. in collections and error messages, leaves out the simulation and the tree.
+Base.show(io::IO, t::LHaloMergerTree) = print(io, "Merger Tree of ", CosmoReaderBase.get_name(t.simulation))
+
 function Base.show(io::IO, ::MIME"text/plain", t::LHaloMergerTree)
     printstyled(io, "Merger Tree"; bold=true)
     sim = get_simulation(t)
@@ -136,13 +139,14 @@ function _treedir(sim::GadgetSimulation, manager::LHaloTreeManager)
         end
         return nothing
     end
-    dir = joinpath(sim.dir, manager.dir)
-    return isdir(dir) ? dir : nothing
+    return isdir(manager.dir) ? manager.dir : nothing
 end
 
 _tree_files(dir) = filter(contains(r"^trees_\d+\.\d+$"), readdir(dir)::Vector{String})
 
 function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloTreeManager)
+    # the cache checks the directories of the simulation when it is first used
+    _cache(sim)
     dir = _treedir(sim, manager)
     return !isnothing(dir) && !isempty(_tree_files(dir))
 end
@@ -162,7 +166,7 @@ function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::LHaloTreeManag
     tree_config = manager.tree_config
     if isnothing(tree_config)
         halo_config = CosmoReaderBase.get_config(sim).halo_config
-        tree_config = _cached_tree(() -> default_tree_config(halo_config), sim, (:treeconfig, nothing))
+        tree_config = _cached_tree(() -> _manager_tree_config(halo_config), sim, (:treeconfig, nothing))
     end
     return LHaloMergerTree(sim, lhalotree::LHaloTree, tree_config::PropertyConfig{Symbol})
 end
@@ -170,10 +174,8 @@ end
 function _check_treedir(dir, sim::GadgetSimulation, manager::LHaloTreeManager)
     isnothing(dir) && throw(
         ArgumentError(
-            "there is no merger tree directory " * (
-                isnothing(manager.dir) ? "treedata or treedata.orig in $(sim.dir)" :
-                joinpath(sim.dir, manager.dir)
-            ),
+            "there is no merger tree directory " *
+            (isnothing(manager.dir) ? "treedata or treedata.orig in $(sim.dir)" : manager.dir),
         ),
     )
     return nothing
