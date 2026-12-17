@@ -244,7 +244,8 @@ and subhalo in each subfind file, into the files `first_indices_halos` and `firs
 The first indices give the subfind file of a halo or subhalo from its ID. Without these files, they are found from the
 headers of the subfind files, which are read when a halo or subhalo of a snapshot is first looked up, as far as needed
 for its file: this takes long for snapshots with many subfind files. With the files in `auxdir`, only the header of the
-first subfind file is read, to check that the files match the subfind output. Writing the files clears the first indices
+first subfind file is read, to check that the files match the subfind output, for the snapshots that the files hold;
+for other snapshots, the headers are read as without the files. Writing the files clears the first indices
 in the cache of the simulation, so that it uses the new files if `dir` is its `auxdir`.
 
 The first indices are saved as an `nsnapshots×nsubfiles` `Matrix{Int32}`, where `nsnapshots` is the largest
@@ -282,6 +283,7 @@ julia> readdir(dir)
 ```
 """
 function write_first_indices(sim::GadgetSimulation, dir; verbose::Bool=true)
+    dir = _abspath(dir, "the directory of the first indices")::String
     snaps = snapshots(sim; forcesub=true)
     isempty(snaps) && throw(ArgumentError("the simulation has no subfind output"))
     nfiles = [Int(read_subfind_header(snapshot).num_files) for snapshot in snaps]
@@ -321,12 +323,12 @@ end
 
 function write_first_indices(sim::GadgetSimulation; verbose::Bool=true)
     dir = CosmoReaderBase.get_config(sim).auxdir
-    isnothing(dir) || mkpath(dir)
     isnothing(dir) && throw(
         ArgumentError(
             "the config of the simulation has no directory auxdir; pass the directory for the files as the second " *
             "argument",
         ),
     )
+    mkpath(dir)
     return write_first_indices(sim, dir; verbose)
 end

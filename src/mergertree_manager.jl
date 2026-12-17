@@ -102,7 +102,9 @@ Manager of both the merger tree of L-HaloTree and the Poor Man's Tree.
 
 This type is not exported; it is accessible as `GadgetReader.LHaloOrPoorMansTreeManager`.
 
-Both [`CosmoReaderBase.has_tree`](@ref) and [`CosmoReaderBase.get_tree`](@ref) take a keyword argument `type`:
+Both [`has_tree`](@ref CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager)) and
+[`get_tree`](@ref CosmoReaderBase.get_tree(::GadgetSimulation, ::AbstractMergerTreeManager)) take a keyword argument
+`type`:
 `type=nothing` uses the Poor Man's Tree if it exists and else the tree of L-HaloTree, and `type=:poormanstree` or
 `type=:lhalotree` uses that tree. This keyword argument can be passed to all the functions that traverse the tree.
 The tree that `type=nothing` uses is chosen when it is first needed and kept until [`clear_cache!`](@ref).

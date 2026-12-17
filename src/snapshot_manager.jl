@@ -154,17 +154,18 @@ struct SnapshotManager <: AbstractSnapshotManager
     padding::Int
 
     function SnapshotManager(snapdirprefix, snapprefix, subdirprefix, subprefix, padding)
-        for prefix in (snapdirprefix, snapprefix, subdirprefix, subprefix)
-            prefix isa String || throw(
+        prefixes = (snapdirprefix, snapprefix, subdirprefix, subprefix)
+        for prefix in prefixes
+            prefix isa AbstractString || throw(
                 ArgumentError(
-                    "the prefixes of the snapshot manager have to be Strings, but one is $(repr(prefix))",
+                    "the prefixes of the snapshot manager have to be strings, but one is $(repr(prefix))",
                 ),
             )
             isempty(prefix) && throw(ArgumentError("the prefixes of the snapshot manager cannot be empty"))
         end
         padding >= 1 ||
             throw(ArgumentError("the padding of the snapshot IDs has to be positive, but is $padding"))
-        return new(snapdirprefix, snapprefix, subdirprefix, subprefix, padding)
+        return new(String.(prefixes)..., padding)
     end
 end
 

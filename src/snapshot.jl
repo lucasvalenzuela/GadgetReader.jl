@@ -18,7 +18,7 @@ Snapshot of a [`GadgetSimulation`](@ref), returned by the snapshot functions of 
   snapshot has no subfind files
 
 The paths are the ones that [`snapbase`](@ref) and [`subbase`](@ref) return for the snapshot manager of the config
-of the simulation.
+of the simulation, as normalized absolute paths.
 """
 struct GadgetSnapshot <: AbstractSnapshot{GadgetSimulation}
     sim::GadgetSimulation
@@ -42,16 +42,9 @@ end
 # for each file.
 function GadgetIO.read_header(s::GadgetSnapshot)
     file = _header_file(s)
-    return _cached!(() -> _check_num_files(read_header(file), file), _cache(get_simulation(s)).headers, file)
+    return _cached!(() -> read_header(file), _cache(get_simulation(s)).headers, file)
 end
 
-# The number of files in a header has to be positive, since the files of a snapshot are counted by it.
-function _check_num_files(h, file)
-    h.num_files >= 1 || throw(
-        ArgumentError("the header of $file gives $(h.num_files) files, but has to give at least one file"),
-    )
-    return h
-end
 # The header of the subfind output is cached for each snapshot ID.
 GadgetIO.read_subfind_header(s::GadgetSnapshot) = _subfind_header(s)
 
@@ -179,8 +172,13 @@ has_subdata(s::GadgetSnapshot) = !isnothing(s.subbase)
 function CosmoReaderBase.particle_properties(s::GadgetSnapshot)
     config = CosmoReaderBase.get_config(get_simulation(s))
     if has_snapdata(s)
-        infos = _snapshot_infolines(s, config.format)
-        available_props = [info.block_name for info in infos]
+        # the blocks of the types with particles, which can be in other files than the first one
+        h = read_header(s)
+        types = filter(t -> get_total_particles(h, t) > 0, 0:5)
+        infos =
+            isempty(types) ? _snapshot_infolines(s, config.format) :
+            reduce(vcat, [_type_infolines(s, config.format, t) for t in types])
+        available_props = unique!([info.block_name for info in infos])
     else
         available_props = String[]
     end

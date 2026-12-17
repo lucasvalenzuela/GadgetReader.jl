@@ -51,7 +51,7 @@ CosmoReaderBase.get_tree(sim::GadgetSimulation; kwargs...) =
 # values: `(:lhalotree, dir)` for the LHaloTree in the directory `dir`, `(:lhalotreedir, dir)` for the directory of
 # the tree of an `LHaloTreeManager` with the field `dir`, `(:treeconfig, nothing)` for the default tree config of an
 # `LHaloTreeManager`, `(:poormanstree, manager)` for the tree of a `PoorMansTreeManager`, and `(:kind, manager)` for
-# the kind of tree that an `LHaloOrPoorMansTreeManager` with that `PoorMansTreeManager` chooses for `type=nothing`.
+# the kind of tree that an `LHaloOrPoorMansTreeManager` chooses for `type=nothing`.
 _cached_tree(read, sim::GadgetSimulation, key::Tuple{Symbol,Any}) = _cached!(read, _cache(sim).trees, key)
 
 # The properties of the nodes of all merger trees are given as Symbols.
@@ -84,12 +84,14 @@ function CosmoReaderBase.get_tree(
     type=nothing,
     kwargs...,
 )
-    # `type=nothing` chooses the kind of tree once
+    # `type=nothing` chooses the kind of tree once, when one of the trees exists
     kind = type
     if isnothing(kind)
-        pmt_manager = manager.poormanstree_manager
-        kind = _cached_tree(sim, (:kind, pmt_manager)) do
-            CosmoReaderBase.has_tree(sim, pmt_manager) ? :poormanstree : :lhalotree
+        kind = _cached_tree(sim, (:kind, manager)) do
+            CosmoReaderBase.has_tree(sim, manager.poormanstree_manager) && return :poormanstree
+            CosmoReaderBase.has_tree(sim, manager.lhalotree_manager) && return :lhalotree
+            # the L-HaloTree manager throws with the directories that it looks in
+            return CosmoReaderBase.get_tree(sim, manager.lhalotree_manager)
         end
     end
     if kind === :poormanstree

@@ -5,8 +5,9 @@
 A Gadget simulation, a [`CosmoSimulation`](@extref CosmoReaderBase.CosmoSimulation), in the directory `dir`, which
 has to exist. The second method creates the config with the keyword arguments of [`GadgetReaderConfig`](@ref).
 
-The simulation holds the directory as an absolute path, a `String`, so `dir` can be any path that converts to a
-`String`, such as the paths of FilePathsBase. A relative path is relative to the current working directory.
+The simulation holds the directory as an absolute path without symbolic links, a `String`, so `dir` can be any path
+that converts to a `String`, such as the paths of FilePathsBase. A relative path is relative to the current working
+directory.
 
 # Keyword arguments
 - `name`: the name of the simulation, by default the name of the directory
@@ -26,12 +27,13 @@ julia> first(boxcorners(centeredsim))
 """
 const GadgetSimulation = CosmoSimulation{GadgetReaderConfig,String}
 
-# The simulation holds the directory as a normalized absolute path, so that the same directory given in different
-# ways is the same simulation. The default constructor of `CosmoSimulation` creates the simulation.
+# The simulation holds the directory as a normalized absolute path without symbolic links, so that the same directory
+# given in different ways is the same simulation. The default constructor of `CosmoSimulation` creates the simulation.
 function GadgetSimulation(config::GadgetReaderConfig, dir)
     path = _simdir(dir)
     isdir(path) || throw(ArgumentError("the directory of the simulation, $path, does not exist"))
-    sim = invoke(GadgetSimulation, Tuple{Any,Any}, config, path)
+    # symbolic links are resolved, so that a directory reached through a link is the same simulation
+    sim = invoke(GadgetSimulation, Tuple{Any,Any}, config, realpath(path))
     # the config belongs to the directory of its first simulation, which is checked when the simulation is created
     _cache(sim)
     return sim

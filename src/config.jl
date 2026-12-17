@@ -14,7 +14,7 @@ The second method returns a config with the fields of `config` except for those 
 copies of the particle types, the property configs, and the subfind block alternatives, the same format and managers,
 and its own empty cache. With a new `halo_config` or `subhalo_config`, the subfind block alternatives are the ones of
 `config` for the blocks that the new configs have, and the default ones for their other blocks, unless they are given
-too.
+too. The kind of simulation sets only the defaults of a new config, so it cannot be given to the second method.
 
 # Keyword arguments
 - `name`: name of the simulation
@@ -28,8 +28,9 @@ too.
   [`GadgetFormat2`](@ref)
 - `particle_types::ParticleTypeConfig{Int}=default_particle_types(kind)`: the particle types, whose indices have to
   be their Gadget types plus one; see [`default_particle_types`](@ref)
-- `particle_config::PropertyConfig{String}=default_particle_config()`: the blocks of the particles, which have to
-  include the positions `:pos`, whose units are also the ones of the box; see [`default_particle_config`](@ref)
+- `particle_config::PropertyConfig{String}=default_particle_config(kind; time_units)`: the blocks of the particles,
+  which have to include the positions `:pos`, whose units are also the ones of the box; see
+  [`default_particle_config`](@ref)
 - `halo_config::PropertyConfig{String}=default_halo_config()`: the blocks of the halos in the subfind output, see
   [`default_halo_config`](@ref)
 - `subhalo_config::PropertyConfig{String}=default_subhalo_config(kind)`: the blocks of the subhalos in the subfind
@@ -89,7 +90,8 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
         is_cosmological::Bool=kind !== :isolated,
         format::AbstractGadgetFormat=GadgetFormat2(),
         particle_types::ParticleTypeConfig{Int}=default_particle_types(kind),
-        particle_config::PropertyConfig{String}=default_particle_config(),
+        time_units=default_time_units(),
+        particle_config::PropertyConfig{String}=default_particle_config(kind; time_units),
         halo_config::PropertyConfig{String}=default_halo_config(),
         subhalo_config::PropertyConfig{String}=default_subhalo_config(kind),
         subfind_block_alternatives::AbstractDict=_config_blocks(
@@ -97,12 +99,12 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
             halo_config,
             subhalo_config,
         ),
-        time_units=default_time_units(),
         snapshot_manager::AbstractSnapshotManager=SnapshotManager(),
         mergertree_manager::AbstractMergerTreeManager=LHaloOrPoorMansTreeManager(),
         auxdir=nothing,
     )
         _check_kind(kind)
+        subfind_block_alternatives = _block_alternatives(subfind_block_alternatives)
         name isa AbstractString ||
             throw(ArgumentError("the name of the simulation has to be a string, but is $(repr(name))"))
         haskey(particle_config, :pos) || throw(
@@ -228,6 +230,22 @@ function _check_time_units(time_units)
     unit isa Unitful.Units && dimension(unit) == dimension(u"s") ||
         throw(ArgumentError("the unit of the time units has to be a unit of time, but is $(repr(unit))"))
     return nothing
+end
+
+# A copy of the subfind block alternatives with `String`s, which map names of blocks to vectors of names.
+function _block_alternatives(alternatives::AbstractDict)
+    copied = Dict{String,Vector{String}}()
+    for (block, names) in alternatives
+        block isa AbstractString && names isa AbstractVector && all(name -> name isa AbstractString, names) ||
+            throw(
+                ArgumentError(
+                    "the subfind block alternatives have to map names of blocks to vectors of names, but map " *
+                    "$(repr(block)) to $(repr(names))",
+                ),
+            )
+        copied[String(block)] = String[name for name in names]
+    end
+    return copied
 end
 
 # The alternatives of the blocks that the halo or subhalo config has.

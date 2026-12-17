@@ -5,10 +5,7 @@ function _subfind_header(s::GadgetSnapshot)
     return _cached!(() -> _read_subfind_header(s), _cache(get_simulation(s)).subfindheaders, s.id)
 end
 
-function _read_subfind_header(s::GadgetSnapshot)
-    subbase = string(s.subbase)::String
-    return _check_num_files(read_subfind_header(subbase), subbase)
-end
+_read_subfind_header(s::GadgetSnapshot) = read_subfind_header(string(s.subbase)::String)
 
 # The info block of the subfind output of the snapshot, which lists its blocks and whether they are blocks of halos or
 # of subhalos, from the cache of the simulation like the header.
@@ -74,7 +71,10 @@ end
     CosmoReaderBase.read_prop(halo::AbstractHalo{<:GadgetSnapshot}, block::AbstractString; kwargs...)
 
 Returns the value of the block of the subfind output of the halo in simulation units, also for blocks that the
-config of the halos or subhalos does not have. The value is not cached.
+config of the halos or subhalos does not have. A block that the subfind output does not have is read under the first
+of its alternatives in the config that the output has, see the keyword argument `subfind_block_alternatives` of
+[`GadgetReaderConfig`](@ref), and `has_prop(halo, block)` returns whether the halo has the block or one of these
+alternatives. The value is not cached.
 
 # Keyword arguments
 - `units::Symbol=:sim`: has to be `:sim`, since the units of the block are not known
@@ -153,18 +153,19 @@ function CosmoReaderBase.has_prop(halo::AbstractHalo{<:GadgetSnapshot}, prop::Sy
     s = _checked_halo_snapshot(halo)
     halo_config = _get_halo_config(halo)
     haskey(halo_config, prop) || return false
+    return _has_block_or_alternative(halo, s, halo_config[prop])
+end
+
+# A block of the subfind output is read by its name or one of its alternatives, as by `read_prop(halo, block)`.
+CosmoReaderBase.has_prop(halo::AbstractHalo{<:GadgetSnapshot}, block::AbstractString) =
+    _has_block_or_alternative(halo, _checked_halo_snapshot(halo), block)
+
+function _has_block_or_alternative(halo, s::GadgetSnapshot, block)
     info = _subfind_info(s)
     type = _subfind_type(halo)
-    block = halo_config[prop]
     _has_subfind_block(info, block, type) && return true
     alternatives = CosmoReaderBase.get_config(get_simulation(s)).subfind_block_alternatives
     return any(alternative -> _has_subfind_block(info, alternative, type), get(alternatives, block, String[]))
-end
-
-# A block of the subfind output is read by its name, as by `read_prop(halo, block)`.
-function CosmoReaderBase.has_prop(halo::AbstractHalo{<:GadgetSnapshot}, block::AbstractString)
-    s = _checked_halo_snapshot(halo)
-    return _has_subfind_block(_subfind_info(s), block, _subfind_type(halo))
 end
 
 # The snapshot of the halo, which has to have subfind output that has the halo.

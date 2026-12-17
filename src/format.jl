@@ -33,7 +33,8 @@ files are not checked against these info lines, so the keyword arguments have to
   `nothing` for the default info lines
 - `is_inifile::Bool=false`: whether the files are initial conditions, which have no blocks after `U`
 - `has_chem::Bool=false`: whether the files have the blocks `NE` and `NH` of chemistry
-- `has_bh::Bool=false`: whether the files have the blocks `BHMA` and `BHMD` of black holes
+- `has_bh::Bool=false`: whether the files have the blocks `BHMA` and `BHMD` of black holes, whose formation times are
+  then also in the block `AGE`
 
 See [GadgetIO.jl](https://ludwigboess.github.io/GadgetIO.jl/stable/read_snapshots/#Read-Snapshot-Data) for more
 details.
@@ -98,6 +99,12 @@ function _get_default_infolines_format1(h, counts, is_inifile, has_chem, has_bh)
         h.flag_stellarage == 1 && push!(blocks, "AGE")
         has_bh && append!(blocks, ["BHMA", "BHMD"])
         append!(infolines, GadgetIO.get_info.((d,), blocks))
+        # with black holes, the block AGE also has the formation times of the black holes
+        age = findfirst(info -> info.block_name == "AGE", infolines)
+        if has_bh && !isnothing(age)
+            info = infolines[age]
+            infolines[age] = InfoLine(info.block_name, info.data_type, info.n_dim, Int32[0, 0, 0, 0, 1, 1])
+        end
     end
 
     return filter(info -> any(i -> isone(info.is_present[i]) && counts[i] > 0, eachindex(counts)), infolines)

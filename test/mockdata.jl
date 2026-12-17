@@ -215,6 +215,42 @@ function write_mock_format1(dir, cat)
 end
 
 """
+    write_mock_perfile_info_snapshot(dir)
+
+Writes snapshot 0 into the files `dir/snapdir_000/snap_000.0` and `snap_000.1` with info blocks as Gadget writes
+them: the info block of each file marks only the types that the file has particles of. The first file has 3 gas and 2
+dark matter particles with the IDs 101:105, the second file 2 gas, 2 dark matter, and 2 star particles with the IDs
+201:206. The dark matter has its mass in the header, the gas and the stars have the masses 1 in the block MASS, and
+the stars the block AGE = 0.5, which only the second file has.
+"""
+function write_mock_perfile_info_snapshot(dir)
+    snapdir = joinpath(dir, "snapdir_000")
+    mkpath(snapdir)
+    files = ([3, 2, 0, 0, 0, 0], [2, 2, 0, 0, 2, 0])
+    for (i, npart) in enumerate(files)
+        h = _mock_header(0.0, npart, sum(files), 2, [0, MOCK_DM_MASS, 0, 0, 0, 0])
+        present = Int32.(npart .> 0)
+        info = [
+            InfoLine("POS", Float32, Int32(3), present),
+            InfoLine("ID", UInt32, Int32(1), present),
+            InfoLine("MASS", Float32, Int32(1), present .* Int32[1, 0, 1, 1, 1, 1]),
+        ]
+        nstars = npart[5]
+        nstars > 0 && push!(info, InfoLine("AGE", Float32, Int32(1), Int32[0, 0, 0, 0, 1, 0]))
+        n = sum(npart)
+        open(joinpath(snapdir, "snap_000.$(i - 1)"), "w") do f
+            write_header(f, h)
+            write_info_block(f, info)
+            write_block(f, Float32.(MOCK_BOXSIZE .* rand(3, n)), "POS")
+            write_block(f, UInt32.((1:n) .+ 100i), "ID")
+            write_block(f, ones(Float32, npart[1] + nstars), "MASS")
+            nstars > 0 && write_block(f, fill(0.5f0, nstars), "AGE")
+        end
+    end
+    return nothing
+end
+
+"""
     write_mock_format1_files(dir)
 
 Writes snapshot 0 in Gadget format 1 into the files `dir/snapdir_000/snap_000.0` and `snap_000.1`, as Gadget writes

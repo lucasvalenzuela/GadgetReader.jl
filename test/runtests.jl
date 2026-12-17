@@ -208,6 +208,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             boundconfig,
             dirname(MOCK.dir),
         )
+        # a directory reached through a symbolic link is the same simulation
+        link = joinpath(mktempdir(), "link")
+        symlink(MOCK.dir, link)
+        @test GadgetSimulation(boundconfig, link).dir == realpath(MOCK.dir)
         # CosmoSimulation with a config of GadgetReader creates a GadgetSimulation
         @test CRB.CosmoSimulation(GadgetReaderConfig(; name="Cosmo"), MOCK.dir * "/").dir == MOCK.dir
         @test CRB.CosmoSimulation(GadgetReaderConfig(; name="Cosmo"), MOCK.dir) isa GadgetSimulation
@@ -359,6 +363,22 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             time_units=(p -> 1.0, u"kpc"),
         )
         @test GadgetReaderConfig(; name="Box", time_units=(nothing, u"Myr")).time_units == (nothing, u"Myr")
+        # the subfind block alternatives are copied, and they map names of blocks to vectors of names
+        alternatives = Dict("MCRI" => ["M2CR"])
+        aconfig = GadgetReaderConfig(; name="Box", subfind_block_alternatives=alternatives)
+        @test aconfig.subfind_block_alternatives == alternatives &&
+              aconfig.subfind_block_alternatives !== alternatives
+        @test_throws "the subfind block alternatives have to map names of blocks to vectors of names, but map \"MTOP\" to \"MVIR\"" GadgetReaderConfig(;
+            name="Box",
+            subfind_block_alternatives=Dict("MTOP" => "MVIR"),
+        )
+        # the prefixes of the snapshot manager are converted to Strings
+        @test GR.SnapshotManager(; snapprefix=SubString("snap_x", 1, 5)).snapprefix === "snap_"
+        # the formation times of isolated simulations are times
+        iconfig = GadgetReaderConfig(; name="Isolated", kind=:isolated)
+        @test iconfig.particle_config[:t_form] == "AGE"
+        @test iconfig.particle_config.units[:t_form] == iconfig.time_units
+        @test GadgetReaderConfig(; name="Box").particle_config[:a_form] == "AGE"
         # keyword arguments of the wrong types
         @test_throws TypeError GadgetReaderConfig(; name="Box", format=:format1)
         @test_throws TypeError GadgetReaderConfig(; name="Box", isperiodic="yes")
@@ -493,7 +513,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 s.id for
                 s in snapshots(mock_simulation(MOCK.dir; snapshot_manager=IDsSnapshotManager([0, 2])))
             ] == [0, 2]
-            @test_throws "the prefixes of the snapshot manager have to be Strings, but one is :snap_" GR.SnapshotManager(;
+            @test_throws "the prefixes of the snapshot manager have to be strings, but one is :snap_" GR.SnapshotManager(;
                 snapprefix=:snap_,
             )
         end
@@ -938,10 +958,32 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             box = boxlengths(es; units=:sim)
             pc = CRB.read_particles_in_cuboid(es, [:stars => [:pos]], zero(box), box; units=:sim)
             @test size(pc[:stars][:pos]) == (3, 0)
+            # blocks that the files do not have for types without particles are empty
+            @test read_particles(es, [:stars => [:a_form]]; units=:sim)[:stars][:a_form] == Float32[]
+            @test size(read_particles(es, [:bh => [:pos, :bhma]]; units=:sim)[:bh][:pos]) == (3, 0)
             # the masses of a type without particles are empty also without the block MASS
             @test read_particles(es, [:stars => [:mass]]; units=:sim)[:stars][:mass] == Float32[]
             pc = CRB.read_particles_in_cuboid(es, [:stars => [:mass]], zero(box), box; units=:sim)
             @test pc[:stars][:mass] == Float32[]
+        end
+
+        @testset "Info blocks of each file" begin
+            dir = mktempdir()
+            Logging.with_logger(Logging.NullLogger()) do
+                return write_mock_perfile_info_snapshot(dir)
+            end
+            ps = get_snapshot(GadgetSimulation(dir; name="Per file"), 0)
+            # the stars are only in the second file, whose info block has their blocks
+            pc = read_particles(ps, [:stars => [:id, :pos, :mass, :a_form]]; units=:sim)
+            @test pc[:stars][:id] == [205, 206] && size(pc[:stars][:pos]) == (3, 2)
+            @test pc[:stars][:mass] == [1, 1] && pc[:stars][:a_form] == [0.5, 0.5]
+            @test read_particles(ps, [:stars => [:id]]; files=[1])[:stars][:id] == [205, 206]
+            @test issetequal(keys(read_particles(ps, :stars)[:stars]), [:pos, :id, :mass, :a_form])
+            @test "AGE" in [row.prop for row in particle_properties(ps) if row.available]
+            @test read_particles(ps, [:stars => [:id, :mass]], [206, 101]; units=:sim)[:stars][:id] == [206]
+            box = boxlengths(ps; units=:sim)
+            pc = CRB.read_particles_in_cuboid(ps, [:stars => [:id]], zero(box), box; units=:sim)
+            @test sort(pc[:stars][:id]) == [205, 206]
         end
 
         @testset "Gadget format 1" begin
@@ -968,19 +1010,22 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test blocknames([0, 1, 0, 0, 1, 0], false, true, true) == ["POS", "VEL", "ID", "MASS", "AGE"]
             @test blocknames([1, 1, 0, 0, 0, 0], false, false, true) ==
                   ["POS", "VEL", "ID", "MASS", "U", "RHO", "HSML", "SFR"]
+            # with black holes, AGE has their formation times too
+            @test "AGE" in blocknames([0, 1, 0, 0, 0, 1], false, false, true)
+            @test !("AGE" in blocknames([0, 1, 0, 0, 0, 1], false, false, false))
             # the blocks of each file of a snapshot in several files
             mfdir = mktempdir()
             Logging.with_logger(Logging.NullLogger()) do
                 return write_mock_format1_files(mfdir)
             end
-            ms = get_snapshot(GadgetSimulation(mfdir; format=GadgetFormat1()), 0)
-            mpc = read_particles(ms, [:gas => [:u, :hsml, :mass], :stars => [:mass, :a_form]]; units=:sim)
+            mfs = get_snapshot(GadgetSimulation(mfdir; format=GadgetFormat1()), 0)
+            mpc = read_particles(mfs, [:gas => [:u, :hsml, :mass], :stars => [:mass, :a_form]]; units=:sim)
             @test mpc[:gas][:u] == fill(1, 4) &&
                   mpc[:gas][:hsml] == fill(3, 4) &&
                   mpc[:gas][:mass] == fill(0.01, 4)
             @test mpc[:stars][:mass] == fill(7, 2) && mpc[:stars][:a_form] == fill(0.5, 2)
-            mbox = boxlengths(ms; units=:sim)
-            mcpc = CRB.read_particles_in_cuboid(ms, [:gas => [:rho]], zero(mbox), mbox; units=:sim)
+            mbox = boxlengths(mfs; units=:sim)
+            mcpc = CRB.read_particles_in_cuboid(mfs, [:gas => [:rho]], zero(mbox), mbox; units=:sim)
             @test mcpc[:gas][:rho] == fill(2, 4)
             gdir = mktempdir()
             Logging.with_logger(Logging.NullLogger()) do
@@ -1071,11 +1116,26 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test pc[:dm][:id] == c.dm.id[c.dm.pos[1, :] .<= 500]
             @test 0 < length(pc[:dm][:id]) < length(c.dm.id)
             @test pc[:dm][:mass] == fill(Float32(MOCK_DM_MASS), length(pc[:dm][:id]))
-            @test_throws "reading particles by their IDs is not supported for Gadget format 1" read_particles(
-                fs,
-                [:dm => [:id]],
-                [1_000_001],
+            # a type without particles has empty arrays, also for blocks that the files do not have
+            epc = read_particles(
+                get_snapshot(GadgetSimulation(dir; format=GadgetFormat1()), 0),
+                [:gas => [:pos, :u]],
             )
+            @test size(epc[:gas][:pos]) == (3, 0) && epc[:gas][:u] == Float32[]
+            # particles by their IDs, from each file of the snapshot
+            ids = [c.dm.id[3], c.dm.id[1], 999_999_999]
+            ipc = read_particles(fs, [:dm => [:id, :pos, :mass]], ids; units=:sim)
+            @test ipc[:dm][:id] == c.dm.id[[1, 3]]
+            @test ipc[:dm][:pos] == c.dm.pos[:, [1, 3]]
+            @test ipc[:dm][:mass] == fill(Float32(MOCK_DM_MASS), 2)
+            mfids = read_particles(
+                mfs,
+                [:gas => [:id, :u], :stars => [:id, :mass]],
+                [101, 104, 201, 105];
+                units=:sim,
+            )
+            @test mfids[:gas][:id] == [101, 201] && mfids[:gas][:u] == [1, 1]
+            @test mfids[:stars][:id] == [105] && mfids[:stars][:mass] == [7]
             # the default info lines are kept in the cache, not in the format
             @test isnothing(CRB.get_config(fsim).format.infolines)
             infolines = GR._infolines_format1(fs, CRB.get_config(fsim).format)
@@ -1180,18 +1240,6 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test_throws "the block SFR is not in the particle files of snapshot 1" read_particles(
                 ds,
                 [:gas => [:sfr]],
-            )
-            # the number of files in a header has to be positive
-            zdir = mock_copy("snapdir_000")
-            zfile = joinpath(zdir, "snapdir_000", "snap_000.0")
-            Logging.with_logger(Logging.NullLogger()) do
-                h = read_header(zfile)
-                h.num_files = 0
-                open(io -> write_header(io, h), zfile, "r+")
-            end
-            @test_throws "gives 0 files, but has to give at least one file" read_particles(
-                get_snapshot(GadgetSimulation(zdir; name="Zero"), 0),
-                [:gas => [:id]],
             )
             @test_throws "the particle type :stars is not in the config of the simulation, whose particle types are :gas, :dm" read_particles(
                 s,
@@ -1644,6 +1692,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test read(joinpath(otherdir, "first_indices_halos")) ==
                   read(joinpath(auxdir, "first_indices_halos"))
 
+            @test_throws "the directory of the first indices cannot be an empty path" GR.write_first_indices(
+                sim,
+                "",
+            )
             # write_first_indices creates auxdir
             newdir = joinpath(mktempdir(), "new")
             GR.write_first_indices(mock_simulation(MOCK.dir; auxdir=newdir); verbose=false)
@@ -1869,6 +1921,12 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 joinpath(origdir, "treedata.orig", "trees_002.0"),
             )
             @test get_tree(mock_simulation(origdir)).lhalotree == MOCK.lhalotree
+            # the kind of tree is chosen once a tree exists
+            adir = mktempdir()
+            asim = mock_simulation(mktempdir(); auxdir=adir)
+            @test_throws "there is no merger tree directory treedata or treedata.orig" get_tree(asim)
+            cp(MOCK.pmtdir, adir; force=true)
+            @test get_tree(asim) isa GR.PoorMansTree
         end
 
         @testset "Relations of the $name" for (name, auxdir) in
