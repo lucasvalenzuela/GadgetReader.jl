@@ -66,11 +66,11 @@ CosmoReaderBase.get_snapshotid(h::PoorMansTreeNode) = h.snapshotid
 
 CosmoReaderBase.get_tree_subhalo_identifiers(h::PoorMansTreeNode) = (; subhaloid=h.subhaloid)
 
-CosmoReaderBase.has_prop(::PoorMansTreeNode, prop) = false
+CosmoReaderBase.has_prop(::PoorMansTreeNode, prop) = (_check_node_prop(prop); false)
 
 _throw_no_props() = throw(ArgumentError("the nodes of a Poor Man's Tree have no properties"))
 
-CosmoReaderBase.read_prop_simunits(::PoorMansTreeNode, prop) = _throw_no_props()
+CosmoReaderBase.read_prop_simunits(::PoorMansTreeNode, prop) = (_check_node_prop(prop); _throw_no_props())
 
 CosmoReaderBase.convert_halonode_prop(val, prop, ::PoorMansTree, snapshotid; units::Symbol, unitful::Bool) =
     _throw_no_props()

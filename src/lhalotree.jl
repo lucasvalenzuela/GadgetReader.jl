@@ -94,12 +94,14 @@ function _checked_field(tree::LHaloMergerTree, prop::Symbol)
     return field
 end
 
-CosmoReaderBase.has_prop(h::LHaloMergerTreeNode, prop::Symbol) = !isnothing(_field(h.tree, prop))
+CosmoReaderBase.has_prop(h::LHaloMergerTreeNode, prop) =
+    (_check_node_prop(prop); !isnothing(_field(h.tree, prop)))
 
-CosmoReaderBase.read_prop_simunits(h::LHaloMergerTreeNode, prop::Symbol) =
-    getfield(_data(h), _checked_field(h.tree, prop))
+CosmoReaderBase.read_prop_simunits(h::LHaloMergerTreeNode, prop) =
+    (_check_node_prop(prop); getfield(_data(h), _checked_field(h.tree, prop)))
 
-function CosmoReaderBase.read_prop_simunits(halonodes::AbstractVector{<:LHaloMergerTreeNode}, prop::Symbol)
+function CosmoReaderBase.read_prop_simunits(halonodes::AbstractVector{<:LHaloMergerTreeNode}, prop)
+    _check_node_prop(prop)
     isempty(halonodes) &&
         throw(ArgumentError("the values of no nodes cannot be read, since their type depends on the nodes"))
     tree = first(halonodes).tree

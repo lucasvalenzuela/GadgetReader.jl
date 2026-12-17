@@ -54,6 +54,11 @@ CosmoReaderBase.get_tree(sim::GadgetSimulation; kwargs...) =
 # the kind of tree that an `LHaloOrPoorMansTreeManager` with that `PoorMansTreeManager` chooses for `type=nothing`.
 _cached_tree(read, sim::GadgetSimulation, key::Tuple{Symbol,Any}) = _cached!(read, _cache(sim).trees, key)
 
+# The properties of the nodes of all merger trees are given as Symbols.
+_check_node_prop(prop) =
+    prop isa Symbol ||
+    throw(ArgumentError("the properties of the nodes are given as Symbols, but $(repr(prop)) is not one"))
+
 
 function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloOrPoorMansTreeManager; type=nothing)
     if isnothing(type)

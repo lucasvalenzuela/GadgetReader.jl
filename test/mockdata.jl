@@ -215,6 +215,22 @@ function write_mock_format1(dir, cat)
 end
 
 """
+    write_mock_subfind_without_halos(dir, snap)
+
+Writes the subfind output of snapshot `snap` without halos and subhalos into the single file
+`dir/groups_<snap>/sub_<snap>`, which has the header and the info block of the mock subfind output.
+"""
+function write_mock_subfind_without_halos(dir, snap)
+    subdir = joinpath(dir, "groups_$(lpad(snap, 3, '0'))")
+    mkpath(subdir)
+    open(joinpath(subdir, "sub_$(lpad(snap, 3, '0'))"), "w") do f
+        write_header(f, _mock_header(0.0, zeros(6), zeros(6), 1))
+        write_info_block(f, MOCK_SUBFIND_INFO)
+    end
+    return nothing
+end
+
+"""
     write_mock_format1_masses(dir; massblock)
 
 Writes snapshot 0 in Gadget format 1 with gas into `dir/snap_000`. For `massblock=false`, the 4 gas and 3 dark matter

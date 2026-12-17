@@ -233,21 +233,37 @@ function _read_halos!(
     # a block that is requested under several identifiers is read once
     blocks = unique(propstrings)
 
-    si = _first_indices(s)
     if isnothing(ids)
         idvals = 0:(total - 1)
-        # all headers are needed, so they are read in one parallel pass
-        _read_first_indices!(si, s, Int(h.num_files) - 1)
-        haloids = _all_haloids(si, total, field)
-        vals = _read_subfind_all(subbase, blocks)
     else
         # the values are stored in vectors with the order of the IDs, which are `Int`s like the IDs of all halos
         all(id -> id isa Integer && !(id isa Bool), ids) ||
             throw(ArgumentError("the IDs of the $(what)s have to be integers, but are $(repr(ids))"))
         idvals = copyto!(Vector{Int}(undef, length(ids)), ids)
         foreach(id -> _check_id(id, total, what, s), idvals)
-        haloids, vals =
-            _read_subfind_ids(subbase, blocks, idvals, s, si, field, _subfind_type(halos); verbose)
+    end
+
+    if isempty(idvals)
+        # GadgetIO reads no blocks without halos, so the values are empty arrays of the types of the blocks
+        haloids = HaloID[]
+        vals = [_empty_block(_subfind_info(s), block) for block in blocks]
+    elseif isnothing(ids)
+        si = _first_indices(s)
+        # all headers are needed, so they are read in one parallel pass
+        _read_first_indices!(si, s, Int(h.num_files) - 1)
+        haloids = _all_haloids(si, total, field)
+        vals = _read_subfind_all(subbase, blocks)
+    else
+        haloids, vals = _read_subfind_ids(
+            subbase,
+            blocks,
+            idvals,
+            s,
+            _first_indices(s),
+            field,
+            _subfind_type(halos);
+            verbose,
+        )
     end
 
     # the IDs are the 0-based indices of the (sub)halos in the snapshot

@@ -5,8 +5,8 @@
 A Gadget simulation, a [`CosmoSimulation`](@extref CosmoReaderBase.CosmoSimulation), in the directory `dir`, which
 has to exist. The second method creates the config with the keyword arguments of [`GadgetReaderConfig`](@ref).
 
-The simulation holds the directory as a `String`, so `dir` can be any path that converts to a `String`, such as the
-paths of FilePathsBase.
+The simulation holds the directory as an absolute path, a `String`, so `dir` can be any path that converts to a
+`String`, such as the paths of FilePathsBase. A relative path is relative to the current working directory.
 
 # Keyword arguments
 - `name`: the name of the simulation, by default the name of the directory
@@ -25,13 +25,27 @@ julia> first(boxcorners(centeredsim))
 ```
 """
 const GadgetSimulation = CosmoSimulation{GadgetReaderConfig,String}
-function GadgetSimulation(dir; name=_dirname(dir), kwargs...)
-    isdir(dir) || throw(ArgumentError("the directory of the simulation, $dir, does not exist"))
-    return GadgetSimulation(GadgetReaderConfig(; name, kwargs...), dir)
+
+# The simulation holds the directory as a normalized absolute path, so that the same directory given in different
+# ways is the same simulation. The default constructor of `CosmoSimulation` creates the simulation.
+function GadgetSimulation(config::GadgetReaderConfig, dir)
+    path = _simdir(dir)
+    isdir(path) || throw(ArgumentError("the directory of the simulation, $path, does not exist"))
+    return invoke(GadgetSimulation, Tuple{Any,Any}, config, path)
 end
 
+GadgetSimulation(dir; name=_dirname(dir), kwargs...) =
+    GadgetSimulation(GadgetReaderConfig(; name, kwargs...), dir)
+
 # The name of the directory, also for paths that end with a slash or are relative, such as ".".
-_dirname(dir) = last(splitpath(normpath(abspath(string(dir)))))
+_dirname(dir) = basename(_simdir(dir))
+
+# The normalized absolute path of the directory of the simulation.
+function _simdir(dir)
+    isnothing(dir) &&
+        throw(ArgumentError("the directory of the simulation has to be a path, such as a string"))
+    return _abspath(dir, "the directory of the simulation")::String
+end
 
 
 _check_box_units(units, what) =

@@ -157,6 +157,16 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test has_tree(psim)
         @test GadgetSimulation(GadgetReaderConfig(; name="Box"), Path(MOCK.dir)).dir == MOCK.dir
 
+        # the directory is a normalized absolute path, relative to the current working directory
+        @test GadgetSimulation(MOCK.dir * "/").dir == MOCK.dir
+        @test cd(() -> GadgetSimulation(".").dir, MOCK.dir) == MOCK.dir
+        @test cd(
+            () -> GadgetSimulation(GadgetReaderConfig(; name="Box"), basename(MOCK.dir)).dir,
+            dirname(MOCK.dir),
+        ) == MOCK.dir
+        sameconfig = GadgetReaderConfig(; name="Same")
+        get_snapshot(GadgetSimulation(sameconfig, MOCK.dir), 1)
+        @test get_snapshot(GadgetSimulation(sameconfig, MOCK.dir * "/"), 1).id == 1
         # the name is the one of the directory, also for a path that ends with a slash
         @test CRB.get_name(GadgetSimulation(MOCK.dir * "/")) == basename(MOCK.dir)
         @test CRB.get_name(cd(() -> GadgetSimulation("."), MOCK.dir)) == basename(MOCK.dir)
@@ -741,6 +751,11 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                   read_particles(s, [:gas => [:id]], collect(3:7))[:gas][:id]
             @test read_particles(s, [:gas => [:id]], OffsetVector([3, 7], 0:1))[:gas][:id] ==
                   read_particles(s, [:gas => [:id]], [3, 7])[:gas][:id]
+            # each particle is read once, in the order of the files, however often and in which order its ID is given
+            for ids in ([7, 3, 7], [3, 7, 7], [7, 7, 3, 3])
+                @test read_particles(s, [:gas => [:id]], ids)[:gas][:id] ==
+                      filter(in([3, 7]), mock_file_order(cat.gas).id)
+            end
         end
 
         @testset "Particles in a cuboid" begin
@@ -1305,6 +1320,20 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test get_parent_subhalo(Subhalo(s, i)).id isa Int
         end
 
+        @testset "Snapshots without halos" begin
+            dir = mock_copy("snapdir_000")
+            Logging.with_logger(Logging.NullLogger()) do
+                return write_mock_subfind_without_halos(dir, 0)
+            end
+            es = get_snapshot(mock_simulation(dir), 0)
+            halos = read_halos(es, [:m200, :pos])
+            @test halos[:m200] == Float32[] && size(halos[:pos]) == (3, 0)
+            @test halos[:id] == Int[] && halos[:haloid] == GR.GadgetIO.HaloID[]
+            @test read_subhalos(es, [:mass])[:mass] == Float32[]
+            @test read_halos(es, [:m200], Int[])[:m200] == Float32[]
+            @test read_halos(s, [:m200], Int[])[:m200] == Float32[]
+        end
+
         @testset "Errors" begin
             @test_throws "the halo ID 14 is outside of the IDs 0:13 of snapshot 1" read_halos(
                 s,
@@ -1818,6 +1847,14 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             end
             @test has_prop(node, :m200)
             @test !has_prop(node, :mass)
+            @test_throws "the properties of the nodes are given as Symbols, but \"m200\" is not one" has_prop(
+                node,
+                "m200",
+            )
+            @test_throws "the properties of the nodes are given as Symbols, but \"m200\" is not one" read_prop(
+                node,
+                "m200",
+            )
             @test_throws "the nodes of the merger tree have no property :mass" CRB.read_prop_simunits(
                 node,
                 :mass,
@@ -1856,6 +1893,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test node != GR.PoorMansTreeNode(1, 16, othertree)
             @test CRB.get_tree_subhalo_identifiers(node) == (; subhaloid=16)
             @test !has_prop(node, :pos)
+            @test_throws "the properties of the nodes are given as Symbols, but \"pos\" is not one" has_prop(
+                node,
+                "pos",
+            )
             @test_throws "the nodes of a Poor Man's Tree have no properties" CRB.read_prop_simunits(
                 node,
                 :pos,

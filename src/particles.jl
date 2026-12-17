@@ -479,7 +479,8 @@ function CosmoReaderBase.read_particles(
     config.format isa GadgetFormat1 &&
         throw(ArgumentError("reading particles by their IDs is not supported for Gadget format 1"))
 
-    idvec = _vector(ids)
+    # each particle whose ID is requested is read once, however often the ID is requested
+    idset = Set(ids)
     pc = SimulationParticleCollection(s)
     for (ptype, props_tmp) in typeprops
         ptypeint, props, propstrings, headermass =
@@ -492,7 +493,7 @@ function CosmoReaderBase.read_particles(
         pdict = if iszero(_number_of_particles(read_header(s), snapbase, ptypeint))
             _empty_blocks(s, config.format, blocks)
         else
-            filter_function = file -> _id_indices_in_file(file, idvec, ptypeint)
+            filter_function = file -> _id_indices_in_file(file, idset, ptypeint)
             read_blocks_filtered(snapbase, blocks; filter_function, parttype=ptypeint, verbose)
         end
 
@@ -508,10 +509,11 @@ function CosmoReaderBase.read_particles(
     return CosmoReaderBase.record_units!(pc, units, unitful)
 end
 
-# The indices of the particles of type `parttype` in the file whose IDs are in `ids`.
-function _id_indices_in_file(file::AbstractString, ids, parttype)
+# The sorted indices of the particles of type `parttype` in the file whose IDs are in the set `ids`. Sorted indices
+# let GadgetIO read consecutive particles together.
+function _id_indices_in_file(file::AbstractString, ids::AbstractSet, parttype)
     iszero(read_header(file).npart[parttype + 1]) && return Int[]
-    return GadgetIO.filter_ids(file, ids, parttype)
+    return findall(in(ids), read_block(file, "ID"; parttype))
 end
 
 # The values of the block for a particle type without particles: an empty array with the element type and the
@@ -538,9 +540,6 @@ function _check_block_present(info, parttype)
     return nothing
 end
 
-# The values of `v` in a `Vector`, which GadgetIO requires and which has the indices `1:length(v)`.
-_vector(v::Vector) = v
-_vector(v) = collect(v)
 
 """
     CosmoReaderBase.read_particles(s::GadgetSnapshot; kwargs...)

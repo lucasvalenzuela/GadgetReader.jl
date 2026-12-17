@@ -25,7 +25,8 @@ using GadgetReader
 sim = GadgetSimulation("path/to/simulation"; name="Box")
 ```
 The directory can also be given as a path of [FilePathsBase.jl](https://github.com/rofinn/FilePathsBase.jl), such as
-`p"path/to/simulation"`, since the simulation converts it to a `String`.
+`p"path/to/simulation"`, since the simulation converts it to a `String`. A relative path is relative to the current
+working directory, and the simulation holds the absolute path.
 
 The defaults of the config describe the output of a cosmological simulation of OpenGadget3:
 - the files are in the format 2 ([`GadgetFormat2`](@ref)), in the file layout that [`SnapshotManager`](@ref)
@@ -308,7 +309,8 @@ The merger trees of a simulation are found and read by the merger tree manager o
   [LHaloTreeReader.jl](https://github.com/lucasvalenzuela/LHaloTreeReader.jl) from the directory `treedata` or
   `treedata.orig` of the simulation, or another directory. The tree is an [`LHaloMergerTree`](@ref) with nodes of
   the type [`LHaloMergerTreeNode`](@ref), whose properties are the fields of the halo data of L-HaloTree in the units
-  of the corresponding blocks of the subhalos. Merger trees split over several files are not supported.
+  of the corresponding blocks of the subhalos, and for the three masses of the halos, see
+  [`default_tree_config`](@ref). Merger trees split over several files are not supported.
 - [`PoorMansTreeManager`](@ref) reads the Poor Man's Tree created by `PoorMansTrees.jl` from the directory `auxdir`
   of the config, or another directory. The directory holds a file `poormanstree` and the files `sub_firstprog_144`,
   `sub_desc_144`, and `sub_nextprog_144` of the first progenitors, descendants, and next progenitors of the subhalos

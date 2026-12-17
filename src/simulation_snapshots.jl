@@ -41,7 +41,8 @@ function _snapshot_ids(sim::GadgetSimulation)
             "the snapshot IDs of the snapshot manager have to be a Vector{Int}, but are $(repr(ids))",
         ),
     )
-    issorted(ids) && allunique(ids) || throw(
+    # strictly increasing IDs are sorted without repeated IDs
+    issorted(ids; lt=(<=)) || throw(
         ArgumentError(
             "the snapshot IDs of the snapshot manager have to be sorted without repeated IDs, but are $(repr(ids))",
         ),
