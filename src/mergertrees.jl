@@ -62,8 +62,9 @@ _check_node_prop(prop) =
 
 function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloOrPoorMansTreeManager; type=nothing)
     if isnothing(type)
-        CosmoReaderBase.has_tree(sim, manager.lhalotree_manager) ||
-            CosmoReaderBase.has_tree(sim, manager.poormanstree_manager)
+        # the Poor Man's Tree is looked for first, as by get_tree
+        CosmoReaderBase.has_tree(sim, manager.poormanstree_manager) ||
+            CosmoReaderBase.has_tree(sim, manager.lhalotree_manager)
     elseif type === :poormanstree
         CosmoReaderBase.has_tree(sim, manager.poormanstree_manager)
     elseif type === :lhalotree

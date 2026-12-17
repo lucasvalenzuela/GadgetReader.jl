@@ -5,7 +5,10 @@ function _subfind_header(s::GadgetSnapshot)
     return _cached!(() -> _read_subfind_header(s), _cache(get_simulation(s)).subfindheaders, s.id)
 end
 
-_read_subfind_header(s::GadgetSnapshot) = read_subfind_header(string(s.subbase)::String)
+function _read_subfind_header(s::GadgetSnapshot)
+    subbase = string(s.subbase)::String
+    return _check_num_files(read_subfind_header(subbase), subbase)
+end
 
 # The info block of the subfind output of the snapshot, which lists its blocks and whether they are blocks of halos or
 # of subhalos, from the cache of the simulation like the header.
@@ -147,11 +150,7 @@ end
 # The property has to be in the config, and its block or one of its alternatives in the subfind output. The halo has
 # to be one of the snapshot, as for `read_prop`.
 function CosmoReaderBase.has_prop(halo::AbstractHalo{<:GadgetSnapshot}, prop::Symbol)
-    s = get_snapshot(halo)
-    _check_subdata(s)
-    h = _subfind_header(s)
-    halo isa Halo ? _check_id(halo.id, h.tothalos, "halo", s) :
-    _check_id(halo.id, h.totsubhalos, "subhalo", s)
+    s = _checked_halo_snapshot(halo)
     halo_config = _get_halo_config(halo)
     haskey(halo_config, prop) || return false
     info = _subfind_info(s)
@@ -160,6 +159,25 @@ function CosmoReaderBase.has_prop(halo::AbstractHalo{<:GadgetSnapshot}, prop::Sy
     _has_subfind_block(info, block, type) && return true
     alternatives = CosmoReaderBase.get_config(get_simulation(s)).subfind_block_alternatives
     return any(alternative -> _has_subfind_block(info, alternative, type), get(alternatives, block, String[]))
+end
+
+# A block of the subfind output is read by its name, as by `read_prop(halo, block)`.
+function CosmoReaderBase.has_prop(halo::AbstractHalo{<:GadgetSnapshot}, block::AbstractString)
+    s = _checked_halo_snapshot(halo)
+    return _has_subfind_block(_subfind_info(s), block, _subfind_type(halo))
+end
+
+# The snapshot of the halo, which has to have subfind output that has the halo.
+function _checked_halo_snapshot(halo::AbstractHalo{<:GadgetSnapshot})
+    s = get_snapshot(halo)
+    _check_subdata(s)
+    h = _subfind_header(s)
+    if halo isa Halo
+        _check_id(halo.id, h.tothalos, "halo", s)
+    else
+        _check_id(halo.id, h.totsubhalos, "subhalo", s)
+    end
+    return s
 end
 
 

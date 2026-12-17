@@ -9,7 +9,7 @@ Subtypes implement:
 - [`snapshot_ids(manager, dir)`](@ref snapshot_ids): the sorted IDs of the snapshots whose names are in the directory
   `dir`, which do not need to have files;
 - [`snapbase(manager, dir, id)`](@ref snapbase): the path of the particle files of the snapshot without the file
-  numbers `.0`, `.1`, …, or `nothing` if it has none;
+  numbers `.0`, `.1`, …, the path of the file for a snapshot in a single file, or `nothing` if it has none;
 - [`subbase(manager, dir, id)`](@ref subbase): the same for the subfind files.
 
 The snapshots of a [`GadgetSimulation`](@ref) are found from these three functions with the snapshot manager of its
@@ -73,7 +73,8 @@ function snapshot_ids end
     GadgetReader.snapbase(manager::AbstractSnapshotManager, dir, id::Integer) -> Union{String,Nothing}
 
 Returns the path of the particle files of the snapshot `id` in the directory `dir` without the file numbers `.0`,
-`.1`, …, or `nothing` if the snapshot has no particle files.
+`.1`, …, the path of the file for a snapshot in a single file, or `nothing` if the snapshot has no particle files. A
+relative path is relative to the current working directory.
 
 # Examples
 ```jldoctest
@@ -91,7 +92,8 @@ function snapbase end
     GadgetReader.subbase(manager::AbstractSnapshotManager, dir, id::Integer) -> Union{String,Nothing}
 
 Returns the path of the subfind files of the snapshot `id` in the directory `dir` without the file numbers `.0`,
-`.1`, …, or `nothing` if the snapshot has no subfind files.
+`.1`, …, the path of the file for subfind output in a single file, or `nothing` if the snapshot has no subfind files.
+A relative path is relative to the current working directory.
 
 # Examples
 ```jldoctest

@@ -4,7 +4,10 @@ _snapshot_manager(sim::GadgetSimulation) = CosmoReaderBase.get_config(sim).snaps
 function _find_snapshot(sim::GadgetSimulation, id::Int)
     manager = _snapshot_manager(sim)
     dir = CosmoReaderBase.get_dir(sim)
-    return GadgetSnapshot(sim, id, snapbase(manager, dir, id), subbase(manager, dir, id))
+    # the paths are absolute, also if the snapshot manager returns relative ones
+    snap = _abspath(snapbase(manager, dir, id), "the path of the particle files")
+    sub = _abspath(subbase(manager, dir, id), "the path of the subfind files")
+    return GadgetSnapshot(sim, id, snap, sub)
 end
 
 _has_files(s::GadgetSnapshot) = has_snapdata(s) || has_subdata(s)
@@ -30,10 +33,8 @@ function _snapshot_with_files(sim::GadgetSimulation, id::Int, forcesnap::Bool, f
     return s
 end
 
-# The IDs of the snapshot manager, which have to be a sorted `Vector{Int}` without repeated IDs. The cache is used
-# first, so that a simulation in a directory that does not exist throws.
+# The IDs of the snapshot manager, which have to be a sorted `Vector{Int}` without repeated IDs.
 function _snapshot_ids(sim::GadgetSimulation)
-    _cache(sim)
     manager = _snapshot_manager(sim)
     ids = snapshot_ids(manager, CosmoReaderBase.get_dir(sim))
     ids isa Vector{Int} || throw(

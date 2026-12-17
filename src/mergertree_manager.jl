@@ -52,7 +52,8 @@ struct LHaloTreeManager <: AbstractMergerTreeManager
     LHaloTreeManager(tree_config, dir) = new(tree_config, _abspath(dir, "the directory of the merger tree"))
 end
 
-LHaloTreeManager(; tree_config=nothing, dir=nothing) = LHaloTreeManager(tree_config, dir)
+LHaloTreeManager(; tree_config::Union{Nothing,PropertyConfig{Symbol}}=nothing, dir=nothing) =
+    LHaloTreeManager(tree_config, dir)
 
 
 """
@@ -90,7 +91,8 @@ struct PoorMansTreeManager <: AbstractMergerTreeManager
     end
 end
 
-PoorMansTreeManager(; dir=nothing, padding=nothing) = PoorMansTreeManager(dir, padding)
+PoorMansTreeManager(; dir=nothing, padding::Union{Nothing,Integer}=nothing) =
+    PoorMansTreeManager(dir, padding)
 
 
 """
@@ -123,6 +125,6 @@ struct LHaloOrPoorMansTreeManager <: AbstractMergerTreeManager
 end
 
 LHaloOrPoorMansTreeManager(;
-    lhalotree_manager=LHaloTreeManager(),
-    poormanstree_manager=PoorMansTreeManager(),
+    lhalotree_manager::LHaloTreeManager=LHaloTreeManager(),
+    poormanstree_manager::PoorMansTreeManager=PoorMansTreeManager(),
 ) = LHaloOrPoorMansTreeManager(lhalotree_manager, poormanstree_manager)

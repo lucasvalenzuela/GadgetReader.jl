@@ -3,8 +3,8 @@
 
 Returns the `GadgetIO.HaloID` of the halo.
 
-The `HaloID` is found from the first indices of the halos in the subfind files, which are kept in the cache of the
-simulation.
+The `HaloID` is found from the first indices of the halos or subhalos in the subfind files, which are kept in the cache
+of the simulation.
 
 # Examples
 ```jldoctest
@@ -241,10 +241,10 @@ Writes the first indices of the subfind files of all snapshots of the simulation
 and subhalo in each subfind file, into the files `first_indices_halos` and `first_indices_subhalos` in the directory
 `dir`, by default the directory `auxdir` of the config, which is created if it does not exist.
 
-The first indices give the subfind file of a halo or subhalo from its ID. Without these files, they are found from
-the headers of the subfind files, which are read when a halo or subhalo of a snapshot is first looked up, up to its
-file: this takes long for snapshots with many subfind files. With the files in `auxdir`, only the header of the first
-subfind file is read, to check that the files match the subfind output. Writing the files clears the first indices
+The first indices give the subfind file of a halo or subhalo from its ID. Without these files, they are found from the
+headers of the subfind files, which are read when a halo or subhalo of a snapshot is first looked up, as far as needed
+for its file: this takes long for snapshots with many subfind files. With the files in `auxdir`, only the header of the
+first subfind file is read, to check that the files match the subfind output. Writing the files clears the first indices
 in the cache of the simulation, so that it uses the new files if `dir` is its `auxdir`.
 
 The first indices are saved as an `nsnapshots×nsubfiles` `Matrix{Int32}`, where `nsnapshots` is the largest
@@ -320,7 +320,6 @@ function _write_first_index_file(file, starts::Matrix{Int32})
 end
 
 function write_first_indices(sim::GadgetSimulation; verbose::Bool=true)
-    # auxdir is created before the cache, which checks that it exists, is used
     dir = CosmoReaderBase.get_config(sim).auxdir
     isnothing(dir) || mkpath(dir)
     isnothing(dir) && throw(

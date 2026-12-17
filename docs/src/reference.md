@@ -11,6 +11,7 @@ GadgetSimulation
 GadgetReaderConfig
 GadgetFormat1
 GadgetFormat2
+AbstractGadgetFormat
 Cosmology.cosmology(::GadgetSimulation)
 GadgetReader.clear_cache!
 ```
@@ -70,7 +71,7 @@ PoorMansTreeNode
 
 ## Developer documentation
 
-These are the interfaces of the snapshot managers and the merger tree managers, and the abstract type of the formats.
+These are the interfaces of the snapshot managers and the merger tree managers.
 
 ```@docs
 AbstractSnapshotManager
@@ -78,5 +79,4 @@ GadgetReader.snapshot_ids
 GadgetReader.snapbase
 GadgetReader.subbase
 AbstractMergerTreeManager
-AbstractGadgetFormat
 ```

@@ -25,8 +25,8 @@ Gadget format 1, whose files have no info block that lists their blocks.
 
 The blocks in the files are given by their info lines `infolines` or, for `infolines=nothing`, by the default info
 lines of format 1 in the order of Gadget, which are determined for files in single precision from the header of each
-snapshot and the other keyword arguments. The files are not checked against these info lines, so the keyword
-arguments have to describe the files.
+file and the other keyword arguments: a file has a block only if it has particles of the types of the block. The
+files are not checked against these info lines, so the keyword arguments have to describe the files.
 
 # Keyword arguments
 - `infolines::Union{Nothing,Vector{InfoLine}}=nothing`: the `GadgetIO.InfoLine`s of the blocks in the files, or
@@ -71,7 +71,10 @@ GadgetFormat2()
 struct GadgetFormat2 <: AbstractGadgetFormat end
 
 
-function _get_default_infolines_format1(h, is_inifile, has_chem, has_bh)
+# The default info lines of a file or snapshot in Gadget format 1 with the header `h` and the numbers of particles of
+# each type `counts`, `h.npart` for a file and `h.nall` for a snapshot. Gadget writes a block into a file only if the
+# file has particles of the types of the block, so the blocks follow its order without the blocks of other types.
+function _get_default_infolines_format1(h, counts, is_inifile, has_chem, has_bh)
     iszero(h.flag_doubleprecision) || throw(
         ArgumentError(
             "the default info lines of Gadget format 1 are for single precision, but the snapshot has double " *
@@ -82,42 +85,22 @@ function _get_default_infolines_format1(h, is_inifile, has_chem, has_bh)
     d = GadgetIO.default_info_lines
     infolines = GadgetIO.get_info.((d,), ["POS", "VEL", "ID"])
 
-    # the block MASS has the masses of the types with particles whose masses are not in the header
-    inmassblock = Int32[iszero(h.massarr[i]) && h.nall[i] > 0 for i in eachindex(h.massarr, h.nall)]
-    if any(isone, inmassblock)
-        mass = GadgetIO.get_info(d, "MASS")
-        push!(infolines, InfoLine(mass.block_name, mass.data_type, mass.n_dim, inmassblock))
+    # the block MASS has the masses of the types whose masses are not in the header
+    mass = GadgetIO.get_info(d, "MASS")
+    push!(infolines, InfoLine(mass.block_name, mass.data_type, mass.n_dim, Int32.(iszero.(h.massarr))))
+
+    push!(infolines, GadgetIO.get_info(d, "U"))
+    if !is_inifile
+        blocks = ["RHO"]
+        has_chem && append!(blocks, ["NE", "NH"])
+        push!(blocks, "HSML")
+        h.flag_sfr == 1 && push!(blocks, "SFR")
+        h.flag_stellarage == 1 && push!(blocks, "AGE")
+        has_bh && append!(blocks, ["BHMA", "BHMD"])
+        append!(infolines, GadgetIO.get_info.((d,), blocks))
     end
 
-    if h.nall[1] > 0
-        push!(infolines, GadgetIO.get_info(d, "U"))
-
-        if !is_inifile
-            push!(infolines, GadgetIO.get_info(d, "RHO"))
-
-            if has_chem
-                push!(infolines, GadgetIO.get_info(d, "NE"))
-                push!(infolines, GadgetIO.get_info(d, "NH"))
-            end
-
-            push!(infolines, GadgetIO.get_info(d, "HSML"))
-
-            if h.flag_sfr == 1
-                push!(infolines, GadgetIO.get_info(d, "SFR"))
-            end
-
-            if h.flag_stellarage == 1
-                push!(infolines, GadgetIO.get_info(d, "AGE"))
-            end
-
-            if has_bh
-                push!(infolines, GadgetIO.get_info(d, "BHMA"))
-                push!(infolines, GadgetIO.get_info(d, "BHMD"))
-            end
-        end
-    end
-
-    return infolines
+    return filter(info -> any(i -> isone(info.is_present[i]) && counts[i] > 0, eachindex(counts)), infolines)
 end
 
 function _get_infoline_index(prop::AbstractString, infos)

@@ -31,8 +31,13 @@ const GadgetSimulation = CosmoSimulation{GadgetReaderConfig,String}
 function GadgetSimulation(config::GadgetReaderConfig, dir)
     path = _simdir(dir)
     isdir(path) || throw(ArgumentError("the directory of the simulation, $path, does not exist"))
-    return invoke(GadgetSimulation, Tuple{Any,Any}, config, path)
+    sim = invoke(GadgetSimulation, Tuple{Any,Any}, config, path)
+    # the config belongs to the directory of its first simulation, which is checked when the simulation is created
+    _cache(sim)
+    return sim
 end
+
+CosmoReaderBase.CosmoSimulation(config::GadgetReaderConfig, dir) = GadgetSimulation(config, dir)
 
 GadgetSimulation(dir; name=_dirname(dir), kwargs...) =
     GadgetSimulation(GadgetReaderConfig(; name, kwargs...), dir)
@@ -138,19 +143,7 @@ end
     return cache
 end
 
-# The directories of the simulation and `auxdir` are checked once, when the cache is bound, so that a wrong directory
-# throws at every use of the simulation instead of being taken for missing files.
 @noinline function _bind_cache!(cache::GadgetCache, sim::GadgetSimulation)
-    isdir(sim.dir) || throw(ArgumentError("the directory of the simulation, $(sim.dir), does not exist"))
-    auxdir = CosmoReaderBase.get_config(sim).auxdir
-    isnothing(auxdir) ||
-        isdir(auxdir) ||
-        throw(
-            ArgumentError(
-                "the directory auxdir of the config, $auxdir, does not exist; create it, e.g. with " *
-                "write_first_indices(sim), or set auxdir=nothing",
-            ),
-        )
     old, _ = @atomicreplace :acquire_release :acquire cache.dir nothing => sim.dir
     return something(old, sim.dir)
 end
@@ -162,11 +155,19 @@ end
     ),
 )
 
-# The absolute directory `auxdir` of the config of the simulation, or `nothing`. The cache is used first, so that the
-# directory is checked.
+# The absolute directory `auxdir` of the config of the simulation, or `nothing`. The functions that read files from it
+# require it to exist, so that a wrong directory throws instead of being taken for missing files.
 function _auxdir(sim::GadgetSimulation)
-    _cache(sim)
-    return CosmoReaderBase.get_config(sim).auxdir
+    auxdir = CosmoReaderBase.get_config(sim).auxdir
+    isnothing(auxdir) ||
+        isdir(auxdir) ||
+        throw(
+            ArgumentError(
+                "the directory auxdir of the config, $auxdir, does not exist; create it, e.g. with " *
+                "write_first_indices(sim), or set auxdir=nothing",
+            ),
+        )
+    return auxdir
 end
 
 """

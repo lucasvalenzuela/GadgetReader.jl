@@ -106,7 +106,6 @@ function CosmoReaderBase.read_particles_in_cuboid(
             pdict = _empty_blocks(s, config.format, blocks)
         elseif config.format isa GadgetFormat1
             pdict = _read_cuboid_format1(
-                s,
                 snapbase,
                 config.format,
                 blocks,
@@ -205,9 +204,8 @@ _in_interval(x, lower, upper, period) = mod(x - lower, period) <= upper - lower
 
 # The blocks of the particles in the cuboid, read from a snapshot in Gadget format 1, which has no information on
 # the positions of the blocks in the files that `read_blocks_filtered` could use.
-function _read_cuboid_format1(s, snapbase, format, blocks, lowerleft, upperright, period, parttype)
-    infolines = _infolines_format1(s, format)
-    readblock(block) = _read_block_format1(snapbase, infolines, block, parttype)
+function _read_cuboid_format1(snapbase, format, blocks, lowerleft, upperright, period, parttype)
+    readblock(block) = _read_block_format1(snapbase, format, block, parttype)
     pos = readblock("POS")
     inds = _cuboid_indices(pos, lowerleft, upperright, period)
     return Dict(block => _select_particles(block == "POS" ? pos : readblock(block), inds) for block in blocks)
@@ -216,20 +214,32 @@ end
 # The values of the block of the particle type in the file or files `snapbase` in Gadget format 1, whose blocks are
 # given by the info lines. The positions of the blocks in each file are passed to GadgetIO, which otherwise takes the
 # fourth block for the masses also in files without the block MASS.
-function _read_block_format1(snapbase, infolines, block, parttype)
-    i = _get_infoline_index(block, infolines)
-    _check_block_present(infolines[i], parttype)
+function _read_block_format1(snapbase, format::GadgetFormat1, block, parttype)
     files =
         isfile(snapbase) ? [snapbase] :
         [string(snapbase, ".", n) for n in 0:(read_header(snapbase).num_files - 1)]
     vals = map(filter(file -> read_header(file).npart[parttype + 1] > 0, files)) do file
+        h = read_header(file)
+        # the default info lines of each file have only the blocks that the file has
+        infolines = format.infolines
+        isnothing(infolines) && (
+            infolines = _get_default_infolines_format1(
+                h,
+                h.npart,
+                format.is_inifile,
+                format.has_chem,
+                format.has_bh,
+            )
+        )
+        i = _get_infoline_index(block, infolines)
+        _check_block_present(infolines[i], parttype)
         positions = GadgetIO.get_block_positions_format1(file)
         haskey(positions, i) || throw(
             ArgumentError(
                 "the file $file has no block $i, which the info lines of Gadget format 1 give as $block",
             ),
         )
-        return read_block(file, i; parttype, info=infolines[i], block_position=positions[i])::AbstractArray
+        return read_block(file, i; parttype, info=infolines[i], block_position=positions[i], h)::AbstractArray
     end
     return _join_files(vals)
 end
@@ -240,7 +250,7 @@ _select_particles(a::AbstractMatrix, inds) = a[:, inds]
 # The Gadget type of the particle type `ptype`, the requested properties `props_tmp` and their blocks without the masses
 # given by the header, and these masses as returned by `_header_mass!`. The properties are copied, so that the same
 # vector of properties can be requested for several types.
-function _type_request(s, config, params, ptype, props_tmp, units, unitful)
+function _type_request(s::GadgetSnapshot, config, params, ptype, props_tmp, units, unitful)
     props_tmp isa AbstractVector || throw(
         ArgumentError(
             "the properties of a particle type are given as a vector, e.g. :gas => [:pos], but the ones of " *
@@ -248,19 +258,40 @@ function _type_request(s, config, params, ptype, props_tmp, units, unitful)
         ),
     )
     props = copy(props_tmp)
-    haskey(config.particle_types, ptype) || throw(
-        ArgumentError(
-            "the particle type $(repr(ptype)) is not in the config of the simulation, whose particle types are " *
-            "$(join(repr.(CosmoReaderBase.particle_types(config)), ", "))",
-        ),
-    )
+    _check_particle_type(config, ptype)
     ptypeint = config.particle_types[ptype]
     for prop in props
         _assert_prop_available(config.particle_config, prop)
     end
     propstrings = getindex.((config.particle_config,), props)
     headermass = _header_mass!(s, ptype, props, propstrings, config, params, units, unitful)
+    # the blocks of a type with particles have to be in the files, with values of the type
+    if get_total_particles(read_header(s), ptypeint) > 0
+        infolines = _snapshot_infolines(s, config.format)
+        foreach(block -> _check_block_available(infolines, block, ptype, ptypeint, s), unique(propstrings))
+    end
     return ptypeint, props, propstrings, headermass
+end
+
+function _check_particle_type(config, ptype)
+    haskey(config.particle_types, ptype) || throw(
+        ArgumentError(
+            "the particle type $(repr(ptype)) is not in the config of the simulation, whose particle types are " *
+            "$(join(repr.(CosmoReaderBase.particle_types(config)), ", "))",
+        ),
+    )
+    return nothing
+end
+
+function _check_block_available(infolines, block, ptype, ptypeint, s::GadgetSnapshot)
+    i = findfirst(info -> info.block_name == block, infolines)
+    isnothing(i) && throw(ArgumentError("the block $block is not in the particle files of snapshot $(s.id)"))
+    isone(infolines[i].is_present[ptypeint + 1]) || throw(
+        ArgumentError(
+            "the block $block of snapshot $(s.id) has no values of the particle type $(repr(ptype))",
+        ),
+    )
+    return nothing
 end
 
 # Whether the particles in a cuboid are read with the Peano-Hilbert keys of the key files: `use_keys=nothing` uses
@@ -381,7 +412,9 @@ without particles in the snapshot, or in the files of `files`, has empty arrays 
 # Keyword arguments
 - `files=nothing`: for a snapshot in several files, the files `.0`, `.1`, … that are read: for an integer `n`, the
   first `n` files `0:(n-1)`, or at most all files; for a collection of distinct integers, these files. The files are
-  read one after the other, which takes longer than reading the whole snapshot if most of the files are read.
+  read one after the other, which takes longer than reading the whole snapshot if most of the files are read. Only
+  this method and `read_particles(s; files)` take `files`; the particles in a volume or with given IDs are read from
+  all files.
 - `units::Symbol=:physical`, `unitful::Bool=false`, `verbose::Bool=false`: as defined by
   [`read_particles`](@extref CosmoReaderBase.read_particles)
 
@@ -439,8 +472,7 @@ function _read_particles(s::GadgetSnapshot, snapbase::String, h, typeprops; unit
             if iszero(npart)
                 val = _empty_block(_snapshot_infolines(s, config.format), propstring)
             elseif config.format isa GadgetFormat1
-                val =
-                    _read_block_format1(snapbase, _infolines_format1(s, config.format), propstring, ptypeint)
+                val = _read_block_format1(snapbase, config.format, propstring, ptypeint)
             else
                 val = read_snap(snapbase, propstring, ptypeint)::AbstractArray
             end
@@ -479,6 +511,8 @@ function CosmoReaderBase.read_particles(
     config.format isa GadgetFormat1 &&
         throw(ArgumentError("reading particles by their IDs is not supported for Gadget format 1"))
 
+    all(id -> id isa Integer && !(id isa Bool), ids) ||
+        throw(ArgumentError("the IDs of the particles have to be integers, but are $(repr(ids))"))
     # each particle whose ID is requested is read once, however often the ID is requested
     idset = Set(ids)
     pc = SimulationParticleCollection(s)
@@ -521,6 +555,9 @@ end
 # a type without particles, e.g. the default ones of format 1 for the masses.
 function _empty_block(infolines, block)
     i = findfirst(info -> info.block_name == block, infolines)
+    # without the block MASS, all types with particles have their masses in the header; the masses of a type without
+    # particles have the precision of the positions
+    isnothing(i) && block == "MASS" && return _empty_block(infolines, "POS")[1, :]
     isnothing(i) && throw(ArgumentError("the block $block is not in the files of the snapshot"))
     info = infolines[i]
     return isone(info.n_dim) ? info.data_type[] : Matrix{info.data_type}(undef, info.n_dim, 0)
@@ -581,6 +618,7 @@ function _read_all_properties(
     _check_snapdata(s)
     config = CosmoReaderBase.get_config(get_simulation(s))
     h = read_header(s)
+    foreach(type -> _check_particle_type(config, type), types)
     infolines = _snapshot_infolines(s, config.format)
     nonempty = filter(type -> get_total_particles(h, config.particle_types[type]) > 0, types)
     typeprops = [type => _block_properties(config, infolines, h, type) for type in nonempty]
@@ -598,17 +636,14 @@ end
 function _infolines_format1(s::GadgetSnapshot, format::GadgetFormat1)
     isnothing(format.infolines) || return format.infolines
     return _cached!(_cache(get_simulation(s)).infolines, s.id) do
-        return _get_default_infolines_format1(
-            read_header(s),
-            format.is_inifile,
-            format.has_chem,
-            format.has_bh,
-        )
+        h = read_header(s)
+        return _get_default_infolines_format1(h, h.nall, format.is_inifile, format.has_chem, format.has_bh)
     end
 end
 
 # The info lines of the blocks of the particle files of the snapshot.
-_snapshot_infolines(s::GadgetSnapshot, ::GadgetFormat2) = read_info(s.snapbase::String)
+_snapshot_infolines(s::GadgetSnapshot, ::GadgetFormat2) =
+    _cached!(() -> read_info(s.snapbase::String), _cache(get_simulation(s)).infolines, s.id)
 _snapshot_infolines(s::GadgetSnapshot, format::GadgetFormat1) = _infolines_format1(s, format)
 
 # The properties of the config whose blocks are in the files for the particle type, and the mass if it is given by

@@ -5,7 +5,7 @@
         tree_config::PropertyConfig{Symbol}
     end
 
-Merger tree of a simulation, read from the output of `L-HaloTree` with
+Merger tree of a simulation, read from the output of L-HaloTree with
 [LHaloTreeReader](https://github.com/lucasvalenzuela/LHaloTreeReader.jl).
 
 This type is not exported; it is accessible as `GadgetReader.LHaloMergerTree`.
@@ -94,8 +94,8 @@ function _checked_field(tree::LHaloMergerTree, prop::Symbol)
     return field
 end
 
-CosmoReaderBase.has_prop(h::LHaloMergerTreeNode, prop) =
-    (_check_node_prop(prop); !isnothing(_field(h.tree, prop)))
+# The properties are Symbols, so other values are no properties of the nodes.
+CosmoReaderBase.has_prop(h::LHaloMergerTreeNode, prop) = prop isa Symbol && !isnothing(_field(h.tree, prop))
 
 CosmoReaderBase.read_prop_simunits(h::LHaloMergerTreeNode, prop) =
     (_check_node_prop(prop); getfield(_data(h), _checked_field(h.tree, prop)))
@@ -147,8 +147,6 @@ end
 _tree_files(dir) = filter(contains(r"^trees_\d+\.\d+$"), readdir(dir)::Vector{String})
 
 function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloTreeManager)
-    # the cache checks the directories of the simulation when it is first used
-    _cache(sim)
     dir = _treedir(sim, manager)
     return !isnothing(dir) && !isempty(_tree_files(dir))
 end

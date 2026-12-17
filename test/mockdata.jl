@@ -215,6 +215,39 @@ function write_mock_format1(dir, cat)
 end
 
 """
+    write_mock_format1_files(dir)
+
+Writes snapshot 0 in Gadget format 1 into the files `dir/snapdir_000/snap_000.0` and `snap_000.1`, as Gadget writes
+them: a block is in a file only if the file has particles of its types. The first file has 2 gas, 2 dark matter, and
+2 star particles, the second file 2 gas and 2 dark matter particles. The gas and the dark matter have their masses in
+the header, so that the block MASS has the masses 7 of the stars and only the first file has it. The gas has the
+blocks U = 1, RHO = 2, HSML = 3, and SFR = 4, and the stars the block AGE = 0.5.
+"""
+function write_mock_format1_files(dir)
+    snapdir = joinpath(dir, "snapdir_000")
+    mkpath(snapdir)
+    files = ([2, 2, 0, 0, 2, 0], [2, 2, 0, 0, 0, 0])
+    for (i, npart) in enumerate(files)
+        h = _mock_header(0.0, npart, sum(files), 2, [0.01, MOCK_DM_MASS, 0, 0, 0, 0])
+        h.flag_sfr = 1
+        h.flag_stellarage = 1
+        n, ngas, nstars = sum(npart), npart[1], npart[5]
+        open(joinpath(snapdir, "snap_000.$(i - 1)"), "w") do f
+            write_header(f, h; snap_format=1)
+            write_block(f, Float32.(MOCK_BOXSIZE .* rand(3, n)); snap_format=1)
+            write_block(f, zeros(Float32, 3, n); snap_format=1)
+            write_block(f, UInt32.((1:n) .+ 100i); snap_format=1)
+            nstars > 0 && write_block(f, fill(7.0f0, nstars); snap_format=1)
+            for value in 1:4
+                write_block(f, fill(Float32(value), ngas); snap_format=1)
+            end
+            nstars > 0 && write_block(f, fill(0.5f0, nstars); snap_format=1)
+        end
+    end
+    return nothing
+end
+
+"""
     write_mock_subfind_without_halos(dir, snap)
 
 Writes the subfind output of snapshot `snap` without halos and subhalos into the single file

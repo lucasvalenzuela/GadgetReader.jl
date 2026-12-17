@@ -7,8 +7,8 @@ Config of a Gadget simulation: what the files hold and where they are.
 The kind of simulation, `kind=:cosmological`, `:zoom`, or `:isolated`, sets the defaults of the other keyword
 arguments: a zoom-in simulation has the low-resolution particle types `:bound1` and `:bound2`, an isolated simulation
 has the particle types `:disk` and `:bulge` and is neither periodic nor cosmological, and both have the origin of
-their coordinates at the center of the box. The particle types are also the row names of the masses of the subhalos
-by particle type.
+their coordinates at the center of the box. The kind also sets the row names of the masses of the subhalos by particle
+type, the names of the Gadget types 0 to 5, see [`default_subhalo_config`](@ref).
 
 The second method returns a config with the fields of `config` except for those given as keyword arguments. It has
 copies of the particle types, the property configs, and the subfind block alternatives, the same format and managers,
@@ -47,7 +47,8 @@ too.
 - `auxdir=nothing`: the directory of the files created for the simulation, the first indices of
   [`write_first_indices`](@ref) and the Poor Man's Tree of `PoorMansTrees.jl`, or `nothing`. A relative path is
   relative to the current working directory, and the config holds the absolute path. The directory has to exist when
-  the simulation is first used.
+  files are read from it, the first indices when a halo is first looked up and the Poor Man's Tree when it is looked
+  for.
 
 The config has these keyword arguments as fields, except for `kind`, and its field `cache` holds the objects read
 from the files of the simulation. A config belongs to the directory of the first simulation that uses it.
@@ -83,22 +84,22 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
     function GadgetReaderConfig(;
         name,
         kind::Symbol=:cosmological,
-        isperiodic=kind !== :isolated,
-        centered=kind !== :cosmological,
-        is_cosmological=kind !== :isolated,
-        format=GadgetFormat2(),
-        particle_types=default_particle_types(kind),
-        particle_config=default_particle_config(),
-        halo_config=default_halo_config(),
-        subhalo_config=default_subhalo_config(kind),
-        subfind_block_alternatives=_config_blocks(
+        isperiodic::Bool=kind !== :isolated,
+        centered::Bool=kind !== :cosmological,
+        is_cosmological::Bool=kind !== :isolated,
+        format::AbstractGadgetFormat=GadgetFormat2(),
+        particle_types::ParticleTypeConfig{Int}=default_particle_types(kind),
+        particle_config::PropertyConfig{String}=default_particle_config(),
+        halo_config::PropertyConfig{String}=default_halo_config(),
+        subhalo_config::PropertyConfig{String}=default_subhalo_config(kind),
+        subfind_block_alternatives::AbstractDict=_config_blocks(
             default_subfind_block_alternatives(),
             halo_config,
             subhalo_config,
         ),
         time_units=default_time_units(),
-        snapshot_manager=SnapshotManager(),
-        mergertree_manager=LHaloOrPoorMansTreeManager(),
+        snapshot_manager::AbstractSnapshotManager=SnapshotManager(),
+        mergertree_manager::AbstractMergerTreeManager=LHaloOrPoorMansTreeManager(),
         auxdir=nothing,
     )
         _check_kind(kind)
@@ -189,12 +190,14 @@ end
 # The path as a `String`, which any path that converts to a `String` gives, or `nothing`.
 function _pathstring(path, what)
     isnothing(path) && return nothing
-    try
-        return convert(String, path)::String
+    str = try
+        convert(String, path)::String
     catch e
         e isa MethodError || rethrow()
         throw(ArgumentError("$what has to be a path, such as a string, but is $(repr(path))"))
     end
+    isempty(str) && throw(ArgumentError("$what cannot be an empty path"))
+    return str
 end
 
 # The normalized absolute path of the path, without a trailing slash, which is relative to the current working

@@ -54,7 +54,8 @@ Simulation: Zoom 2
 ### Kinds of simulations
 
 The keyword argument `kind` of the config sets the defaults for zoom-in and isolated simulations, including the row
-names of the masses of the subhalos by particle type, which are the particle types:
+names of the masses of the subhalos by particle type, which are the names of the Gadget types 0 to 5 for the kind (see
+[`default_subhalo_config`](@ref)):
 
 | `kind`          | particle types in addition to `:gas`, `:dm`, `:stars`, and `:bh` | `centered` | `isperiodic` | `is_cosmological` |
 |:----------------|:-----------------------------------------------------------------|:-----------|:-------------|:------------------|
@@ -148,8 +149,8 @@ listed by [`particle_properties(snapshot)`](@extref CosmoReaderBase.particle_pro
 ```@setup tables
 using GadgetReader, Markdown
 
-function proptable(rows)
-    lines = ["| Block | Identifiers | Unit | Row names |", "|:--|:--|:--|:--|"]
+function proptable(rows; name="Block")
+    lines = ["| $name | Identifiers | Unit | Row names |", "|:--|:--|:--|:--|"]
     for row in sort(rows; by=row -> string(row.prop))
         identifiers = join(("`:$id`" for id in row.identifiers), ", ")
         unit = isnothing(row.unit) ? "" : "$(row.unit)"
@@ -180,7 +181,7 @@ proptable(subhalo_properties(config)) # hide
 #### Nodes of the merger tree of L-HaloTree
 The blocks are the fields of the halo data of the nodes, see [`default_tree_config`](@ref).
 ```@example tables
-proptable(ConfigManager.properties(GadgetReader.default_tree_config())) # hide
+proptable(ConfigManager.properties(GadgetReader.default_tree_config()); name="Field") # hide
 ```
 
 
@@ -295,10 +296,11 @@ julia> read_prop(Halo(snapshot, 0), "MCRI")
 1.2f0
 ```
 
-To read a property of a halo, GadgetReader finds the subfind file of the halo from the numbers of halos and subhalos
-in the headers of the subfind files. The headers are read when a halo or subhalo of a snapshot is first looked up,
-and only up to its file. For snapshots with many subfind files, [`write_first_indices`](@ref) saves these numbers to
-files in the directory `auxdir` of the config, which are then read instead of the headers.
+To read a property of a halo, GadgetReader finds the subfind file of the halo from the numbers of halos and subhalos in
+the headers of the subfind files. The headers are read when a halo or subhalo of a snapshot is first looked up, and only
+as far as needed for its file, in batches of one file per thread. For snapshots with many subfind files,
+[`write_first_indices`](@ref) saves these numbers to files in the directory `auxdir` of the config, which are then read
+instead of the headers.
 
 
 ## Merger trees
@@ -309,7 +311,7 @@ The merger trees of a simulation are found and read by the merger tree manager o
   [LHaloTreeReader.jl](https://github.com/lucasvalenzuela/LHaloTreeReader.jl) from the directory `treedata` or
   `treedata.orig` of the simulation, or another directory. The tree is an [`LHaloMergerTree`](@ref) with nodes of
   the type [`LHaloMergerTreeNode`](@ref), whose properties are the fields of the halo data of L-HaloTree in the units
-  of the corresponding blocks of the subhalos, and for the three masses of the halos, see
+  of the corresponding blocks of the subhalos, or of the halos for the three masses; see
   [`default_tree_config`](@ref). Merger trees split over several files are not supported.
 - [`PoorMansTreeManager`](@ref) reads the Poor Man's Tree created by `PoorMansTrees.jl` from the directory `auxdir`
   of the config, or another directory. The directory holds a file `poormanstree` and the files `sub_firstprog_144`,
@@ -360,8 +362,9 @@ All functions that traverse the trees are introduced in the
 The directory `auxdir` of the config holds the files that are created for the simulation: the first indices of
 [`write_first_indices`](@ref) and the Poor Man's Tree of `PoorMansTrees.jl`. A relative path is relative to the
 current working directory, like the directories of the merger tree managers, and the config holds the absolute path.
-If it is set, it has to exist when the simulation is first used, so that a wrong directory throws instead of being
-taken for missing files; `write_first_indices` creates it.
+If it is set, it has to exist when files are read from it, the first indices when a halo is first looked up and the
+Poor Man's Tree when it is looked for, so that a wrong directory throws instead of being taken for missing files;
+`write_first_indices(sim)` creates it.
 
 The objects of a simulation that are read once, such as headers, snapshots, and merger trees, are kept in memory and
 removed with [`clear_cache!`](@ref).
@@ -371,18 +374,28 @@ removed with [`clear_cache!`](@ref).
 
 - The config is created from keyword arguments with defaults for OpenGadget3, `GadgetReaderConfig(; name, kwargs...)`
   or `GadgetSimulation(dir; kwargs...)`, instead of from all of its fields. The field `iszoom` is `centered`, which
-  `kind=:zoom` sets, see [Kinds of simulations](@ref). A config belongs to the directory of its first simulation:
-  `copy(config)` is replaced by `GadgetReaderConfig(config; kwargs...)`.
+  `kind=:zoom` sets, see [Kinds of simulations](@ref). A config belongs to the directory of its first simulation; a
+  config for another simulation is created with `GadgetReaderConfig(config; kwargs...)`. The units of the time of
+  non-cosmological simulations are the keyword argument `time_units`, not the property `:simulation_time` of the
+  particle config.
 - `GadgetSnapshotManager`, a set of functions, is replaced by the snapshot managers, which find the files of the
   snapshots: [`SnapshotManager`](@ref) for the standard file layout, or a subtype of
   [`AbstractSnapshotManager`](@ref).
-- The directory of `GadgetCache(dir)` is the keyword argument `auxdir` of the config. The files of
-  `create_halo_subhalo_start_indices` are written by [`write_first_indices`](@ref), with the same names and format.
+- The directory of `GadgetCache(dir)` is the keyword argument `auxdir` of the config, which has to exist when files
+  are read from it, see [Auxiliary files and the cache](@ref). The files of `create_halo_subhalo_start_indices` are
+  written by [`write_first_indices`](@ref), with the same names and format.
 - The merger tree managers take keyword arguments, e.g. `LHaloOrPoorMansTreeManager(tree_config, padding)` is
   `LHaloOrPoorMansTreeManager(; lhalotree_manager=LHaloTreeManager(; tree_config),
-  poormanstree_manager=PoorMansTreeManager(; padding))`. `GadgetMergerTree` is [`LHaloMergerTree`](@ref), and the
-  fields `snap` and `id` of [`PoorMansTreeNode`](@ref) are `snapshotid` and `subhaloid`.
-- `GadgetSimulation` and `GadgetSnapshot` have no type parameters.
+  poormanstree_manager=PoorMansTreeManager(; padding))`, and its fields `lhalo_manager` and `poormans_manager` are
+  `lhalotree_manager` and `poormanstree_manager`. `GadgetMergerTree` and `GadgetMergerTreeNode` are
+  [`LHaloMergerTree`](@ref) and [`LHaloMergerTreeNode`](@ref), and the fields `snap` and `id` of
+  [`PoorMansTreeNode`](@ref) are `snapshotid` and `subhaloid`.
+- The submodules `DefaultSnapshotManager`, `DefaultMergerTreeManager`, `GadgetReaderTrees`, and `PoorMansTrees` are
+  removed; their types are accessed as `GadgetReader.PoorMansTree` etc.
+- `GadgetSimulation` and `GadgetSnapshot` have no type parameters, and [`GadgetFormat1`](@ref) is immutable.
+- Particles in a cuboid are selected with the key files if they exist and otherwise by their positions, without a
+  warning; `use_keys=true` requires the key files, see
+  [`read_particles_in_cuboid`](@ref CosmoReaderBase.read_particles_in_cuboid(::GadgetSnapshot, ::AbstractVector{<:Union{Tuple,Pair}}, ::AbstractArray, ::AbstractArray)).
 - The halos and subhalos taken from `Halos` and `Subhalos` do not hold their HaloIDs, which
   [`get_haloid`](@ref) returns.
 - The redshift of non-cosmological simulations is 0, and they have no cosmology.
