@@ -412,7 +412,8 @@ output, see [`default_subhalo_config`](@ref).
 
 The masses `m_mean200`, `m_crit200`, and `m_tophat` hold the masses of the halos chosen when the tree was built,
 which need not be the masses that their names describe. The keyword arguments give the identifiers of these masses in
-the halo config, whose identifiers and units the mass fields then have.
+the halo config `halo_config`, whose identifiers and units the mass fields then have. [`LHaloTreeManager`](@ref)
+passes the halo config of the simulation by default.
 
 # Keyword arguments
 - `m_mean200::Symbol=:m200`: the mass in the field `m_mean200`
@@ -438,8 +439,13 @@ function default_tree_config(
 )
     c = PropertyConfig{Symbol}()
     for (field, mass) in ((:m_mean200, m_mean200), (:m_crit200, m_crit200), (:m_tophat, m_tophat))
-        haskey(halo_config, mass) ||
-            throw(ArgumentError("the mass :$mass of the field $field is not in the halo config"))
+        haskey(halo_config, mass) || throw(
+            ArgumentError(
+                "the mass :$mass of the field $field is not in the halo config; pass the identifier of the mass " *
+                "in the halo config as the keyword argument $field of default_tree_config, and the tree config " *
+                "to the LHaloTreeManager",
+            ),
+        )
         identifiers = propertyidentifiers(halo_config, halo_config[mass])
         add_property!(c, field, halo_config.units[mass], identifiers..., field)
     end

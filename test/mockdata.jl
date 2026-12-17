@@ -215,6 +215,63 @@ function write_mock_format1(dir, cat)
 end
 
 """
+    write_mock_format1_masses(dir; massblock)
+
+Writes snapshot 0 in Gadget format 1 with gas into `dir/snap_000`. For `massblock=false`, the 4 gas and 3 dark matter
+particles have their masses in the header, so that the file has no block MASS, and the gas has the blocks U = 1:4,
+RHO = 10:40, and HSML = 100:400. For `massblock=true`, the 2 gas, 3 dark matter, and 2 star particles are written,
+the dark matter with its mass in the header and the gas and the stars with the masses 1:2 and 7:8 in the block MASS,
+and the gas has the blocks U = 1:2, RHO = 3:4, and HSML = 5:6.
+"""
+function write_mock_format1_masses(dir; massblock::Bool)
+    npart = massblock ? [2, 3, 0, 0, 2, 0] : [4, 3, 0, 0, 0, 0]
+    massarr = massblock ? [0, MOCK_DM_MASS, 0, 0, 0, 0] : [0.01, MOCK_DM_MASS, 0, 0, 0, 0]
+    h = _mock_header(0.0, npart, npart, 1, massarr)
+    n, ngas = sum(npart), npart[1]
+    open(joinpath(dir, "snap_000"), "w") do f
+        write_header(f, h; snap_format=1)
+        write_block(f, Float32.(MOCK_BOXSIZE .* rand(3, n)); snap_format=1)
+        write_block(f, zeros(Float32, 3, n); snap_format=1)
+        write_block(f, UInt32.(1:n); snap_format=1)
+        massblock && write_block(f, Float32[1, 2, 7, 8]; snap_format=1)
+        for values in (massblock ? (1:2, 3:4, 5:6) : (1:4, 10:10:40, 100:100:400))
+            write_block(f, Float32.(values); snap_format=1)
+        end
+    end
+    return nothing
+end
+
+"""
+    write_mock_partly_empty_snapshot(dir)
+
+Writes snapshot 0 into `dir/snapdir_000/snap_000.0` and `snap_000.1` with the blocks POS and ID: the first file has
+3 gas particles with the IDs 1:3 and 2 dark matter particles with the IDs 4:5, the second file has no gas and 2 dark
+matter particles with the IDs 6:7, and there are no other particles. The dark matter has its mass in the header.
+"""
+function write_mock_partly_empty_snapshot(dir)
+    snapdir = joinpath(dir, "snapdir_000")
+    mkpath(snapdir)
+    info = [
+        InfoLine("POS", Float32, Int32(3), Int32[1, 1, 0, 0, 0, 0]),
+        InfoLine("ID", UInt32, Int32(1), Int32[1, 1, 0, 0, 0, 0]),
+    ]
+    nall = [3, 4, 0, 0, 0, 0]
+    firstid = 0
+    for (file, (ngas, ndm)) in enumerate(((3, 2), (0, 2)))
+        n = ngas + ndm
+        h = _mock_header(0.0, [ngas, ndm, 0, 0, 0, 0], nall, 2, [0, MOCK_DM_MASS, 0, 0, 0, 0])
+        open(joinpath(snapdir, "snap_000.$(file - 1)"), "w") do f
+            write_header(f, h)
+            write_info_block(f, info)
+            write_block(f, Float32.(MOCK_BOXSIZE .* rand(3, n)), "POS")
+            write_block(f, UInt32.(firstid .+ (1:n)), "ID")
+        end
+        firstid += n
+    end
+    return nothing
+end
+
+"""
     write_mock_keyed_snapshot(dir; bits=2)
 
 Writes snapshot 0 of a centered simulation, with gas particles whose positions are in the box from `-L/2` to `L/2`

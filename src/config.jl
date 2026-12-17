@@ -9,8 +9,10 @@ arguments: a zoom-in simulation has the low-resolution particle types `:bound1` 
 has the particle types `:disk` and `:bulge` and is neither periodic nor cosmological, and both have the origin of
 their coordinates at the center of the box.
 
-The second method returns a new config with the fields of `config`, of whose particle types and property configs it
-has copies, except for those given as keyword arguments.
+The second method returns a config with the fields of `config` except for those given as keyword arguments. It has
+copies of the particle types, the property configs, and the subfind block alternatives, the same format and managers,
+and its own empty cache. With a new `halo_config` or `subhalo_config`, the subfind block alternatives are the default
+ones for the new configs, unless they are given too.
 
 # Keyword arguments
 - `name`: name of the simulation
@@ -32,19 +34,20 @@ has copies, except for those given as keyword arguments.
   output, see [`default_subhalo_config`](@ref)
 - `subfind_block_alternatives::Dict{String,Vector{String}}`: other names of blocks of the halo and subhalo configs; a
   block that the subfind output does not have is read under the first of its other names that the output has. The
-  default are the blocks of [`default_subfind_block_alternatives`](@ref) that the configs have.
+  default is the entries of [`default_subfind_block_alternatives`](@ref) whose blocks the configs have.
 - `time_units=default_time_units()`: the units of the time of non-cosmological simulations in the headers, as a tuple
-  of the conversion factor and the unit; see [`default_time_units`](@ref)
+  of the conversion factor, `nothing` or a function of the parameters of a snapshot, and a unit of time; see
+  [`default_time_units`](@ref)
 - `snapshot_manager::AbstractSnapshotManager=SnapshotManager()`: the manager that finds the files of the snapshots,
   see [`SnapshotManager`](@ref)
 - `mergertree_manager::AbstractMergerTreeManager=LHaloOrPoorMansTreeManager()`: the manager of the merger trees, see
   [`LHaloOrPoorMansTreeManager`](@ref)
 - `auxdir=nothing`: the directory of the files that GadgetReader creates for the simulation, the first indices of
   [`write_first_indices`](@ref) and the Poor Man's Tree, which is relative to the directory of the simulation unless
-  it is an absolute path, or `nothing`
+  it is an absolute path and has to exist when files are read from it, or `nothing`
 
 The config has these keyword arguments as fields, except for `kind`, and its field `cache` holds the objects read
-from the files of the simulation. A config belongs to the first simulation that uses it.
+from the files of the simulation. A config belongs to the directory of the first simulation that uses it.
 
 # Examples
 ```jldoctest
@@ -96,6 +99,8 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
         auxdir=nothing,
     )
         _check_kind(kind)
+        name isa AbstractString ||
+            throw(ArgumentError("the name of the simulation has to be a string, but is $(repr(name))"))
         haskey(particle_config, :pos) || throw(
             ArgumentError(
                 "the particle config has to have the positions :pos, whose units are also the ones of the box",
@@ -119,11 +124,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
                     ),
                 )
         end
-        time_units isa Tuple{Any,Any} || throw(
-            ArgumentError(
-                "the time units have to be a tuple of the conversion factor and the unit, but are $(repr(time_units))",
-            ),
-        )
+        _check_time_units(time_units)
         return new(
             name,
             isperiodic,
@@ -138,7 +139,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
             time_units,
             snapshot_manager,
             mergertree_manager,
-            auxdir,
+            _pathstring(auxdir, "auxdir"),
             GadgetCache(),
         )
     end
@@ -151,6 +152,16 @@ function GadgetReaderConfig(config::GadgetReaderConfig; kwargs...)
             "pass the keyword arguments that differ from it",
         ),
     )
+    # the alternatives belong to the blocks of the halo and subhalo configs, so new configs get the default ones
+    alternatives = if haskey(kwargs, :halo_config) || haskey(kwargs, :subhalo_config)
+        (;)
+    else
+        (;
+            subfind_block_alternatives=Dict(
+                block => copy(alternatives) for (block, alternatives) in config.subfind_block_alternatives
+            ),
+        )
+    end
     return GadgetReaderConfig(;
         config.name,
         config.isperiodic,
@@ -161,15 +172,46 @@ function GadgetReaderConfig(config::GadgetReaderConfig; kwargs...)
         particle_config=copy(config.particle_config),
         halo_config=copy(config.halo_config),
         subhalo_config=copy(config.subhalo_config),
-        subfind_block_alternatives=Dict(
-            block => copy(alternatives) for (block, alternatives) in config.subfind_block_alternatives
-        ),
+        alternatives...,
         config.time_units,
         config.snapshot_manager,
         config.mergertree_manager,
         config.auxdir,
         kwargs...,
     )
+end
+
+# The path as a `String`, which any path that converts to a `String` gives, or `nothing`.
+function _pathstring(path, what)
+    isnothing(path) && return nothing
+    try
+        return convert(String, path)::String
+    catch e
+        e isa MethodError || rethrow()
+        throw(ArgumentError("$what has to be a path, such as a string, but is $(repr(path))"))
+    end
+end
+
+# The time units are a tuple of a conversion factor, which is `nothing` or a function of the parameters of a snapshot,
+# and a unit of time.
+function _check_time_units(time_units)
+    time_units isa Tuple{Any,Any} || throw(
+        ArgumentError(
+            "the time units have to be a tuple of the conversion factor and the unit, but are $(repr(time_units))",
+        ),
+    )
+    factor, unit = time_units
+    isnothing(factor) ||
+        applicable(factor, CosmoReaderBase.SnapParams(1.0, 0.0)) ||
+        throw(
+            ArgumentError(
+                "the conversion factor of the time units has to be nothing or a function of the parameters of a " *
+                "snapshot, but is $(repr(factor))",
+            ),
+        )
+    unit isa Unitful.Units && dimension(unit) == dimension(u"s") ||
+        throw(ArgumentError("the unit of the time units has to be a unit of time, but is $(repr(unit))"))
+    return nothing
 end
 
 # The alternatives of the blocks that the halo or subhalo config has.

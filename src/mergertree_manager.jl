@@ -21,7 +21,7 @@ abstract type AbstractMergerTreeManager end
 
 
 """
-    LHaloTreeManager(; tree_config=default_tree_config(), dir=nothing)
+    LHaloTreeManager(; tree_config=nothing, dir=nothing)
 
 Manager of the merger tree of a simulation in the output of L-HaloTree, which is read with
 [LHaloTreeReader](https://github.com/lucasvalenzuela/LHaloTreeReader.jl).
@@ -29,8 +29,9 @@ Manager of the merger tree of a simulation in the output of L-HaloTree, which is
 This type is not exported; it is accessible as `GadgetReader.LHaloTreeManager`.
 
 # Keyword arguments
-- `tree_config::PropertyConfig{Symbol}=default_tree_config()`: names the fields of the halo data of the nodes and
-  gives their units, see [`default_tree_config`](@ref)
+- `tree_config::Union{Nothing,PropertyConfig{Symbol}}=nothing`: names the fields of the halo data of the nodes and
+  gives their units, see [`default_tree_config`](@ref); for `tree_config=nothing`, the default tree config for the
+  halo config of the simulation, `default_tree_config(config.halo_config)`
 - `dir=nothing`: the directory of the tree files `trees_<snapnum>.<filenr>`, which is relative to the directory of
   the simulation unless it is an absolute path; for `dir=nothing`, `treedata` or, if that does not exist,
   `treedata.orig` in the directory of the simulation
@@ -44,11 +45,14 @@ true
 ```
 """
 struct LHaloTreeManager <: AbstractMergerTreeManager
-    tree_config::PropertyConfig{Symbol}
+    tree_config::Union{Nothing,PropertyConfig{Symbol}}
     dir::Union{Nothing,String}
+
+    LHaloTreeManager(tree_config, dir) =
+        new(tree_config, _pathstring(dir, "the directory of the merger tree"))
 end
 
-LHaloTreeManager(; tree_config=default_tree_config(), dir=nothing) = LHaloTreeManager(tree_config, dir)
+LHaloTreeManager(; tree_config=nothing, dir=nothing) = LHaloTreeManager(tree_config, dir)
 
 
 """
@@ -64,7 +68,7 @@ The directory of the tree holds a file `poormanstree`.
 - `dir=nothing`: the directory of the files of the tree, which is relative to the directory of the simulation unless
   it is an absolute path; for `dir=nothing`, the directory `auxdir` of the config
 - `padding::Union{Nothing,Int}=nothing`: the number of digits of the snapshot IDs in the names of the files; for
-  `padding=nothing`, the one of the [`SnapshotManager`](@ref) of the config
+  `padding=nothing`, the one of the snapshot manager of the config, which then has to be a [`SnapshotManager`](@ref)
 
 # Examples
 ```jldoctest
@@ -82,7 +86,7 @@ struct PoorMansTreeManager <: AbstractMergerTreeManager
         isnothing(padding) ||
             padding >= 1 ||
             throw(ArgumentError("the padding of the snapshot IDs has to be positive, but is $padding"))
-        return new(dir, padding)
+        return new(_pathstring(dir, "the directory of the Poor Man's Tree"), padding)
     end
 end
 
@@ -99,6 +103,7 @@ This type is not exported; it is accessible as `GadgetReader.LHaloOrPoorMansTree
 Both [`CosmoReaderBase.has_tree`](@ref) and [`CosmoReaderBase.get_tree`](@ref) take a keyword argument `type`:
 `type=nothing` uses the Poor Man's Tree if it exists and else the tree of L-HaloTree, and `type=:poormanstree` or
 `type=:lhalotree` uses that tree. This keyword argument can be passed to all the functions that traverse the tree.
+The tree that `type=nothing` uses is chosen when it is first needed and kept until [`clear_cache!`](@ref).
 
 # Keyword arguments
 - `lhalotree_manager::LHaloTreeManager=LHaloTreeManager()`: the manager of the merger tree of L-HaloTree
@@ -108,8 +113,8 @@ Both [`CosmoReaderBase.has_tree`](@ref) and [`CosmoReaderBase.get_tree`](@ref) t
 ```jldoctest
 julia> manager = GadgetReader.LHaloOrPoorMansTreeManager();
 
-julia> get_tree(sim, manager; type=:lhalotree) isa GadgetReader.LHaloMergerTree
-true
+julia> has_tree(sim, manager; type=:lhalotree), has_tree(sim, manager; type=:poormanstree)
+(true, false)
 ```
 """
 struct LHaloOrPoorMansTreeManager <: AbstractMergerTreeManager

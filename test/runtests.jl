@@ -121,6 +121,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test boxlengths(sim) ≈ fill(L, 3)
         @test boxlengths(sim; units=:sim) == fill(MOCK_BOXSIZE, 3)
         @test_throws "use boxlengths(snapshot) for physical units" boxlengths(sim; units=:physical)
+        @test_throws "the box corners of a simulation are given in units=:sim or units=:comoving, not units=:physical; use boxcorners(snapshot)" boxcorners(
+            sim;
+            units=:physical,
+        )
         @test boxlengths(sim; unitful=true) ≈ fill(L * u"kpc", 3)
         @test boxcorners(sim) == (zeros(3), boxlengths(sim))
         zoomsim = mock_simulation(MOCK.dir; centered=true)
@@ -144,6 +148,28 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test CRB.get_config(psim).auxdir == MOCK.pmtdir
         @test has_tree(psim)
         @test GadgetSimulation(GadgetReaderConfig(; name="Box"), Path(MOCK.dir)).dir == MOCK.dir
+
+        # the name is the one of the directory, also for a path that ends with a slash
+        @test CRB.get_name(GadgetSimulation(MOCK.dir * "/")) == basename(MOCK.dir)
+        @test CRB.get_name(cd(() -> GadgetSimulation("."), MOCK.dir)) == basename(MOCK.dir)
+        # the directory has to exist
+        missingdir = joinpath(MOCK.dir, "missing")
+        @test_throws "the directory of the simulation, $missingdir, does not exist" GadgetSimulation(
+            missingdir,
+        )
+        @test_throws "the directory of the simulation, $missingdir, does not exist" get_snapshot(
+            GadgetSimulation(GadgetReaderConfig(; name="Missing"), missingdir),
+            1,
+        )
+        # auxdir has to exist to be read from
+        asim = mock_simulation(MOCK.dir; auxdir="missing")
+        @test_throws "the directory auxdir of the config, $missingdir, does not exist" has_tree(
+            asim,
+            GR.PoorMansTreeManager(),
+        )
+        @test_throws "the directory auxdir of the config, $missingdir, does not exist" GR.get_haloid(
+            Halo(get_snapshot(asim, 1), 0),
+        )
     end
 
     @testset "Config" begin
@@ -185,6 +211,14 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test derived.subfind_block_alternatives["MMEA"] !== config.subfind_block_alternatives["MMEA"]
             @test derived.cache !== config.cache
             @test derived.mergertree_manager === config.mergertree_manager
+            # new halo or subhalo configs get the default alternatives of their blocks
+            hc = GR.default_halo_config()
+            CRB.ConfigManager.delete!(hc, :mtop)
+            nomtop = GadgetReaderConfig(config; halo_config=hc)
+            @test !haskey(nomtop.subfind_block_alternatives, "MTOP")
+            @test haskey(nomtop.subfind_block_alternatives, "MMEA")
+            @test GadgetReaderConfig(nomtop; halo_config=GR.default_halo_config()).subfind_block_alternatives ==
+                  GR.default_subfind_block_alternatives()
             @test_throws "the kind of simulation sets the defaults of a new config" GadgetReaderConfig(
                 config;
                 kind=:zoom,
@@ -224,7 +258,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         tc = GR.default_tree_config(hc)
         @test tc[:mymass] == :m_crit200 && tc.units[:m_crit200] == (nothing, u"Msun")
         @test config.subhalo_config[:SubhaloMassType] == "SMST"
-        @test config.mergertree_manager.lhalotree_manager.tree_config[:mcri] == :m_crit200
+        @test isnothing(config.mergertree_manager.lhalotree_manager.tree_config)
         @test GR.LHaloTreeManager(; dir="trees").dir == "trees"
         @test GR.LHaloOrPoorMansTreeManager(; poormanstree_manager=GR.PoorMansTreeManager(; padding=4)).poormanstree_manager.padding ==
               4
@@ -242,6 +276,29 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             name="Box",
             time_units=u"Gyr",
         )
+        @test_throws "the conversion factor of the time units has to be nothing or a function of the parameters of a snapshot, but is 2.0" GadgetReaderConfig(;
+            name="Box",
+            time_units=(2.0, u"Gyr"),
+        )
+        @test_throws "the unit of the time units has to be a unit of time" GadgetReaderConfig(;
+            name="Box",
+            time_units=(p -> 1.0, u"kpc"),
+        )
+        @test GadgetReaderConfig(; name="Box", time_units=(nothing, u"Myr")).time_units == (nothing, u"Myr")
+        # names and paths of the wrong types
+        @test_throws "the name of the simulation has to be a string, but is :Box" GadgetReaderConfig(;
+            name=:Box,
+        )
+        @test_throws "auxdir has to be a path, such as a string, but is :aux" GadgetReaderConfig(;
+            name="Box",
+            auxdir=:aux,
+        )
+        @test_throws "the directory of the merger tree has to be a path, such as a string, but is :trees" GR.LHaloTreeManager(;
+            dir=:trees,
+        )
+        @test_throws "the directory of the Poor Man's Tree has to be a path, such as a string, but is :pmt" GR.PoorMansTreeManager(;
+            dir=:pmt,
+        )
 
         # the simulation with the config created from the keyword arguments
         dsim = GadgetSimulation(MOCK.dir; centered=true, particle_types=GR.default_particle_types())
@@ -258,7 +315,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test physical(sc, :vmax) == physical(sc, :vel) == physical(sc, :dsub) == 1.0
         @test physical(sc, :rhms) == physical(sc, :rmax) == physical(sc, :reff) == 2.0
         @test physical(sc, :spin) == 2.0 && physical(sc, :sang) == 1.0
-        tc = config.mergertree_manager.lhalotree_manager.tree_config
+        tc = GR.default_tree_config()
         @test physical(tc, :subhalf_mass) == 2.0 && physical(tc, :pos) == 1.0
         @test physical(tc, :vel) == physical(tc, :vmax) == physical(tc, :veldisp) == 1.0
         @test physical(GR.default_particle_config(), :bhmd) ≈ 10.22712165045695
@@ -539,6 +596,19 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             ngas0 = length(mock_snapfile_indices(length(cat.gas.id), 0))
             @test read_particles(s, [:gas => [:id]]; files=1)[:gas][:id] == gas.id[1:ngas0]
             @test read_particles(s, [:gas => [:id]]; files=[1])[:gas][:id] == gas.id[(ngas0 + 1):end]
+            # verbose logs the blocks as they are read
+            @test_logs (:info, "Reading block ID of :gas from snap_001") read_particles(
+                s,
+                [:gas => [:id]];
+                verbose=true,
+            )
+            @test_logs (:info, "Reading block ID of :gas from snap_001.1") read_particles(
+                s,
+                [:gas => [:id]];
+                files=[1],
+                verbose=true,
+            )
+            @test_logs read_particles(s, [:gas => [:id]])
             pc = read_particles(s, TYPEPROPS; files=5, units=:sim)
             @test pc[:gas][:id] == gas.id
             @test pc[:gas][:pos] == gas.pos
@@ -559,6 +629,16 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 s,
                 TYPEPROPS;
                 files=Int[],
+            )
+            @test_throws "the keyword argument `files` selects a file more than once: [0, 0]" read_particles(
+                s,
+                TYPEPROPS;
+                files=[0, 0],
+            )
+            @test_throws "the keyword argument `files` selects the files [1, 5], but snapshot 1 has the files 0 to 1" read_particles(
+                s,
+                TYPEPROPS;
+                files=[1, 5],
             )
         end
 
@@ -620,7 +700,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             # without key files, the particles are selected by their positions
             pc = @test_logs CRB.read_particles_in_cuboid(s, TYPEPROPS, lower, upper)
             @test issetequal(pc[:gas][:id], expected)
-            @test_throws "snapshot 1 has no key files snap_001.key or snap_001.0.key, which use_keys=true requires" CRB.read_particles_in_cuboid(
+            @test_throws "snapshot 1 does not have the key files snap_001.0.key and snap_001.key.index, which use_keys=true requires" CRB.read_particles_in_cuboid(
                 s,
                 TYPEPROPS,
                 lower,
@@ -720,11 +800,42 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             end
             # without the key files, only the particles in the cuboid are read
             insidecuboid(pos) = all(lower .<= pos .<= upper)
+            exact = keyed.ids[[insidecuboid(keyed.pos[:, i]) for i in eachindex(keyed.ids)]]
             pc = CRB.read_particles_in_cuboid(ks, [:gas => [:id]], lower, upper; units=:sim, use_keys=false)
-            @test issetequal(
-                pc[:gas][:id],
-                keyed.ids[[insidecuboid(keyed.pos[:, i]) for i in eachindex(keyed.ids)]],
+            @test issetequal(pc[:gas][:id], exact)
+            # without the index file, the key files are not used
+            rm(string(ks.snapbase, ".key.index"))
+            pc = CRB.read_particles_in_cuboid(ks, [:gas => [:id]], lower, upper; units=:sim)
+            @test issetequal(pc[:gas][:id], exact)
+            @test_throws "snapshot 0 does not have the key files snap_000.0.key and snap_000.key.index" CRB.read_particles_in_cuboid(
+                ks,
+                [:gas => [:id]],
+                lower,
+                upper;
+                units=:sim,
+                use_keys=true,
             )
+        end
+
+        @testset "Particle types without particles" begin
+            dir = mktempdir()
+            Logging.with_logger(Logging.NullLogger()) do
+                return write_mock_partly_empty_snapshot(dir)
+            end
+            es = get_snapshot(GadgetSimulation(dir; name="Empty"), 0)
+            # the stars have no particles in the snapshot, the gas has none in the second file
+            pc = read_particles(es, [:stars => [:id, :pos], :gas => [:id]])
+            @test pc[:stars][:id] == UInt32[]
+            @test size(pc[:stars][:pos]) == (3, 0)
+            @test pc[:gas][:id] == 1:3
+            @test read_particles(es, [:gas => [:id]]; files=[1])[:gas][:id] == UInt32[]
+            @test read_particles(es, [:gas => [:id]]; files=2)[:gas][:id] == 1:3
+            @test sort(read_particles(es, [:gas => [:id], :dm => [:id]], [2, 6, 3])[:dm][:id]) == [6]
+            @test sort(read_particles(es, [:gas => [:id]], [3, 6, 1])[:gas][:id]) == [1, 3]
+            @test isempty(read_particles(es, [:stars => [:id]], [1])[:stars][:id])
+            box = boxlengths(es; units=:sim)
+            pc = CRB.read_particles_in_cuboid(es, [:stars => [:pos]], zero(box), box; units=:sim)
+            @test size(pc[:stars][:pos]) == (3, 0)
         end
 
         @testset "Gadget format 1" begin
@@ -758,6 +869,23 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test gpc[:gas][:rho] == 2 .* (1:ng)
             @test gpc[:gas][:hsml] == 3 .* (1:ng)
             @test gpc[:dm][:id] == c.dm.id
+            # the block MASS has only the masses that are not in the header
+            for massblock in (false, true)
+                mdir = mktempdir()
+                Logging.with_logger(Logging.NullLogger()) do
+                    return write_mock_format1_masses(mdir; massblock)
+                end
+                ms = get_snapshot(GadgetSimulation(mdir; format=GadgetFormat1()), 0)
+                mpc = read_particles(ms, [:gas => [:mass, :u, :rho, :hsml]]; units=:sim)
+                if massblock
+                    @test mpc[:gas][:mass] == 1:2
+                    @test read_particles(ms, [:stars => [:mass]]; units=:sim)[:stars][:mass] == 7:8
+                    @test (mpc[:gas][:u], mpc[:gas][:rho], mpc[:gas][:hsml]) == (1:2, 3:4, 5:6)
+                else
+                    @test mpc[:gas][:mass] == fill(0.01, 4)
+                    @test (mpc[:gas][:u], mpc[:gas][:rho], mpc[:gas][:hsml]) == (1:4, 10:10:40, 100:100:400)
+                end
+            end
             fs = get_snapshot(fsim, 0)
             @test issetequal(
                 [row.prop for row in particle_properties(fs) if row.available],
@@ -809,12 +937,15 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 [:dm => [:id]],
                 [1_000_001],
             )
-            # the info lines are kept in the format
-            @test length(CRB.get_config(fsim).format.infolines) == 4
-            @test_throws "the block RHO is not in the info lines" GR._get_infoline_index(
-                "RHO",
-                CRB.get_config(fsim).format.infolines,
-            )
+            # the default info lines are kept in the cache, not in the format
+            @test isnothing(CRB.get_config(fsim).format.infolines)
+            infolines = GR._infolines_format1(fs, CRB.get_config(fsim).format)
+            @test length(infolines) == 4
+            @test GR._infolines_format1(fs, CRB.get_config(fsim).format) === infolines
+            @test_throws "the block RHO is not in the info lines" GR._get_infoline_index("RHO", infolines)
+            # a config from another config uses the info lines of its own snapshots
+            osim = GadgetSimulation(GadgetReaderConfig(CRB.get_config(fsim); name="Other"), CRB.get_dir(fsim))
+            @test GR._infolines_format1(get_snapshot(osim, 0), CRB.get_config(osim).format) !== infolines
         end
 
         @testset "All properties" begin
@@ -891,6 +1022,32 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 s,
                 [:gas => [:foo]],
                 [1],
+            )
+            @test_throws "the particle type :stars is not in the config of the simulation, whose particle types are :gas, :dm" read_particles(
+                s,
+                [:stars => [:id]],
+            )
+            for args in ((), ([1],))
+                @test_throws "the particle type :gas appears more than once in typeprops" read_particles(
+                    s,
+                    [:gas => [:pos], :gas => [:id]],
+                    args...,
+                )
+            end
+            box = boxlengths(s; units=:sim)
+            @test_throws "the particle type :gas appears more than once in typeprops" CRB.read_particles_in_cuboid(
+                s,
+                [:gas => [:pos], :gas => [:id]],
+                zero(box),
+                box;
+                units=:sim,
+            )
+            @test_throws "the coordinates of the lower left corner of the cuboid have to be at most the ones of the upper right corner" CRB.read_particles_in_cuboid(
+                s,
+                [:gas => [:pos]],
+                box,
+                zero(box);
+                units=:sim,
             )
         end
     end
@@ -972,6 +1129,12 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test read_prop(halo, :fsub) == cat.fsub[10]
             @test has_prop(halo, :m200)
             @test !has_prop(halo, :mass)
+            # the default config has MTOP, but the subfind output has neither it nor its alternative MVIR
+            ds = get_snapshot(GadgetSimulation(MOCK.dir; name="Default"), 1)
+            @test !has_prop(Halo(ds, 0), :mtop)
+            @test has_prop(Halo(ds, 0), :mcri)
+            @test has_prop(Subhalo(ds, 0), :smst)
+            @test !has_prop(Subhalo(ds, 0), :mcri)
             subhalo = Subhalo(s, 20)
             @test read_prop(subhalo, :massbytype; units=:sim) == cat.smst[:, 21]
             @test read_prop(subhalo, :massbytype; units=:sim) isa GR.NamedRowArrays.NamedRowArray
@@ -1070,6 +1233,20 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             )
             @test_throws "snapshot 4 has no subfind output" read_halos(get_snapshot(sim, 4), [:m200])
             @test_throws "snapshot 4 has no subfind output" GR.get_haloid(Subhalo(get_snapshot(sim, 4), 0))
+            @test_throws "the property :foo is not in the config of the simulation" read_halos(s, [:foo])
+            @test_throws "the property :foo is not in the config of the simulation" read_subhalos(
+                s,
+                [:foo],
+                [0],
+            )
+            @test_throws "the property :foo is not in the config of the simulation" read_prop(
+                Halo(s, 0),
+                :foo,
+            )
+            @test_throws "the property :foo is not in the config of the simulation" read_prop(
+                Subhalo(s, 0),
+                :foo,
+            )
             # blocks that are missing or belong to different types of halos
             badsim = mock_simulation(MOCK.dir)
             hc = CRB.get_config(badsim).halo_config
@@ -1216,6 +1393,11 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             auxdir = joinpath(mktempdir(), "cache")
             sim = mock_simulation(MOCK.dir; auxdir)
             s = get_snapshot(sim, 1)
+            # auxdir has to exist to be read from
+            @test_throws "the directory auxdir of the config, $auxdir, does not exist" GR.get_haloid(
+                Subhalo(s, 3),
+            )
+            mkpath(auxdir)
             # the lookups before the files exist read the headers
             @test GR.get_haloid(Subhalo(s, 3)) == mock_subhalo_haloid(cat, 3)
             @test_logs (:info, "Reading snapshot 0") (:info, "Reading snapshot 1") (
@@ -1255,6 +1437,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test read(joinpath(otherdir, "first_indices_halos")) ==
                   read(joinpath(auxdir, "first_indices_halos"))
 
+            # write_first_indices creates auxdir
+            newdir = joinpath(mktempdir(), "new")
+            GR.write_first_indices(mock_simulation(MOCK.dir; auxdir=newdir); verbose=false)
+            @test isfile(joinpath(newdir, "first_indices_halos"))
             @test_throws "the config of the simulation has no directory auxdir" GR.write_first_indices(
                 mock_simulation(MOCK.dir),
             )
@@ -1395,6 +1581,20 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test t2.tree_config !== t1.tree_config
             @test get_tree(msim, GR.PoorMansTreeManager()) === get_tree(msim, GR.PoorMansTreeManager())
             @test get_tree(msim, GR.LHaloOrPoorMansTreeManager()) === get_tree(msim, GR.PoorMansTreeManager())
+            # the same directory given differently reads the files once
+            t3 = get_tree(msim, GR.LHaloTreeManager(; tree_config=mock_tree_config(), dir="treedata"))
+            t4 = get_tree(
+                msim,
+                GR.LHaloTreeManager(; tree_config=mock_tree_config(), dir=joinpath(MOCK.dir, "treedata")),
+            )
+            @test t3.lhalotree === t4.lhalotree === t1.lhalotree
+            # the default tree config is the one of the halo config of the simulation
+            hc = GR.default_halo_config()
+            CRB.ConfigManager.add_identifier!(hc, "MCRI", :mymass)
+            hsim = GadgetSimulation(MOCK.dir; name="Halo config", halo_config=hc)
+            ht = get_tree(hsim, GR.LHaloTreeManager())
+            @test ht.tree_config[:mymass] == :m_crit200
+            @test get_tree(hsim, GR.LHaloTreeManager()).tree_config === ht.tree_config
 
             # managers with the directories of their files, relative to the simulation or absolute
             for dir in ("treedata", joinpath(MOCK.dir, "treedata"))

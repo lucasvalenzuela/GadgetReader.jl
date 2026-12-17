@@ -242,9 +242,10 @@ and subhalo in each subfind file, into the files `first_indices_halos` and `firs
 `dir`, by default the directory `auxdir` of the config, which is created if it does not exist.
 
 The first indices give the subfind file of a halo or subhalo from its ID. Without these files, they are found from
-the headers of the subfind files, which are read when the first halo of a snapshot is looked up: this takes long
-for snapshots with many subfind files. With the files in `auxdir`, the headers are not read. The cache of the
-simulation uses new files also if it has looked for them before.
+the headers of the subfind files, which are read when a halo or subhalo of a snapshot is first looked up, up to its
+file: this takes long for snapshots with many subfind files. With the files in `auxdir`, only the header of the first
+subfind file is read, to check that the files match the subfind output. Writing the files clears the first indices
+in the cache of the simulation, so that it uses the new files.
 
 The first indices are saved as an `nsnapshots×nsubfiles` `Matrix{Int32}`, where `nsnapshots` is the largest
 snapshot ID with subfind output plus one and `nsubfiles` is the largest number of subfind files of a snapshot. The
@@ -319,7 +320,7 @@ function _write_first_index_file(file, starts::Matrix{Int32})
 end
 
 function write_first_indices(sim::GadgetSimulation; verbose::Bool=true)
-    dir = _auxdir(sim)
+    dir = _auxdir(sim; mustexist=false)
     isnothing(dir) && throw(
         ArgumentError(
             "the config of the simulation has no directory auxdir; pass the directory for the files as the second " *

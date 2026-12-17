@@ -148,14 +148,26 @@ function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloTreeManag
 end
 
 
-# The LHaloTree is cached for the directory of the manager, so that managers with other tree configs share it.
+# The LHaloTree is cached for its directory, so that managers with other tree configs or with the same directory
+# given differently share it. The directory of the field `dir` of a manager and the default tree config are cached
+# too, so that the tree is found without accessing the file system.
 function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose=false)
-    lhalotree = _cached_tree(() -> _read_lhalotree(sim, manager; verbose), sim, (:lhalotree, manager.dir))
-    return LHaloMergerTree(sim, lhalotree::LHaloTree, manager.tree_config)
+    # a directory that is not found throws, so that it is looked for again the next time
+    dir = _cached_tree(sim, (:lhalotreedir, manager.dir)) do
+        dir = _treedir(sim, manager)
+        _check_treedir(dir, sim, manager)
+        return dir
+    end
+    lhalotree = _cached_tree(() -> _read_lhalotree(dir::String; verbose), sim, (:lhalotree, dir))
+    tree_config = manager.tree_config
+    if isnothing(tree_config)
+        halo_config = CosmoReaderBase.get_config(sim).halo_config
+        tree_config = _cached_tree(() -> default_tree_config(halo_config), sim, (:treeconfig, nothing))
+    end
+    return LHaloMergerTree(sim, lhalotree::LHaloTree, tree_config::PropertyConfig{Symbol})
 end
 
-function _read_lhalotree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose)
-    dir = _treedir(sim, manager)
+function _check_treedir(dir, sim::GadgetSimulation, manager::LHaloTreeManager)
     isnothing(dir) && throw(
         ArgumentError(
             "there is no merger tree directory " * (
@@ -164,6 +176,10 @@ function _read_lhalotree(sim::GadgetSimulation, manager::LHaloTreeManager; verbo
             ),
         ),
     )
+    return nothing
+end
+
+function _read_lhalotree(dir::String; verbose)
     files = _tree_files(dir)
     isempty(files) && throw(ArgumentError("there are no merger tree files trees_<snapnum>.<filenr> in $dir"))
     length(files) == 1 || throw(

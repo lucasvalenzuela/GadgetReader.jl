@@ -60,10 +60,15 @@ julia> halos = read_halos(snapshot, [:pos, :m200cri]);
 
 julia> length(halos)
 12
+
+julia> progenitor = first_progenitor(Subhalo(snapshot, 0))
+Subhalo 0 at z = 2.0 in Box
 ```
 
 The properties of the particles and halos that the files of a snapshot have are listed by
-`particle_properties(snapshot)`, `halo_properties(snapshot)`, and `subhalo_properties(snapshot)`.
+[`particle_properties(snapshot)`](@extref CosmoReaderBase.particle_properties),
+[`halo_properties(snapshot)`](@extref CosmoReaderBase.halo_properties), and
+[`subhalo_properties(snapshot)`](@extref CosmoReaderBase.subhalo_properties).
 
 ## CAST simulations
 

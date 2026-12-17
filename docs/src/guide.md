@@ -35,9 +35,10 @@ The defaults of the config describe the output of a cosmological simulation of O
   of OpenGadget3, see [Units](@ref);
 - the merger trees are the ones of L-HaloTree or the Poor Man's Tree, see [Merger trees](@ref).
 
-A config belongs to the simulation that uses it first, since it keeps the objects that are read from the files of the
-simulation, such as the headers. For another simulation, a new config is created, also from an existing one with the
-keyword arguments that differ, here for simulations in the same directory as `sim`:
+A config belongs to the directory of the simulation that uses it first, since it keeps the objects that are read from
+the files in this directory, such as the headers. A simulation in another directory, or with other settings, needs a
+new config, which can also be created from an existing one with the keyword arguments that differ, here for
+simulations with other settings in the same directory as `sim`:
 ```jldoctest guide; setup = :(using GadgetReader; sim = Main.GadgetReaderDocs.docs_simulation())
 julia> dir = CosmoReaderBase.get_dir(sim);
 
@@ -109,8 +110,8 @@ end
 sim = GadgetSimulation("path/to/simulation"; particle_config=pc)
 ```
 
-The units of a block are a tuple of a conversion factor and a unit. The factor is `nothing` or a function of the
-parameters `p` of the snapshot, which has the Hubble parameter `p.h0` and the redshift `p.z`, and converts the values
+The units of a block are a tuple of a conversion factor and a unit. The factor is `nothing` for values that are in
+the unit already, or a function of the parameters `p` of the snapshot, which has the Hubble parameter `p.h0` and the redshift `p.z`, and converts the values
 in the files into comoving values in the unit. The physical values are the comoving ones times the scale factor to the
 power of the distance exponent of the block, which is an optional argument of `add_property!`, e.g. 1 for lengths and
 -3 for densities. Blocks without units, `(nothing, nothing)`, are read in simulation units.
@@ -240,11 +241,12 @@ zs[:Fe, :]        # the iron masses of the star particles
 zs[Not(:He), :]   # the masses of all elements except helium
 ```
 
-The particles in a volume are selected with the Peano-Hilbert keys of the key files `snap_144.key` or
-`snap_144.0.key`, `snap_144.1.key`, … if they exist, so that only the parts of the files in the volume are read.
-Otherwise, the positions of all particles are read to select them. The keyword argument `use_keys` of
-[`read_particles_in_cuboid`](@extref CosmoReaderBase.read_particles_in_cuboid) can require the key files
-(`use_keys=true`) or ignore them (`use_keys=false`). The particles of the format 1 are always selected by their
+The particles in a volume are selected with the Peano-Hilbert keys of the key files `snap_144.0.key`,
+`snap_144.1.key`, … and the index file `snap_144.key.index` if they exist, so that only the parts of the files in the
+volume are read. These particles are the ones in the Peano-Hilbert cells that overlap the volume, so they can include
+particles outside the volume. Otherwise, the positions of all particles are read to select the ones in the volume. The keyword argument `use_keys` of
+[`read_particles_in_cuboid`](@ref CosmoReaderBase.read_particles_in_cuboid(::GadgetSnapshot, ::AbstractVector{<:Union{Tuple,Pair}}, ::AbstractArray, ::AbstractArray))
+can require the key files (`use_keys=true`) or ignore them (`use_keys=false`). The particles of the format 1 are always selected by their
 positions, and they cannot be read by their IDs.
 
 
@@ -287,9 +289,9 @@ julia> read_prop(Halo(snapshot, 0), "MCRI")
 ```
 
 To read a property of a halo, GadgetReader finds the subfind file of the halo from the numbers of halos and subhalos
-in the headers of the subfind files, which are read when a snapshot is first used. For snapshots with many subfind
-files, [`write_first_indices`](@ref) saves these numbers to files in the directory `auxdir` of the config, which are
-then read instead of the headers.
+in the headers of the subfind files. The headers are read when a halo or subhalo of a snapshot is first looked up,
+and only up to its file. For snapshots with many subfind files, [`write_first_indices`](@ref) saves these numbers to
+files in the directory `auxdir` of the config, which are then read instead of the headers.
 
 
 ## Merger trees
@@ -307,11 +309,32 @@ The merger trees of a simulation are found and read by the merger tree manager o
   of each snapshot. The tree is a [`PoorMansTree`](@ref) with nodes of the type [`PoorMansTreeNode`](@ref), which
   have no properties.
 - [`LHaloOrPoorMansTreeManager`](@ref), the default, uses the Poor Man's Tree if it exists and otherwise the tree of
-  L-HaloTree.
+  L-HaloTree. The choice is made when the tree is first used and kept until [`clear_cache!`](@ref).
+
+The functions that traverse the trees take subhalos and halos:
+```jldoctest guide
+julia> get_tree(sim)
+Merger Tree of Box
+ 68 halo nodes
+
+julia> subhalo = Subhalo(get_snapshot(sim, 2), 0);
+
+julia> progenitor = first_progenitor(subhalo)
+Subhalo 0 at z = 2.0 in Box
+
+julia> descendant(progenitor) == subhalo
+true
+
+julia> get_snapshotid.(get_snapshot.(main_branch(subhalo)))
+3-element Vector{Int64}:
+ 0
+ 1
+ 2
+```
 
 The trees of L-HaloTree hold three masses of the halos, which are chosen when the tree is built. Their identifiers in
-the halo config are the keyword arguments of [`default_tree_config`](@ref), e.g. for a tree whose field `m_crit200`
-holds the mass `M5CC`:
+the halo config are the keyword arguments of [`default_tree_config`](@ref), whose first argument is the halo config if
+it is not the default one, e.g. for a tree whose field `m_crit200` holds the mass `M5CC`:
 ```julia
 tree_config = GadgetReader.default_tree_config(; m_crit200=:m5cc)
 manager = GadgetReader.LHaloOrPoorMansTreeManager(;
@@ -320,7 +343,7 @@ manager = GadgetReader.LHaloOrPoorMansTreeManager(;
 sim = GadgetSimulation("path/to/simulation"; mergertree_manager=manager)
 ```
 
-The functions that traverse the trees are introduced in the
+All functions that traverse the trees are introduced in the
 [Quick Start](@extref CosmoReaderBase Working-with-Merger-Trees) of CosmoReaderBase.
 
 
@@ -328,7 +351,8 @@ The functions that traverse the trees are introduced in the
 
 The directory `auxdir` of the config holds the files that are created for the simulation: the first indices of
 [`write_first_indices`](@ref) and the Poor Man's Tree. It is relative to the directory of the simulation unless it is
-an absolute path.
+an absolute path. If it is set, it has to exist when files are read from it, so that a wrong directory throws instead of
+being taken for missing files; `write_first_indices` creates it.
 
 The objects of a simulation that are read once, such as headers, snapshots, and merger trees, are kept in memory and
 removed with [`clear_cache!`](@ref).

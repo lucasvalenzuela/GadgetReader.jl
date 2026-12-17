@@ -1,15 +1,16 @@
 """
     GadgetSimulation(config::GadgetReaderConfig, dir)
-    GadgetSimulation(dir; name=basename(normpath(string(dir))), kwargs...)
+    GadgetSimulation(dir; kwargs...)
 
-A Gadget simulation in the directory `dir`, a [`CosmoSimulation`](@extref CosmoReaderBase.CosmoSimulation). The
-second method creates the config with the keyword arguments of [`GadgetReaderConfig`](@ref).
+A Gadget simulation in the directory `dir`, which has to exist, a
+[`CosmoSimulation`](@extref CosmoReaderBase.CosmoSimulation). The second method creates the config with the keyword
+arguments of [`GadgetReaderConfig`](@ref).
 
 The simulation holds the directory as a `String`, so `dir` can be any path that converts to a `String`, such as the
 paths of FilePathsBase.
 
 # Keyword arguments
-- `name=basename(normpath(string(dir)))`: the name of the simulation, by default the name of the directory
+- `name`: the name of the simulation, by default the name of the directory
 - the other keyword arguments of [`GadgetReaderConfig`](@ref)
 
 # Examples
@@ -25,9 +26,22 @@ julia> first(boxcorners(centeredsim))
 ```
 """
 const GadgetSimulation = CosmoSimulation{GadgetReaderConfig,String}
-GadgetSimulation(dir; name=basename(normpath(string(dir))), kwargs...) =
-    GadgetSimulation(GadgetReaderConfig(; name, kwargs...), dir)
+function GadgetSimulation(dir; name=_dirname(dir), kwargs...)
+    isdir(dir) || throw(ArgumentError("the directory of the simulation, $dir, does not exist"))
+    return GadgetSimulation(GadgetReaderConfig(; name, kwargs...), dir)
+end
 
+# The name of the directory, also for paths that end with a slash or are relative, such as ".".
+_dirname(dir) = last(splitpath(normpath(abspath(string(dir)))))
+
+
+_check_box_units(units, what) =
+    units in (:sim, :comoving) || throw(
+        ArgumentError(
+            "the box $what of a simulation are given in units=:sim or units=:comoving, not units=:$units; use " *
+            "box$what(snapshot) for physical units",
+        ),
+    )
 
 # The header of the first snapshot, which holds the parameters of the simulation.
 _first_header(sim::GadgetSimulation) =
@@ -58,6 +72,7 @@ CosmoReaderBase.isperiodic(sim::GadgetSimulation) = CosmoReaderBase.get_config(s
 CosmoReaderBase.is_cosmological(sim::GadgetSimulation) = CosmoReaderBase.get_config(sim).is_cosmological
 
 function CosmoReaderBase.boxcorners(sim::GadgetSimulation; units::Symbol=:comoving, unitful::Bool=false)
+    _check_box_units(units, "corners")
     lengths = boxlengths(sim; units, unitful)
 
     config = CosmoReaderBase.get_config(sim)
@@ -69,12 +84,7 @@ function CosmoReaderBase.boxcorners(sim::GadgetSimulation; units::Symbol=:comovi
 end
 
 function CosmoReaderBase.boxlengths(sim::GadgetSimulation; units::Symbol=:comoving, unitful::Bool=false)
-    units in (:sim, :comoving) || throw(
-        ArgumentError(
-            "the box lengths of a simulation are given in units=:sim or units=:comoving, not units=:$units; use " *
-            "boxlengths(snapshot) for physical units",
-        ),
-    )
+    _check_box_units(units, "lengths")
 
     config = CosmoReaderBase.get_config(sim)
     h = _first_header(sim)
@@ -112,6 +122,7 @@ end
 end
 
 @noinline function _bind_cache!(cache::GadgetCache, sim::GadgetSimulation)
+    isdir(sim.dir) || throw(ArgumentError("the directory of the simulation, $(sim.dir), does not exist"))
     old, _ = @atomicreplace :acquire_release :acquire cache.dir nothing => sim.dir
     return something(old, sim.dir)
 end
@@ -124,9 +135,20 @@ end
 )
 
 # The directory `auxdir` of the config of the simulation, relative to the directory of the simulation, or `nothing`.
-function _auxdir(sim::GadgetSimulation)
+# The functions that read from it require it to exist, so that a wrong `auxdir` is not taken for missing files.
+function _auxdir(sim::GadgetSimulation; mustexist::Bool=true)
     dir = CosmoReaderBase.get_config(sim).auxdir
-    return isnothing(dir) ? nothing : joinpath(sim.dir, dir)
+    isnothing(dir) && return nothing
+    path = joinpath(sim.dir, dir)
+    mustexist &&
+        !isdir(path) &&
+        throw(
+            ArgumentError(
+                "the directory auxdir of the config, $path, does not exist; create it, e.g. with " *
+                "write_first_indices(sim), or set auxdir=nothing",
+            ),
+        )
+    return path
 end
 
 """

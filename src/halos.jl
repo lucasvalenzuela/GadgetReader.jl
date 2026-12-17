@@ -101,11 +101,13 @@ end
 
 function _propstring(halo::Halo{<:GadgetSnapshot}, prop::Symbol)
     config = halo |> get_snapshot |> get_simulation |> CosmoReaderBase.get_config
+    _assert_prop_available(config.halo_config, prop)
     return config.halo_config[prop]
 end
 
 function _propstring(halo::Subhalo{<:GadgetSnapshot}, prop::Symbol)
     config = halo |> get_snapshot |> get_simulation |> CosmoReaderBase.get_config
+    _assert_prop_available(config.subhalo_config, prop)
     return config.subhalo_config[prop]
 end
 
@@ -142,8 +144,19 @@ function CosmoReaderBase.convert_halo_prop(
     return CosmoReaderBase.convert_sim_to(val, prop, halo_config.units, snapparams; propexp, units, unitful)
 end
 
-CosmoReaderBase.has_prop(halo::AbstractHalo{<:GadgetSnapshot}, prop::Symbol) =
-    haskey(_get_halo_config(halo), prop)
+# The property has to be in the config, and its block or one of its alternatives in the subfind output.
+function CosmoReaderBase.has_prop(halo::AbstractHalo{<:GadgetSnapshot}, prop::Symbol)
+    halo_config = _get_halo_config(halo)
+    haskey(halo_config, prop) || return false
+    s = get_snapshot(halo)
+    has_subdata(s) || return false
+    info = _subfind_info(s)
+    type = _subfind_type(halo)
+    block = halo_config[prop]
+    _has_subfind_block(info, block, type) && return true
+    alternatives = CosmoReaderBase.get_config(get_simulation(s)).subfind_block_alternatives
+    return any(alternative -> _has_subfind_block(info, alternative, type), get(alternatives, block, String[]))
+end
 
 
 # The value of an integer block of the halo, e.g. an index or a number of subhalos, which GadgetIO reads as an unsigned
@@ -211,6 +224,7 @@ function _read_halos!(
     what = halos isa Halos ? "halo" : "subhalo"
     field = halos isa Halos ? Val(:halos) : Val(:subhalos)
     readprops = filter(prop -> prop !== :id && prop !== :haloid, props)
+    foreach(prop -> _assert_prop_available(halo_config, prop), readprops)
     propstrings = _subfind_blocks(halos, s, String[halo_config[prop] for prop in readprops])
     # a block that is requested under several identifiers is read once
     blocks = unique(propstrings)

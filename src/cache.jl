@@ -82,14 +82,16 @@ Base.isempty(c::CacheDict) = isempty(@atomic :acquire c.entries)
 Base.empty!(c::CacheDict{K,V}) where {K,V} = (@lock c.lock @atomic :release c.entries = Dict{K,Once{V}}(); c)
 
 
-# The objects of a simulation that are read once and kept in memory: snapshots, headers, the info blocks and first
-# indices of the subfind files, unit conversion parameters, and merger trees. Each `GadgetReaderConfig` creates its
+# The objects of a simulation that are read once and kept in memory: snapshots, headers, the default info lines of
+# snapshots in Gadget format 1, the info blocks and first indices of the subfind files, the files of first indices,
+# unit conversion parameters, merger trees, and the files of the Poor Man's Tree. Each `GadgetReaderConfig` creates its
 # own cache, which belongs to the first simulation directory that uses it. Several tasks can use the cache at the same
 # time: each object is read by the first task that needs it, and objects of different keys are read in parallel.
 mutable struct GadgetCache
     @atomic dir::Union{Nothing,String}
     const snapshots::CacheDict{Int,Any}
     const headers::CacheDict{String,SnapshotHeader}
+    const infolines::CacheDict{Int,Vector{InfoLine}}
     const firstheader::CacheDict{Nothing,SnapshotHeader}
     const subfindheaders::CacheDict{Int,SubfindHeader}
     const subfindinfos::CacheDict{Int,Vector{InfoLine}}
@@ -104,6 +106,7 @@ GadgetCache() = GadgetCache(
     nothing,
     CacheDict{Int,Any}(),
     CacheDict{String,SnapshotHeader}(),
+    CacheDict{Int,Vector{InfoLine}}(),
     CacheDict{Nothing,SnapshotHeader}(),
     CacheDict{Int,SubfindHeader}(),
     CacheDict{Int,Vector{InfoLine}}(),

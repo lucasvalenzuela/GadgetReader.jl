@@ -14,7 +14,7 @@ true
 abstract type AbstractGadgetFormat end
 
 """
-    @kwdef mutable struct GadgetFormat1 <: AbstractGadgetFormat
+    @kwdef struct GadgetFormat1 <: AbstractGadgetFormat
         infolines::Union{Nothing,Vector{InfoLine}}=nothing
         is_inifile::Bool=false
         has_chem::Bool=false
@@ -24,8 +24,9 @@ abstract type AbstractGadgetFormat end
 Gadget format 1, whose files have no info block that lists their blocks.
 
 The blocks in the files are given by their info lines `infolines` or, for `infolines=nothing`, by the default info
-lines of format 1 in the order of Gadget, which are determined from the header and the other keyword arguments. The
-files are not checked against these info lines, so the keyword arguments have to describe the files.
+lines of format 1 in the order of Gadget, which are determined for files in single precision from the header of each
+snapshot and the other keyword arguments. The files are not checked against these info lines, so the keyword
+arguments have to describe the files.
 
 # Keyword arguments
 - `infolines::Union{Nothing,Vector{InfoLine}}=nothing`: the `GadgetIO.InfoLine`s of the blocks in the files, or
@@ -45,7 +46,7 @@ julia> config.format.has_bh
 true
 ```
 """
-@kwdef mutable struct GadgetFormat1 <: AbstractGadgetFormat
+@kwdef struct GadgetFormat1 <: AbstractGadgetFormat
     infolines::Union{Nothing,Vector{InfoLine}}=nothing
     is_inifile::Bool=false
     has_chem::Bool=false
@@ -70,21 +71,6 @@ GadgetFormat2()
 struct GadgetFormat2 <: AbstractGadgetFormat end
 
 
-function _set_infolines_format1(snapbase, format::GadgetFormat1)
-    infolines = format.infolines
-    isnothing(infolines) || return infolines
-
-    infolines =
-        format.infolines = _get_default_infolines_format1(
-            read_header(snapbase),
-            format.is_inifile,
-            format.has_chem,
-            format.has_bh,
-        )
-
-    return infolines
-end
-
 function _get_default_infolines_format1(h, is_inifile, has_chem, has_bh)
     iszero(h.flag_doubleprecision) || throw(
         ArgumentError(
@@ -96,8 +82,11 @@ function _get_default_infolines_format1(h, is_inifile, has_chem, has_bh)
     d = GadgetIO.default_info_lines
     infolines = GadgetIO.get_info.((d,), ["POS", "VEL", "ID"])
 
-    if any(iszero, h.massarr)
-        push!(infolines, GadgetIO.get_info(d, "MASS"))
+    # the block MASS has the masses of the types with particles whose masses are not in the header
+    inmassblock = Int32[iszero(h.massarr[i]) && h.nall[i] > 0 for i in eachindex(h.massarr, h.nall)]
+    if any(isone, inmassblock)
+        mass = GadgetIO.get_info(d, "MASS")
+        push!(infolines, InfoLine(mass.block_name, mass.data_type, mass.n_dim, inmassblock))
     end
 
     if h.nall[1] > 0

@@ -42,6 +42,9 @@ pc[:stars][:mass]
 # halos and subhalos from the subfind output
 halos = read_halos(snapshot, [:pos, :m200cri])
 subhalos = read_subhalos(snapshot, [:pos, :msub])
+
+# the progenitor of the first subhalo in the merger tree
+progenitor = first_progenitor(Subhalo(snapshot, 0))
 ```
 
 See the [documentation](https://lucasvalenzuela.github.io/GadgetReader.jl/stable/) for more details.
