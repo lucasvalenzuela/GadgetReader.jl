@@ -1013,6 +1013,29 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             box = boxlengths(ps; units=:sim)
             pc = CRB.read_particles_in_cuboid(ps, [:stars => [:id]], zero(box), box; units=:sim)
             @test sort(pc[:stars][:id]) == [205, 206]
+            # the names of the elements of the metals are the ones of metals.dat, without the last one, hydrogen
+            @test !(read_particles(ps, [:stars => [:zs]])[:stars][:zs] isa GR.NamedRowArrays.NamedRowArray)
+            elements = [:He, :C, :Ca, :O, :N, :Ne, :Mg, :S, :Si, :Fe, :Ej]
+            write(joinpath(dir, "metals.dat"), join(["$e 0.01" for e in [elements; :H]], "\n"))
+            mps = get_snapshot(GadgetSimulation(dir; name="Metals"), 0)
+            zs = read_particles(mps, [:stars => [:zs]]; units=:sim)[:stars][:zs]
+            @test zs isa GR.NamedRowArrays.NamedRowArray && collect(zs.rownames) == elements
+            @test zs[:Fe, :] == ones(2)
+            # the row names of the config are taken instead
+            pconfig = GR.default_particle_config()
+            CRB.ConfigManager.set_rownames!(pconfig, "Zs", Tuple(Symbol.("E", 1:11)))
+            rzs = read_particles(
+                get_snapshot(GadgetSimulation(dir; name="Rows", particle_config=pconfig), 0),
+                [:stars => [:zs]],
+            )
+            @test rzs[:stars][:zs].rownames[1] == :E1
+            # metals.dat has to have the elements of the block
+            write(joinpath(dir, "metals.dat"), "He 0.1\nH 0.7\n")
+            @test_throws "metals.dat in the directory of the simulation has 2 elements, but the block Zs has 11 values per particle" read_particles(
+                get_snapshot(GadgetSimulation(dir; name="Few metals"), 0),
+                [:stars => [:zs]],
+            )
+            rm(joinpath(dir, "metals.dat"))
             # files without the stars have empty values with the shape of the blocks of the stars
             @test size(read_particles(ps, [:stars => [:zs]]; files=[0, 1])[:stars][:zs]) == (11, 2)
             # each file is read with its own info block, also if a lower type is only in the second file

@@ -152,7 +152,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
                 end
             end
 
-            _set_block!(p, propstring, val, props, propstrings, config, params, units, unitful)
+            _set_block!(p, s, propstring, val, props, propstrings, config, params, units, unitful)
         end
 
         _set_header_mass!(p, headermass, npart)
@@ -406,7 +406,7 @@ end
 # Stores the values `val` of the block `propstring` in the particles under each of the identifiers in `props` that
 # requested it, or under the first identifier of the block in the config if none did. The values are converted once,
 # and the identifiers of the same block share them.
-function _set_block!(p, propstring, val, props, propstrings, config, params, units, unitful)
+function _set_block!(p, s, propstring, val, props, propstrings, config, params, units, unitful)
     pconfig = config.particle_config
     inds = findall(==(propstring), propstrings)
     names = isempty(inds) ? [propertyidentifier(pconfig, propstring)] : props[inds]
@@ -421,11 +421,43 @@ function _set_block!(p, propstring, val, props, propstrings, config, params, uni
         propexp=pconfig.dist_exponents,
     )
     rownames = get(pconfig.rownames, prop, nothing)
+    isnothing(rownames) && propstring == "Zs" && (rownames = _metal_rownames(s, vals))
     vals = isnothing(rownames) ? vals : NamedRowArray(vals, rownames)
     for name in names
         p[name] = vals
     end
     return nothing
+end
+
+# The names of the elements of the masses of the metals `vals` from the file `metals.dat` in the directory of the
+# simulation, which OpenGadget3 reads when it starts: the block `Zs` has the masses of the elements of its first lines,
+# one per line, and the last element, hydrogen, is not in the block. Without the file, the masses have no row names.
+function _metal_rownames(s::GadgetSnapshot, vals)
+    elements = _metal_elements(get_simulation(s))
+    isnothing(elements) && return nothing
+    n = size(vals, 1)
+    length(elements) >= n || throw(
+        ArgumentError(
+            "metals.dat in the directory of the simulation has $(length(elements)) elements, but the block Zs has " *
+            "$n values per particle",
+        ),
+    )
+    return Tuple(elements[1:n])
+end
+
+# The names of the elements in `metals.dat` in the directory of the simulation, or `nothing` if there is no such file.
+# Each line has the name of an element followed by its solar abundance.
+function _metal_elements(sim::GadgetSimulation)
+    return _cached!(_cache(sim).metals, nothing) do
+        file = joinpath(sim.dir, "metals.dat")
+        isfile(file) || return nothing
+        return map(enumerate(readlines(file))) do (i, line)
+            m = match(r"^\s*([A-Za-z]+)", line)
+            isnothing(m) &&
+                throw(ArgumentError("line $i of $file does not start with the name of an element"))
+            return Symbol(m.captures[1])
+        end
+    end
 end
 
 """
@@ -518,7 +550,7 @@ function _read_particles(s::GadgetSnapshot, snapbase::String, h, typeprops; unit
                 val = _join_files(vals)
             end
 
-            _set_block!(p, propstring, val, props, propstrings, config, params, units, unitful)
+            _set_block!(p, s, propstring, val, props, propstrings, config, params, units, unitful)
         end
 
         _set_header_mass!(p, headermass, npart)
@@ -572,7 +604,7 @@ function CosmoReaderBase.read_particles(
         end
 
         for (propstring, val) in pairs(pdict)
-            _set_block!(p, propstring, val, props, propstrings, config, params, units, unitful)
+            _set_block!(p, s, propstring, val, props, propstrings, config, params, units, unitful)
         end
 
         _set_header_mass!(p, headermass, length(pdict["ID"]))

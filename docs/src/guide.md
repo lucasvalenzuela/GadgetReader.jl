@@ -107,7 +107,7 @@ pc = GadgetReader.default_particle_config()
 ConfigManager.add_property!(pc, "BFLD", (nothing, nothing), :bfld)
 # another identifier of a block
 ConfigManager.add_identifier!(pc, "TEMP", :T)
-# the names of the elements of the metal masses, in the order of the simulation
+# the names of the elements of the metal masses, in the order of the simulation, instead of the ones of metals.dat
 ConfigManager.set_rownames!(pc, "Zs", (:He, :C, :Ca, :O, :N, :Ne, :Mg, :S, :Si, :Fe, :Ej))
 # lengths in the internal unit Mpc/h instead of kpc/h, and the densities in 1e10 M☉/h / (Mpc/h)^3
 for block in ("POS", "HSML", "HSMS", "ACRS", "ACRB")
@@ -240,11 +240,14 @@ julia> pc[:dm][:mass]
 55-element Fill{Float64}, with entries equal to 0.05
 ```
 
-The properties with several values per particle, such as the masses of the elements `:zs` whose names are set by
-`ConfigManager.set_rownames!` as in [Adapting the config](@ref), are
-[`NamedRowArray`](@extref NamedRowArrays.NamedRowArray)s whose rows are selected by their names. GadgetReader exports
-`Not` of [InvertedIndices.jl](https://github.com/JuliaData/InvertedIndices.jl), which selects all rows except the
-given ones:
+The properties with several values per particle that have row names are
+[`NamedRowArray`](@extref NamedRowArrays.NamedRowArray)s whose rows are selected by their names. The masses of the
+elements `:zs` have the names of the elements in the file `metals.dat` in the directory of the simulation, which
+OpenGadget3 reads when it starts: the elements of its first lines, one per line, without the last one, hydrogen,
+which is not in the block `Zs`. Without the file, the masses have no row names, unless they are set with
+`ConfigManager.set_rownames!` as in [Adapting the config](@ref), which takes precedence over the file.
+GadgetReader exports `Not` of [InvertedIndices.jl](https://github.com/JuliaData/InvertedIndices.jl), which selects
+all rows except the given ones:
 ```julia
 pc = read_particles(snapshot, [:stars => [:zs]])
 zs = pc[:stars][:zs]
@@ -427,6 +430,8 @@ removed with [`clear_cache!`](@ref).
   [`get_haloid`](@ref) returns.
 - `has_prop(halo, prop)` returns whether the subfind output of the snapshot has the block of the property, not only
   whether the config has it, and `has_prop(halo, block)` takes the names of blocks.
+- The masses of the elements `:zs` have the names of the elements in `metals.dat` in the directory of the simulation,
+  if the file exists and the particle config gives no row names, see [Reading particles](@ref).
 - The redshift of non-cosmological simulations is 0, and `cosmology(sim)` throws for them.
 - Invalid input throws an `ArgumentError` instead of being ignored, e.g., a particle type that is requested twice and
   `use_keys=true` in Gadget format 1, and errors of GadgetReader are `ArgumentError`s.
