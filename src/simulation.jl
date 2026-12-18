@@ -109,8 +109,7 @@ function CosmoReaderBase.boxlengths(sim::GadgetSimulation; units::Symbol=:comovi
 
     config = CosmoReaderBase.get_config(sim)
     h = _first_header(sim)
-    h0 = config.is_cosmological ? h.h0 : 1
-    params = CosmoReaderBase.SnapParams(h0, 0)
+    params = CosmoReaderBase.SnapParams(h.h0, 0)
 
     boxsize = CosmoReaderBase.convert_sim_to(
         h.boxsize,

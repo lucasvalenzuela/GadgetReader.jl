@@ -93,11 +93,14 @@ function _relations(tree::PoorMansTree, name, snapshotid)
 end
 
 function _map_relation_file(file)
-    isfile(file) || error("the file $file of the Poor Man's Tree does not exist")
+    isfile(file) || throw(ArgumentError("the file $file of the Poor Man's Tree does not exist"))
     relations = open(io -> Mmap.mmap(io, Vector{Int32}, filesize(file) ÷ 4), file)
     nsub = isempty(relations) ? -1 : Int(first(relations))
-    length(relations) == 1 + 2nsub ||
-        error("the file $file of the Poor Man's Tree does not hold the relations of its number of subhalos")
+    length(relations) == 1 + 2nsub || throw(
+        ArgumentError(
+            "the file $file of the Poor Man's Tree does not hold the relations of its number of subhalos",
+        ),
+    )
     return relations
 end
 

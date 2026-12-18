@@ -72,6 +72,8 @@ function CosmoReaderBase.read_particles_in_cuboid(
     params = _get_snapparams(s)
     simunits = config.particle_config.units
     propexp = config.particle_config.dist_exponents
+    # the block of the positions in the config, which select the particles
+    posblock = config.particle_config[:pos]
     lowerleftsim = CosmoReaderBase.convert_to_sim(lowerleft, :pos, simunits, params; units, propexp)
     upperrightsim = CosmoReaderBase.convert_to_sim(upperright, :pos, simunits, params; units, propexp)
 
@@ -101,7 +103,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
         p = Particles(ptype::Symbol)
 
         # the positions select the particles, so they are read if only the mass from the header is requested
-        blocks = isempty(propstrings) ? ["POS"] : unique(propstrings)
+        blocks = isempty(propstrings) ? [posblock] : unique(propstrings)
         if iszero(_number_of_particles(read_header(s), snapbase, ptypeint))
             pdict = _empty_blocks(s, config.format, blocks)
         elseif config.format isa GadgetFormat1
@@ -109,6 +111,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
                 snapbase,
                 config.format,
                 blocks,
+                posblock,
                 lowerleftsim,
                 upperrightsim,
                 period,
@@ -128,6 +131,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
             pdict = _read_cuboid_filtered(
                 snapbase,
                 blocks,
+                posblock,
                 lowerleftsim,
                 upperrightsim,
                 period,
@@ -139,7 +143,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
 
         for (propstring, val) in pairs(pdict) |> collect
             # shift to center if necessary
-            if propstring == "POS"
+            if propstring == posblock
                 center = @. 1 // 2 * (lowerleftsim + upperrightsim)
                 if !isnothing(period)
                     if shift_to_center
@@ -166,24 +170,24 @@ end
 # around the borders of a periodic box with the side lengths `period`, or not for `period === nothing`. The positions
 # of each file are read once to select the particles, and the selected ones are kept, so that only the other blocks
 # are read afterwards. GadgetIO calls the filter function for the files in their order, as it orders the particles.
-function _read_cuboid_filtered(snapbase, blocks, lowerleft, upperright, period, parttype, verbose)
+function _read_cuboid_filtered(snapbase, blocks, posblock, lowerleft, upperright, period, parttype, verbose)
     # the caller skips types without particles, so at least one file adds positions and `reduce` gets a value
     selectedpos = AbstractMatrix[]
     filter_function = function (file)
         iszero(read_header(file).npart[parttype + 1]) && return Int[]
-        pos = read_block(file, "POS"; parttype)
+        pos = read_block(file, posblock; parttype)
         inds = _cuboid_indices(pos, lowerleft, upperright, period)
         push!(selectedpos, pos[:, inds])
         return inds
     end
     read_positions = GadgetIO.find_read_positions(snapbase, filter_function; verbose)
-    otherblocks = filter(!=("POS"), blocks)
+    otherblocks = filter(!=(posblock), blocks)
     pdict = if isempty(otherblocks)
         Dict{String,Any}()
     else
         read_blocks_filtered(snapbase, otherblocks; read_positions, parttype, verbose)
     end
-    "POS" in blocks && (pdict["POS"] = reduce(hcat, selectedpos))
+    posblock in blocks && (pdict[posblock] = reduce(hcat, selectedpos))
     return pdict
 end
 
@@ -204,22 +208,58 @@ _in_interval(x, lower, upper, period) = mod(x - lower, period) <= upper - lower
 
 # The blocks of the particles in the cuboid, read from a snapshot in Gadget format 1, which has no information on
 # the positions of the blocks in the files that `read_blocks_filtered` could use.
-function _read_cuboid_format1(snapbase, format, blocks, lowerleft, upperright, period, parttype)
-    readblock(block) = _read_block_format1(snapbase, format, block, parttype)
-    pos = readblock("POS")
-    inds = _cuboid_indices(pos, lowerleft, upperright, period)
-    return Dict(block => _select_particles(block == "POS" ? pos : readblock(block), inds) for block in blocks)
+function _read_cuboid_format1(snapbase, format, blocks, posblock, lowerleft, upperright, period, parttype)
+    vals = _read_blocks(snapbase, format, unique([blocks; posblock]), parttype)
+    inds = _cuboid_indices(vals[posblock], lowerleft, upperright, period)
+    return Dict(block => _select_particles(vals[block], inds) for block in blocks)
 end
 
-# The values of the block of the particle type in the file or files `snapbase` in Gadget format 1, whose blocks are
-# given by the info lines. The positions of the blocks in each file are passed to GadgetIO, which otherwise takes the
-# fourth block for the masses also in files without the block MASS.
-function _read_block_format1(snapbase, format::GadgetFormat1, block, parttype)
-    vals = [
-        _read_file_block_format1(file, format, block, parttype) for
-        file in _files_with_type(snapbase, parttype)
-    ]
-    return _join_files(vals)
+# The values of the blocks of the particle type in the file or files `snapbase`, read from each file with particles of
+# the type. The header, the info lines, and the positions of the blocks of a file are read once for all blocks, and the
+# files are read in parallel. In format 2, each file is read with its own info block, which has only the types of the
+# file. In format 1, the positions of the blocks are passed to GadgetIO, which otherwise takes the fourth block for the
+# masses also in files without the block MASS.
+function _read_blocks(snapbase, format, blocks, parttype)
+    files = _files_with_type(snapbase, parttype)
+    perfile = Vector{Dict{String,AbstractArray}}(undef, length(files))
+    errors = Vector{Any}(nothing, length(files))
+    Threads.@threads for k in eachindex(files)
+        try
+            f = _block_file(files[k], format)
+            perfile[k] =
+                Dict{String,AbstractArray}(block => _read_file_block(f, block, parttype) for block in blocks)
+        catch e
+            errors[k] = e
+        end
+    end
+    # the error of the first file that throws is the one of reading the files one after the other
+    k = findfirst(!isnothing, errors)
+    isnothing(k) || throw(errors[k])
+    return Dict(block => _join_files([d[block] for d in perfile]) for block in blocks)
+end
+
+# The header, the info lines, and the positions of the blocks of the file.
+function _block_file(file::AbstractString, format::GadgetFormat2)
+    h = read_header(file)
+    return (; format, file, h, infolines=read_info(file), positions=GadgetIO.get_block_positions(file))
+end
+_block_file(file::AbstractString, format::GadgetFormat1) = _format1_file(file, format)
+
+_read_file_block(f::NamedTuple, block, parttype) = _read_file_block(f.format, f, block, parttype)
+_read_file_block(::GadgetFormat1, f, block, parttype) = _read_file_block_format1(f, block, parttype)
+function _read_file_block(::GadgetFormat2, f, block, parttype)
+    i = findfirst(info -> info.block_name == block, f.infolines)
+    isnothing(i) && throw(ArgumentError("the file $(f.file) has no block $block"))
+    _check_block_present(f.infolines[i], parttype)
+    haskey(f.positions, block) || throw(ArgumentError("the file $(f.file) has no block $block"))
+    return read_block(
+        f.file,
+        block;
+        parttype,
+        info=f.infolines[i],
+        block_position=f.positions[block],
+        f.h,
+    )::AbstractArray
 end
 
 # The files of the snapshot, the file itself or the files `.0`, `.1`, …, with particles of the type.
@@ -233,19 +273,23 @@ end
 # The header, the info lines, and the positions of the blocks of the file in Gadget format 1.
 function _format1_file(file::AbstractString, format::GadgetFormat1)
     h = read_header(file)
-    # the default info lines of each file have only the blocks that the file has
+    # the info lines of each file have only the blocks that the file has, also the info lines of the format
     infolines = format.infolines
-    isnothing(infolines) && (
-        infolines =
-            _get_default_infolines_format1(h, h.npart, format.is_inifile, format.has_chem, format.has_bh)
+    infolines =
+        isnothing(infolines) ?
+        _get_default_infolines_format1(h, h.npart, format.is_inifile, format.has_chem, format.has_bh) :
+        _infolines_with_particles(infolines, h.npart)
+    positions = GadgetIO.get_block_positions_format1(file)
+    length(positions) >= length(infolines) || throw(
+        ArgumentError(
+            "the file $file has $(length(positions)) blocks, but the info lines of Gadget format 1 give " *
+            "$(length(infolines)) blocks for its particles",
+        ),
     )
-    return (; file, h, infolines, positions=GadgetIO.get_block_positions_format1(file))
+    return (; format, file, h, infolines, positions)
 end
 
 # The values of the block of the particle type in the file in Gadget format 1, given by `_format1_file`.
-_read_file_block_format1(file::AbstractString, format::GadgetFormat1, block, parttype) =
-    _read_file_block_format1(_format1_file(file, format), block, parttype)
-
 function _read_file_block_format1(f::NamedTuple, block, parttype)
     i = _get_infoline_index(block, f.infolines)
     _check_block_present(f.infolines[i], parttype)
@@ -431,32 +475,35 @@ end
 
 # The names of the elements of the masses of the metals `vals` from the file `metals.dat` in the directory of the
 # simulation, which OpenGadget3 reads when it starts: the block `Zs` has the masses of the elements of its first lines,
-# one per line, and the last element, hydrogen, is not in the block. Without the file, the masses have no row names.
+# one per line, and the last element, hydrogen, is not in the block. Further lines are not read. Without the file, the
+# masses have no row names.
 function _metal_rownames(s::GadgetSnapshot, vals)
-    elements = _metal_elements(get_simulation(s))
-    isnothing(elements) && return nothing
+    lines = _metal_lines(get_simulation(s))
+    isnothing(lines) && return nothing
     n = size(vals, 1)
-    length(elements) >= n || throw(
+    length(lines) >= n || throw(
         ArgumentError(
-            "metals.dat in the directory of the simulation has $(length(elements)) elements, but the block Zs has " *
-            "$n values per particle",
+            "metals.dat in the directory of the simulation has $(length(lines)) lines, but the block Zs has $n " *
+            "values per particle",
         ),
     )
-    return Tuple(elements[1:n])
+    elements = map(1:n) do i
+        m = match(r"^\s*([A-Za-z]+)", lines[i])
+        isnothing(m) &&
+            throw(ArgumentError("line $i of metals.dat does not start with the name of an element"))
+        return Symbol(m.captures[1])
+    end
+    allunique(elements) || throw(
+        ArgumentError("metals.dat has the same element more than once among the elements of the block Zs"),
+    )
+    return Tuple(elements)
 end
 
-# The names of the elements in `metals.dat` in the directory of the simulation, or `nothing` if there is no such file.
-# Each line has the name of an element followed by its solar abundance.
-function _metal_elements(sim::GadgetSimulation)
+# The lines of `metals.dat` in the directory of the simulation, or `nothing` if there is no such file.
+function _metal_lines(sim::GadgetSimulation)
     return _cached!(_cache(sim).metals, nothing) do
         file = joinpath(sim.dir, "metals.dat")
-        isfile(file) || return nothing
-        return map(enumerate(readlines(file))) do (i, line)
-            m = match(r"^\s*([A-Za-z]+)", line)
-            isnothing(m) &&
-                throw(ArgumentError("line $i of $file does not start with the name of an element"))
-            return Symbol(m.captures[1])
-        end
+        return isfile(file) ? readlines(file) : nothing
     end
 end
 
@@ -535,22 +582,18 @@ function _read_particles(s::GadgetSnapshot, snapbase::String, h, typeprops; unit
         p = Particles(ptype::Symbol)
         npart = _number_of_particles(h, snapbase, ptypeint)
 
-        for propstring in unique(propstrings)
-            verbose && @info "Reading block $propstring of $(repr(ptype)) from $(basename(snapbase))"
-            if iszero(npart)
-                val = _empty_block(_infolines_of_type(s, config.format, ptypeint), propstring, _float_type(h))
-            elseif config.format isa GadgetFormat1
-                val = _read_block_format1(snapbase, config.format, propstring, ptypeint)
-            else
-                # each file is read with its own info block, which has only the types of the file
-                vals = [
-                    read_block(file, propstring; parttype=ptypeint)::AbstractArray for
-                    file in _files_with_type(snapbase, ptypeint)
-                ]
-                val = _join_files(vals)
-            end
-
-            _set_block!(p, s, propstring, val, props, propstrings, config, params, units, unitful)
+        blocks = unique(propstrings)
+        for block in blocks
+            verbose && @info "Reading block $block of $(repr(ptype)) from $(basename(snapbase))"
+        end
+        vals = if iszero(npart)
+            infolines = _infolines_of_type(s, config.format, ptypeint)
+            Dict(block => _empty_block(infolines, block, _float_type(h)) for block in blocks)
+        else
+            _read_blocks(snapbase, config.format, blocks, ptypeint)
+        end
+        for block in blocks
+            _set_block!(p, s, block, vals[block], props, propstrings, config, params, units, unitful)
         end
 
         _set_header_mass!(p, headermass, npart)
@@ -838,7 +881,7 @@ function _join_files(vals::AbstractVector{<:Fill{<:Any,1}})
     isempty(nonempty) && return first(vals)
     mass = first(first(nonempty))
     all(v -> first(v) == mass, nonempty) ||
-        error("the headers of the files of the snapshot have different masses")
+        throw(ArgumentError("the headers of the files of the snapshot have different masses"))
     return Fill(mass, sum(length, nonempty))
 end
 _join_files(vals::AbstractVector{<:AbstractVector}) = reduce(vcat, vals)

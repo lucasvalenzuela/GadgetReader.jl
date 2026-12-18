@@ -25,8 +25,10 @@ Gadget format 1, whose files have no info block that lists their blocks.
 
 The blocks in the files are given by their info lines `infolines` or, for `infolines=nothing`, by the default info
 lines of format 1 in the order of Gadget, which are determined for files in single precision from the header of each
-file and the other keyword arguments: a file has a block only if it has particles of the types of the block. The
-files are not checked against these info lines, so the keyword arguments have to describe the files.
+file and the other keyword arguments. A file has a block only if it has particles of the types of the block, so the
+info lines of each file are the ones of the blocks with particles in the file, also for given `infolines`. The files
+are not checked against these info lines beyond the number of their blocks, so the keyword arguments have to describe
+the files.
 
 # Keyword arguments
 - `infolines::Union{Nothing,Vector{InfoLine}}=nothing`: the `GadgetIO.InfoLine`s of the blocks in the files, or
@@ -107,8 +109,12 @@ function _get_default_infolines_format1(h, counts, is_inifile, has_chem, has_bh)
         end
     end
 
-    return filter(info -> any(i -> isone(info.is_present[i]) && counts[i] > 0, eachindex(counts)), infolines)
+    return _infolines_with_particles(infolines, counts)
 end
+
+# The info lines of the blocks with values of particles, whose numbers of each type are `counts`.
+_infolines_with_particles(infolines, counts) =
+    filter(info -> any(i -> isone(info.is_present[i]) && counts[i] > 0, eachindex(counts)), infolines)
 
 function _get_infoline_index(prop::AbstractString, infos)
     ind = findfirst(info -> info.block_name == prop, infos)

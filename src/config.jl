@@ -14,9 +14,12 @@ The second method returns a config with the fields of `config` except for those 
 copies of the particle types, the property configs, and the subfind block alternatives, the same format and managers,
 and its own empty cache. With a new `halo_config` or `subhalo_config`, the subfind block alternatives are the ones of
 `config` for the blocks that the new configs have, and the default ones for their other blocks, unless they are given
-too. A new `time_units` also gives the formation times of the copied particle config the new units if they have the
-units of `config.time_units`. The kind of simulation sets only the defaults of a new config, so it cannot be given to
-the second method.
+too. The directory `auxdir` and the directories of the merger tree managers are reset to their defaults if they are in
+the directory of the first simulation of `config`, so that a simulation in another directory does not read its files;
+for a simulation in the same directory, they are given again. A new `is_cosmological` also replaces the formation
+times of the copied particle config with the default ones, and a new `time_units` gives them the new units if they
+have the units of `config.time_units`. The kind of simulation sets only the defaults of a new config, so it cannot be
+given to the second method.
 
 # Keyword arguments
 - `name`: name of the simulation
@@ -30,8 +33,8 @@ the second method.
   [`GadgetFormat2`](@ref)
 - `particle_types::ParticleTypeConfig{Int}=default_particle_types(kind)`: the particle types, whose indices have to
   be their Gadget types plus one; see [`default_particle_types`](@ref)
-- `particle_config::PropertyConfig{String}=default_particle_config(; is_cosmological, time_units)`: the blocks of the
-  particles, which have to include the positions `:pos`, whose units are also the ones of the box; see
+- `particle_config::PropertyConfig{String}=default_particle_config(kind; is_cosmological, time_units)`: the blocks of
+  the particles, which have to include the positions `:pos`, whose units are also the ones of the box; see
   [`default_particle_config`](@ref)
 - `halo_config::PropertyConfig{String}=default_halo_config()`: the blocks of the halos in the subfind output, see
   [`default_halo_config`](@ref)
@@ -39,8 +42,8 @@ the second method.
   output, see [`default_subhalo_config`](@ref)
 - `subfind_block_alternatives::Dict{String,Vector{String}}`: other names of blocks of the halo and subhalo configs; a
   block that the subfind output does not have is read under the first of its other names that the output has. The
-  config keeps the entries whose blocks the halo or subhalo config has, by default the ones of
-  [`default_subfind_block_alternatives`](@ref).
+  blocks have to be blocks of the halo or subhalo config or of [`default_subfind_block_alternatives`](@ref), and the
+  config keeps the entries whose blocks the configs have, by default the ones of `default_subfind_block_alternatives`.
 - `time_units=default_time_units()`: the units of the time of non-cosmological simulations in the headers, as a tuple
   of the conversion factor, `nothing` or a function of the parameters of a snapshot, and a unit of time; see
   [`default_time_units`](@ref)
@@ -94,7 +97,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
         format::AbstractGadgetFormat=GadgetFormat2(),
         particle_types::ParticleTypeConfig{Int}=default_particle_types(kind),
         time_units=default_time_units(),
-        particle_config::PropertyConfig{String}=default_particle_config(; is_cosmological, time_units),
+        particle_config::PropertyConfig{String}=default_particle_config(kind; is_cosmological, time_units),
         halo_config::PropertyConfig{String}=default_halo_config(),
         subhalo_config::PropertyConfig{String}=default_subhalo_config(kind),
         subfind_block_alternatives::AbstractDict=_config_blocks(
@@ -123,9 +126,23 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
                 ),
             )
         end
-        # the alternatives of blocks that the halo and subhalo configs do not have are not used
+        # the alternatives of the default blocks that the halo and subhalo configs do not have are not used, and
+        # other blocks have to be blocks of the configs
+        defaultblocks = keys(default_subfind_block_alternatives())
+        for block in keys(subfind_block_alternatives)
+            block in defaultblocks ||
+                hasname(halo_config, block) ||
+                hasname(subhalo_config, block) ||
+                throw(
+                    ArgumentError(
+                        "the subfind block alternatives have the block $block, which is not a block of the halo or " *
+                        "subhalo config",
+                    ),
+                )
+        end
         subfind_block_alternatives = _config_blocks(subfind_block_alternatives, halo_config, subhalo_config)
         _check_time_units(time_units)
+        _check_formation_times(particle_config, is_cosmological)
         return new(
             name,
             isperiodic,
@@ -165,13 +182,29 @@ function GadgetReaderConfig(config::GadgetReaderConfig; kwargs...)
     alternatives =
         newconfigs ?
         merge(_config_blocks(default_subfind_block_alternatives(), halo_config, subhalo_config), kept) : kept
-    # the formation times of the copied particle config that have the time units get the new ones
+    # the directories of the files of the first simulation of the config are not taken for the new one
+    simdir = @atomic config.cache.dir
+    # the formation times of the copied particle config follow a new `is_cosmological`, and the ones that have the
+    # time units get new ones
     particle_config = copy(config.particle_config)
-    if haskey(kwargs, :time_units) && !haskey(kwargs, :particle_config) && hasname(particle_config, "AGE")
-        _check_time_units(kwargs[:time_units])
+    if !haskey(kwargs, :particle_config) && hasname(particle_config, "AGE")
+        is_cosmological = get(kwargs, :is_cosmological, config.is_cosmological)
+        time_units = get(kwargs, :time_units, config.time_units)
+        _check_time_units(time_units)
         age = propertyidentifier(particle_config, "AGE")
-        particle_config.units[age] == config.time_units &&
-            ConfigManager.set_units!(particle_config, "AGE", kwargs[:time_units])
+        if is_cosmological != config.is_cosmological
+            default = default_particle_config(; is_cosmological, time_units)
+            defaultage = propertyidentifier(default, "AGE")
+            ConfigManager.delete!(particle_config, age)
+            add_property!(
+                particle_config,
+                "AGE",
+                default.units[defaultage],
+                propertyidentifiers(default, "AGE")...,
+            )
+        elseif haskey(kwargs, :time_units) && particle_config.units[age] == config.time_units
+            ConfigManager.set_units!(particle_config, "AGE", time_units)
+        end
     end
     return GadgetReaderConfig(;
         config.name,
@@ -186,8 +219,8 @@ function GadgetReaderConfig(config::GadgetReaderConfig; kwargs...)
         subfind_block_alternatives=alternatives,
         config.time_units,
         config.snapshot_manager,
-        config.mergertree_manager,
-        config.auxdir,
+        mergertree_manager=_reset_dirs(config.mergertree_manager, simdir),
+        auxdir=_inside(config.auxdir, simdir) ? nothing : config.auxdir,
         kwargs...,
     )
 end
@@ -203,6 +236,43 @@ function _pathstring(path, what)
     end
     isempty(str) && throw(ArgumentError("$what cannot be an empty path"))
     return str
+end
+
+# Whether the path is the directory `dir` or inside it.
+_inside(path, dir) = !isnothing(path) && !isnothing(dir) && (path == dir || startswith(path, dir * "/"))
+
+# The merger tree manager without its directories inside the directory `dir`, which are reset to their defaults.
+_reset_dirs(manager::AbstractMergerTreeManager, _) = manager
+_reset_dirs(manager::LHaloTreeManager, dir) =
+    _inside(manager.dir, dir) ? LHaloTreeManager(manager.tree_config, nothing) : manager
+_reset_dirs(manager::PoorMansTreeManager, dir) =
+    _inside(manager.dir, dir) ? PoorMansTreeManager(nothing, manager.padding) : manager
+_reset_dirs(manager::LHaloOrPoorMansTreeManager, dir) = LHaloOrPoorMansTreeManager(
+    _reset_dirs(manager.lhalotree_manager, dir),
+    _reset_dirs(manager.poormanstree_manager, dir),
+)
+
+# The formation times, the block `AGE`, are scale factors without units in cosmological simulations and times in
+# non-cosmological ones.
+function _check_formation_times(particle_config::PropertyConfig, is_cosmological)
+    hasname(particle_config, "AGE") || return nothing
+    unit = particle_config.units[propertyidentifier(particle_config, "AGE")][2]
+    if is_cosmological
+        isnothing(unit) || throw(
+            ArgumentError(
+                "the formation times, the block AGE, of a cosmological simulation are scale factors without units, " *
+                "but have the unit $unit",
+            ),
+        )
+    else
+        unit isa Unitful.Units && dimension(unit) == dimension(u"s") || throw(
+            ArgumentError(
+                "the formation times, the block AGE, of a non-cosmological simulation are times, but have the unit " *
+                "$(repr(unit)); see default_particle_config(:isolated)",
+            ),
+        )
+    end
+    return nothing
 end
 
 # The normalized absolute path of the path, without a trailing slash, which is relative to the current working

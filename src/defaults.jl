@@ -6,7 +6,7 @@
 # The internal units of OpenGadget3 are 1e10 Msun/h for masses, comoving kpc/h for lengths, and km/s for velocities.
 const _MASS = (p -> 1e10 / p.h0, u"Msun")
 const _POS = (p -> 1 / p.h0, u"kpc")
-# The velocities in the snapshots are sqrt(a) times the comoving velocities dx/dt, i.e. the physical peculiar
+# The velocities in the snapshots are sqrt(a) times the comoving velocities dx/dt, i.e., the physical peculiar
 # velocities divided by sqrt(a). The comoving velocity of CosmoReaderBase is the physical one divided by a, with the
 # distance exponent 1, which is sqrt(1 + z) times the velocity in the snapshot.
 const _VEL = (p -> sqrt(1 + p.z), u"km/s")
@@ -39,8 +39,8 @@ _type_rownames(kind) =
     GadgetReader.default_time_units()
 
 Returns the units of the time of non-cosmological simulations in the header of OpenGadget3, `kpc / (km/s) / h`, as
-the conversion factor to Gyr and the unit. The Hubble parameter of non-cosmological simulations is h = 1, so that the
-times are converted with the factor 0.9777922216807892.
+the conversion factor to Gyr and the unit. The Hubble parameter is the one of the headers, also in non-cosmological
+simulations, as in the unit conversions of OpenGadget3.
 
 # Examples
 ```jldoctest
@@ -109,21 +109,29 @@ function default_particle_types(kind::Symbol=:cosmological)
 end
 
 """
-    GadgetReader.default_particle_config(; is_cosmological::Bool=true, time_units=default_time_units())
+    GadgetReader.default_particle_config(
+        kind::Symbol=:cosmological;
+        is_cosmological::Bool=kind !== :isolated,
+        time_units=default_time_units(),
+    )
 
-Returns the configuration of the blocks of the particles in the output of OpenGadget3.
+Returns the configuration of the blocks of the particles in the output of OpenGadget3 for the kind of simulation,
+`:cosmological`, `:zoom`, or `:isolated`, which sets the default of `is_cosmological`.
 
 The formation times of the stars and black holes, the block `AGE`, are scale factors with the identifier `:a_form` in
-cosmological simulations, and times in the units `time_units` with the identifier `:age` in non-cosmological ones,
+cosmological simulations, and times in the units `time_units` with the identifier `:t_form` in non-cosmological ones,
 see [`default_time_units`](@ref).
 
-Each block has a lowercase identifier, e.g., `:pos` for `"POS"`, the name of the block, and the names of the
-corresponding datasets of the HDF5 output of OpenGadget3, e.g., `:Coordinates`, as further identifiers; GadgetReader
-reads the binary formats 1 and 2, not HDF5. Dimensionless blocks, such as the electron
-abundance `NE` and the neutral hydrogen fraction `NH`, and blocks whose units are not known have no units.
+Each block has a lowercase identifier, e.g., `:pos` for `"POS"`, followed by the name of the dataset of the block in
+the HDF5 output of OpenGadget3 where it has one, e.g., `:Coordinates`, the name of the same quantity in the output of
+Arepo as in IllustrisTNG where there is one, e.g., `:GFM_InitialMass`, further aliases for some blocks, and the name of
+the block. Names with spaces, such as `Symbol("Mass of Metals")`, are written with `Symbol`. GadgetReader reads only
+the binary formats 1 and 2; these names let code for the other outputs ask for the same properties, but the units and
+rows of the blocks need not be the ones of these outputs. Dimensionless blocks, such as the electron abundance `NE`
+and the neutral hydrogen fraction `NH`, and blocks whose units are not known have no units.
 
 # Keyword arguments
-- `is_cosmological::Bool=true`: whether the simulation is cosmological
+- `is_cosmological::Bool=kind !== :isolated`: whether the simulation is cosmological
 - `time_units=default_time_units()`: the units of the formation times of a non-cosmological simulation, as a tuple of
   the conversion factor and the unit
 
@@ -134,11 +142,16 @@ julia> c = GadgetReader.default_particle_config();
 julia> c[:Coordinates]
 "POS"
 
-julia> GadgetReader.default_particle_config(; is_cosmological=false)[:age]
+julia> GadgetReader.default_particle_config(:isolated)[:t_form]
 "AGE"
 ```
 """
-function default_particle_config(; is_cosmological::Bool=true, time_units=default_time_units())
+function default_particle_config(
+    kind::Symbol=:cosmological;
+    is_cosmological::Bool=kind !== :isolated,
+    time_units=default_time_units(),
+)
+    _check_kind(kind)
     _check_time_units(time_units)
     c = PropertyConfig{String}()
     add_property!(c, "POS", _POS, 1, :pos, :Coordinates, :POS)
@@ -148,12 +161,12 @@ function default_particle_config(; is_cosmological::Bool=true, time_units=defaul
     add_property!(c, "U", _NONE, :u, :InternalEnergy, :U)
     add_property!(c, "RHO", _DENSITY, -3, :rho, :Density, :RHO)
     # the electron abundance n_e / n_H and the neutral hydrogen fraction are dimensionless
-    add_property!(c, "NE", _NONE, :ne, :ElectronAbundance, :NE)
+    add_property!(c, "NE", _NONE, :ne, :ElectronAbund, :ElectronAbundance, :NE)
     add_property!(c, "NH", _NONE, :nh, :NeutralHydrogenAbundance, :NH)
-    add_property!(c, "HSML", _POS, 1, :hsml, :StellarHsml, :HSML)
+    add_property!(c, "HSML", _POS, 1, :hsml, :SmoothingLength, :HSML)
     add_property!(c, "SFR", _SFR, :sfr, :StarFormationRate, :SFR)
     # the formation times are scale factors in cosmological simulations and times in non-cosmological ones
-    age = is_cosmological ? (_NONE, :a_form) : (time_units, :age)
+    age = is_cosmological ? (_NONE, :a_form) : (time_units, :t_form)
     add_property!(
         c,
         "AGE",
@@ -164,28 +177,29 @@ function default_particle_config(; is_cosmological::Bool=true, time_units=defaul
         :FormationTime,
         :AGE,
     )
-    add_property!(c, "HSMS", _POS, 1, :hsms, :ChemicalSpreading, :HSMS)
+    add_property!(c, "HSMS", _POS, 1, :hsms, :StellarSmoothingLength, :StellarHsml, :HSMS)
     # the smoothing lengths of the stars and black holes for their spreading and accretion
-    add_property!(c, "ACRS", _POS, 1, :acrs, :ACRS)
+    add_property!(c, "ACRS", _POS, 1, :acrs, :StellarSpreadingLength, :ChemicalSpreading, :ACRS)
     add_property!(c, "BHMA", _MASS, :bhma, :BH_Mass, :BHMA)
     # The accretion rate is in units of 1e10 Msun / (kpc / (km/s)) without h, since the black hole code computes it
     # from the Eddington rate in physical units, and 1e10 Msun / (kpc / (km/s)) = 10.22712165045695 Msun/yr, as
     # `ustrip(u"Msun/yr", 1e10u"Msun" / (1u"kpc" / 1u"km/s"))` gives with Julian years like OpenGadget3.
     add_property!(c, "BHMD", (p -> 10.22712165045695, u"Msun/yr"), :bhmd, :BH_Mdot, :BHMD)
-    add_property!(c, "BHPC", _NONE, :bhpc, :BH_Progs, :BHPC)
-    add_property!(c, "ACRB", _POS, 1, :acrb, :BH_SphereOFInfluence, :ACRB)
+    add_property!(c, "BHPC", _NONE, :bhpc, :BH_NProgs, :BH_Progs, :BHPC)
+    add_property!(c, "ACRB", _POS, 1, :acrb, :BH_AccreationLength, :BH_Hsml, :BH_SphereOFInfluence, :ACRB)
     add_property!(c, "POT", _NONE, :pot, :Potential, :POT)
-    add_property!(c, "PHID", _NONE, :phid, :Potentialdot, :PHID)
-    add_property!(c, "ABVC", _NONE, :abvc, :ArtificialBulkViscosityConstant, :ABVC)
-    add_property!(c, "VRMS", _VEL, 1, :vrms, :RMS_Velocity, :VRMS)
-    add_property!(c, "VBLK", _VEL, 1, :vblk, :MeanBulkVelocity, :VBLK)
-    add_property!(c, "TNGB", _NONE, :tngb, :TrueNumberOfNeighbors, :TNGB)
-    add_property!(c, "iM", _MASS, :im, :GFM_InitialMass, :InitialMass, :iM)
-    add_property!(c, "Zs", _MASS, :zs, :GFM_Metals, :Metals, :Zs)
-    add_property!(c, "CLDX", _NONE, :cldx, :ColdFraction, :CLDX)
-    add_property!(c, "HOTT", _TEMP, :hott, :HotTemperature, :HOTT)
+    add_property!(c, "PHID", _NONE, :phid, :DPotentialDt, :Potentialdot, :PHID)
+    add_property!(c, "ABVC", _NONE, :abvc, :ArtificialViscosity, :ArtificialBulkViscosityConstant, :ABVC)
+    add_property!(c, "VRMS", _VEL, 1, :vrms, :RMSVelocity, :RMS_Velocity, :VRMS)
+    add_property!(c, "VBLK", _VEL, 1, :vblk, :BulkVelocity, :MeanBulkVelocity, :VBLK)
+    add_property!(c, "TNGB", _NONE, :tngb, :TrueNumberOfNeighbours, :TrueNumberOfNeighbors, :TNGB)
+    add_property!(c, "iM", _MASS, :im, :SSPInitialMass, :GFM_InitialMass, :InitialMass, :iM)
+    # the masses of the elements; GFM_Metals of Arepo are mass fractions, so it is not an identifier
+    add_property!(c, "Zs", _MASS, :zs, Symbol("Mass of Metals"), :Metals, :Zs)
+    add_property!(c, "CLDX", _NONE, :cldx, :CloudFraction, :ColdFraction, :CLDX)
+    add_property!(c, "HOTT", _TEMP, :hott, :HotPhaseTemperature, :HotTemperature, :HOTT)
     add_property!(c, "TEMP", _TEMP, :temp, :Temperature, :TEMP)
-    add_property!(c, "DETI", _NONE, :deti, :DETI)
+    add_property!(c, "DETI", _NONE, :deti, :DelayTime, :DETI)
     return c
 end
 
@@ -193,6 +207,9 @@ end
     GadgetReader.default_halo_config()
 
 Returns the configuration of the blocks of the halos in the subfind output of OpenGadget3.
+
+The identifiers are named as the ones of [`default_particle_config`](@ref), with the names of the HDF5 output of
+OpenGadget3 and of Arepo where they exist.
 
 The blocks of masses and properties inside the radii of the spherical overdensities have the row names
 `(:rvir, :rmea, :r500, :rcri, :r5cc, :r25k)`.
@@ -283,8 +300,26 @@ function default_halo_config()
     add_property!(c, "LGAS", (p -> 1e44, u"erg/s"), _HALO_RADII, :lgas, :Group_L_Gas, :L_Gas, :LGAS)
     # the Compton y parameter, which subfind divides by the physical area within the radius, is dimensionless
     add_property!(c, "YGAS", _NONE, _HALO_RADII, :ygas, :Group_Y_Gas, :Y_Gas, :YGAS)
-    add_property!(c, "NCON", _NONE, :ncon, :Group_N_Contaminating, :N_Contaminating, :NCON)
-    add_property!(c, "MCON", _MASS, :mcon, :Group_M_Contaminating, :M_Contaminating, :MCON)
+    add_property!(
+        c,
+        "NCON",
+        _NONE,
+        :ncon,
+        :GroupContaminationCoun,
+        :Group_N_Contaminating,
+        :N_Contaminating,
+        :NCON,
+    )
+    add_property!(
+        c,
+        "MCON",
+        _MASS,
+        :mcon,
+        :GroupContaminationMass,
+        :Group_M_Contaminating,
+        :M_Contaminating,
+        :MCON,
+    )
     add_property!(c, "NSUB", _NONE, :nsub, :GroupNsubs, :Nsubs, :NSUB)
     add_property!(c, "FSUB", _NONE, :fsub, :GroupFirstSub, :FirstSub, :FSUB)
     return c
@@ -294,7 +329,8 @@ end
     GadgetReader.default_subhalo_config(kind::Symbol=:cosmological)
 
 Returns the configuration of the blocks of the subhalos in the subfind output of OpenGadget3 for the kind of
-simulation, `:cosmological`, `:zoom`, or `:isolated`, which sets the row names of the masses by particle type.
+simulation, `:cosmological`, `:zoom`, or `:isolated`, which sets the row names of the masses by particle type. The
+identifiers are named as the ones of [`default_particle_config`](@ref).
 
 The positions and centers of mass are comoving, while subfind computes the velocities, radii, velocity dispersions,
 and angular momenta in physical units, which the conversion factors account for.
@@ -346,6 +382,7 @@ function default_subhalo_config(kind::Symbol=:cosmological)
         _PHYSPOS,
         1,
         :reff,
+        :SubhaloStelHalfmRad,
         :SubhaloEffectiveRadius,
         :SubhaloEffRad,
         :EffectiveRadius,
@@ -361,7 +398,6 @@ function default_subhalo_config(kind::Symbol=:cosmological)
         _NONE,
         _BANDS,
         :slum,
-        :SubhaloStellarPhotometrics,
         :StellarPhotometrics,
         :SubhaloStellarPhotometricsRest,
         :StellarPhotometricsRest,

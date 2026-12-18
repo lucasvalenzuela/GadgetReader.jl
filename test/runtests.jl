@@ -202,6 +202,20 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test !isempty(read_particles(get_snapshot(asim, 1), [:gas => [:id]])[:gas][:id])
         @test get_tree(asim; type=:lhalotree) isa GR.LHaloMergerTree
         # a config belongs to the directory of its first simulation from its creation
+        # a config from another config has the directories of the first simulation's directory reset
+        dirconfig = GadgetReaderConfig(;
+            name="Dirs",
+            auxdir=MOCK.pmtdir,
+            mergertree_manager=GR.PoorMansTreeManager(; dir=MOCK.pmtdir),
+        )
+        GadgetSimulation(dirconfig, MOCK.dir)
+        newconfig = GadgetReaderConfig(dirconfig; name="Other")
+        @test isnothing(newconfig.auxdir) && isnothing(newconfig.mergertree_manager.dir)
+        outside = mktempdir()
+        @test GadgetReaderConfig(GadgetReaderConfig(; name="Out", auxdir=outside); name="Other").auxdir ==
+              realpath(outside) ||
+              GadgetReaderConfig(GadgetReaderConfig(; name="Out", auxdir=outside); name="Other").auxdir ==
+              outside
         boundconfig = GadgetReaderConfig(; name="Bound")
         GadgetSimulation(boundconfig, MOCK.dir)
         @test_throws "the config of the simulation in $(dirname(MOCK.dir)) belongs to the simulation in $(MOCK.dir)" GadgetSimulation(
@@ -309,9 +323,11 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test config.halo_config[:m200] == config.halo_config[:mmea] == "MMEA"
         @test config.halo_config[:mvir] == "MTOP"
         @test config.subfind_block_alternatives == GR.default_subfind_block_alternatives()
-        # the alternatives of blocks that the configs do not have are left out
-        @test GadgetReaderConfig(; name="Box", subfind_block_alternatives=Dict("XXXX" => ["YYYY"])).subfind_block_alternatives ==
-              Dict{String,Vector{String}}()
+        # the alternatives of blocks that are neither in the configs nor default blocks throw
+        @test_throws "the subfind block alternatives have the block XXXX, which is not a block of the halo or subhalo config" GadgetReaderConfig(;
+            name="Box",
+            subfind_block_alternatives=Dict("XXXX" => ["YYYY"]),
+        )
         hc = GR.default_halo_config()
         CRB.ConfigManager.delete!(hc, :mtop)
         @test !haskey(
@@ -385,14 +401,30 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test GR.SnapshotManager(; snapprefix=SubString("snap_x", 1, 5)).snapprefix === "snap_"
         # the formation times of non-cosmological simulations are times
         iconfig = GadgetReaderConfig(; name="Isolated", kind=:isolated)
-        @test iconfig.particle_config[:age] == "AGE" && !haskey(iconfig.particle_config, :a_form)
-        @test iconfig.particle_config.units[:age] == iconfig.time_units
-        @test GadgetReaderConfig(; name="Box", is_cosmological=false).particle_config[:age] == "AGE"
+        @test iconfig.particle_config[:t_form] == "AGE" && !haskey(iconfig.particle_config, :a_form)
+        @test iconfig.particle_config.units[:t_form] == iconfig.time_units
+        @test GadgetReaderConfig(; name="Box", is_cosmological=false).particle_config[:t_form] == "AGE"
         @test GadgetReaderConfig(; name="Box").particle_config[:a_form] == "AGE"
-        @test !haskey(GadgetReaderConfig(; name="Box").particle_config, :age)
+        @test !haskey(GadgetReaderConfig(; name="Box").particle_config, :t_form)
         # a config from another config with other time units has the formation times in them
         myr = (p -> 977.7922216807892 / p.h0, u"Myr")
-        @test GadgetReaderConfig(iconfig; time_units=myr).particle_config.units[:age] == myr
+        @test GadgetReaderConfig(iconfig; time_units=myr).particle_config.units[:t_form] == myr
+        # a config from another config with a new is_cosmological has the default formation times
+        ccosmo = GadgetReaderConfig(iconfig; is_cosmological=true)
+        @test ccosmo.particle_config[:a_form] == "AGE" &&
+              ccosmo.particle_config.units[:a_form] == (nothing, nothing)
+        cnoncosmo = GadgetReaderConfig(GadgetReaderConfig(; name="Box"); is_cosmological=false)
+        @test cnoncosmo.particle_config.units[:t_form] == cnoncosmo.time_units
+        # the formation times have to be times in non-cosmological simulations and scale factors in cosmological ones
+        @test_throws "the formation times, the block AGE, of a non-cosmological simulation are times" GadgetReaderConfig(;
+            name="Isolated",
+            kind=:isolated,
+            particle_config=GR.default_particle_config(),
+        )
+        @test_throws "the formation times, the block AGE, of a cosmological simulation are scale factors without units" GadgetReaderConfig(;
+            name="Box",
+            particle_config=GR.default_particle_config(:isolated),
+        )
         @test_throws "the unit of the time units has to be a unit of time" GR.default_particle_config(;
             time_units=(nothing, u"kpc"),
         )
@@ -637,6 +669,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test copy1 == s1
             @test hash(copy1) == hash(s1)
             @test get_snapshot(sim, 2) != s1
+            @test GR.snapbase(s1) == s1.snapbase && GR.subbase(s1) == s1.subbase
             @test get_snapshot(mock_simulation(MOCK.dir), 1) != s1
             # the constructor requires the paths that the snapshot manager finds
             @test_throws "the paths of snapshot 1 of Mock are" GadgetSnapshot(sim, 1, s1.snapbase, nothing)
@@ -658,10 +691,12 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test_throws "the time of a snapshot of a cosmological simulation is given by its scale factor" CRB.simulation_time_isolated(
                 get_snapshot(sim, 1),
             )
-            # the units of non-cosmological simulations are for h = 1
-            @test_throws "the header of snapshot 1 gives the Hubble parameter h = 0.7, but the units of a non-cosmological simulation are converted with h = 1" redshift(
-                get_snapshot(mock_simulation(MOCK.dir; cosmological=false), 1),
-            )
+            # the units of non-cosmological simulations are converted with the Hubble parameter of the headers
+            hs = get_snapshot(mock_simulation(MOCK.dir; cosmological=false), 1)
+            @test redshift(hs) == 0
+            timefactor = first(CRB.get_config(get_simulation(hs)).time_units)
+            @test CRB.simulation_time_isolated(hs) ≈ timefactor(CRB.SnapParams(MOCK_H0, 0.0)) / 3
+            @test boxlengths(hs) ≈ fill(MOCK_BOXSIZE / MOCK_H0, 3)
             @test simulation_time(s; units=:sim) == 1 / 3
             @test CRB.simulation_time_isolated(s; unitful=true) isa Unitful.Time
             @test contains(sprint(show, MIME"text/plain"(), s), "at t=")
@@ -1016,7 +1051,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             # the names of the elements of the metals are the ones of metals.dat, without the last one, hydrogen
             @test !(read_particles(ps, [:stars => [:zs]])[:stars][:zs] isa GR.NamedRowArrays.NamedRowArray)
             elements = [:He, :C, :Ca, :O, :N, :Ne, :Mg, :S, :Si, :Fe, :Ej]
-            write(joinpath(dir, "metals.dat"), join(["$e 0.01" for e in [elements; :H]], "\n"))
+            write(
+                joinpath(dir, "metals.dat"),
+                join(["$e 0.01" for e in [elements; :H]], "\n") * "\n\nfurther text\n",
+            )
             mps = get_snapshot(GadgetSimulation(dir; name="Metals"), 0)
             zs = read_particles(mps, [:stars => [:zs]]; units=:sim)[:stars][:zs]
             @test zs isa GR.NamedRowArrays.NamedRowArray && collect(zs.rownames) == elements
@@ -1031,7 +1069,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test rzs[:stars][:zs].rownames[1] == :E1
             # metals.dat has to have the elements of the block
             write(joinpath(dir, "metals.dat"), "He 0.1\nH 0.7\n")
-            @test_throws "metals.dat in the directory of the simulation has 2 elements, but the block Zs has 11 values per particle" read_particles(
+            @test_throws "metals.dat in the directory of the simulation has 2 lines, but the block Zs has 11 values per particle" read_particles(
                 get_snapshot(GadgetSimulation(dir; name="Few metals"), 0),
                 [:stars => [:zs]],
             )
@@ -1085,6 +1123,11 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 return write_mock_format1_files(mfdir)
             end
             mfs = get_snapshot(GadgetSimulation(mfdir; format=GadgetFormat1()), 0)
+            # info lines of the format, which list the stars, have only the blocks of each file
+            h0 = read_header(joinpath(mfdir, "snapdir_000", "snap_000.0"))
+            infolines = GR._get_default_infolines_format1(h0, h0.npart, false, false, false)
+            cfs = get_snapshot(GadgetSimulation(mfdir; name="Custom", format=GadgetFormat1(; infolines)), 0)
+            @test read_particles(cfs, [:gas => [:u, :hsml]]; units=:sim)[:gas][:u] == fill(1, 4)
             mpc = read_particles(mfs, [:gas => [:u, :hsml, :mass], :stars => [:mass, :a_form]]; units=:sim)
             @test mpc[:gas][:u] == fill(1, 4) &&
                   mpc[:gas][:hsml] == fill(3, 4) &&

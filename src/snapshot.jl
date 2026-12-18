@@ -9,7 +9,7 @@ struct _FoundFiles end
         subbase::Union{Nothing,String}
     end
 
-Snapshot of a [`GadgetSimulation`](@ref), returned by the snapshot functions of CosmoReaderBase, e.g.
+Snapshot of a [`GadgetSimulation`](@ref), returned by the snapshot functions of CosmoReaderBase, e.g.,
 `get_snapshot(sim, id)`.
 
 # Fields
@@ -21,9 +21,9 @@ Snapshot of a [`GadgetSimulation`](@ref), returned by the snapshot functions of 
   snapshot has no subfind files
 
 The paths are the ones that [`snapbase`](@ref) and [`subbase`](@ref) return for the snapshot manager of the config
-of the simulation, as normalized absolute paths. Snapshots are created by the snapshot functions; the constructor
-`GadgetSnapshot(sim, id, snapbase, subbase)` requires these paths, since the cache of the simulation keeps the objects
-of a snapshot, such as its header, by its ID.
+of the simulation, as normalized absolute paths. Snapshots are returned by `get_snapshot` and the other snapshot
+functions; they are not created with the constructor, since the cache of the simulation keeps the objects of a
+snapshot, such as its header, by its ID.
 """
 struct GadgetSnapshot <: AbstractSnapshot{GadgetSimulation}
     sim::GadgetSimulation
@@ -112,20 +112,14 @@ function CosmoReaderBase.simulation_time_isolated(
     )
 end
 
-# The parameters of the unit conversions are h = 1 and z = 0 for a non-cosmological simulation.
+# The parameters of the unit conversions, the Hubble parameter and the redshift of the header, which is 0 for a
+# non-cosmological simulation.
 function _read_snapparams(s::GadgetSnapshot)
     h = read_header(s)
-    if !CosmoReaderBase.is_cosmological(get_simulation(s))
-        # the units of non-cosmological simulations are converted with h = 1 and z = 0
-        isone(h.h0) || throw(
-            ArgumentError(
-                "the header of snapshot $(s.id) gives the Hubble parameter h = $(h.h0), but the units of a " *
-                "non-cosmological simulation are converted with h = 1",
-            ),
-        )
-        return CosmoReaderBase.SnapParams{Float64,Float64}(1, 0)
-    end
-    return CosmoReaderBase.SnapParams{Float64,Float64}(h.h0, h.z)
+    # OpenGadget3 converts its units with the Hubble parameter of the header also in non-cosmological simulations,
+    # whose redshift is 0
+    z = CosmoReaderBase.is_cosmological(get_simulation(s)) ? h.z : 0.0
+    return CosmoReaderBase.SnapParams{Float64,Float64}(h.h0, z)
 end
 
 # The `CosmoReaderBase.SnapParams` of the snapshot for the conversion of units. They are read from the header of the
@@ -177,6 +171,24 @@ function Base.show(io::IO, mime::MIME"text/plain", s::GadgetSnapshot)
     end
 end
 
+
+"""
+    GadgetReader.snapbase(s::GadgetSnapshot) -> Union{String,Nothing}
+    GadgetReader.subbase(s::GadgetSnapshot) -> Union{String,Nothing}
+
+Returns the path of the particle files or of the subfind files of the snapshot without the file numbers `.0`, `.1`,
+…, the path of the file for a snapshot in a single file, or `nothing` if the snapshot has no such files.
+
+# Examples
+```jldoctest
+julia> s = get_snapshot(sim, 2);
+
+julia> basename(GadgetReader.snapbase(s)), basename(GadgetReader.subbase(s))
+("snap_002", "sub_002")
+```
+"""
+snapbase(s::GadgetSnapshot) = s.snapbase
+subbase(s::GadgetSnapshot) = s.subbase
 
 """
     has_snapdata(s::GadgetSnapshot)
