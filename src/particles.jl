@@ -230,8 +230,8 @@ function _files_with_type(snapbase, parttype)
     return filter(file -> read_header(file).npart[parttype + 1] > 0, files)
 end
 
-# The values of the block of the particle type in the file in Gadget format 1.
-function _read_file_block_format1(file::AbstractString, format::GadgetFormat1, block, parttype)
+# The header, the info lines, and the positions of the blocks of the file in Gadget format 1.
+function _format1_file(file::AbstractString, format::GadgetFormat1)
     h = read_header(file)
     # the default info lines of each file have only the blocks that the file has
     infolines = format.infolines
@@ -239,29 +239,43 @@ function _read_file_block_format1(file::AbstractString, format::GadgetFormat1, b
         infolines =
             _get_default_infolines_format1(h, h.npart, format.is_inifile, format.has_chem, format.has_bh)
     )
-    i = _get_infoline_index(block, infolines)
-    _check_block_present(infolines[i], parttype)
-    positions = GadgetIO.get_block_positions_format1(file)
-    haskey(positions, i) || throw(
+    return (; file, h, infolines, positions=GadgetIO.get_block_positions_format1(file))
+end
+
+# The values of the block of the particle type in the file in Gadget format 1, given by `_format1_file`.
+_read_file_block_format1(file::AbstractString, format::GadgetFormat1, block, parttype) =
+    _read_file_block_format1(_format1_file(file, format), block, parttype)
+
+function _read_file_block_format1(f::NamedTuple, block, parttype)
+    i = _get_infoline_index(block, f.infolines)
+    _check_block_present(f.infolines[i], parttype)
+    haskey(f.positions, i) || throw(
         ArgumentError(
-            "the file $file has no block $i, which the info lines of Gadget format 1 give as $block",
+            "the file $(f.file) has no block $i, which the info lines of Gadget format 1 give as $block",
         ),
     )
-    return read_block(file, i; parttype, info=infolines[i], block_position=positions[i], h)::AbstractArray
+    return read_block(
+        f.file,
+        i;
+        parttype,
+        info=f.infolines[i],
+        block_position=f.positions[i],
+        f.h,
+    )::AbstractArray
 end
 
 # The blocks of the particles of the type whose IDs are in the set `ids`, read from each file in Gadget format 1, in
-# the order of the files.
+# the order of the files. The other blocks are read only from the files with particles of these IDs.
 function _read_ids_format1(snapbase, format::GadgetFormat1, blocks, ids::AbstractSet, parttype)
     perfile = map(_files_with_type(snapbase, parttype)) do file
-        fileids = _read_file_block_format1(file, format, "ID", parttype)
+        f = _format1_file(file, format)
+        fileids = _read_file_block_format1(f, "ID", parttype)
         inds = findall(in(ids), fileids)
-        return Dict(
-            block => _select_particles(
-                block == "ID" ? fileids : _read_file_block_format1(file, format, block, parttype),
-                inds,
-            ) for block in blocks
-        )
+        return Dict(map(blocks) do block
+                block == "ID" && return block => fileids[inds]
+                isempty(inds) && return block => _empty_block(f.infolines, block, _float_type(f.h))
+                return block => _select_particles(_read_file_block_format1(f, block, parttype), inds)
+            end)
     end
     return Dict(block => _join_files([d[block] for d in perfile]) for block in blocks)
 end
@@ -275,7 +289,7 @@ _select_particles(a::AbstractMatrix, inds) = a[:, inds]
 function _type_request(s::GadgetSnapshot, config, params, ptype, props_tmp, units, unitful)
     props_tmp isa AbstractVector || throw(
         ArgumentError(
-            "the properties of a particle type are given as a vector, e.g. :gas => [:pos], but the ones of " *
+            "the properties of a particle type are given as a vector, e.g., :gas => [:pos], but the ones of " *
             "$(repr(ptype)) are $(repr(props_tmp))",
         ),
     )
@@ -492,14 +506,16 @@ function _read_particles(s::GadgetSnapshot, snapbase::String, h, typeprops; unit
         for propstring in unique(propstrings)
             verbose && @info "Reading block $propstring of $(repr(ptype)) from $(basename(snapbase))"
             if iszero(npart)
-                val = _empty_block(_snapshot_infolines(s, config.format), propstring)
+                val = _empty_block(_infolines_of_type(s, config.format, ptypeint), propstring, _float_type(h))
             elseif config.format isa GadgetFormat1
                 val = _read_block_format1(snapbase, config.format, propstring, ptypeint)
             else
-                # the info line of the first file with particles of the type, which other files need not have
-                infolines = _type_infolines(s, config.format, ptypeint)
-                info = infolines[findfirst(info -> info.block_name == propstring, infolines)]
-                val = read_block(snapbase, propstring; parttype=ptypeint, info)::AbstractArray
+                # each file is read with its own info block, which has only the types of the file
+                vals = [
+                    read_block(file, propstring; parttype=ptypeint)::AbstractArray for
+                    file in _files_with_type(snapbase, ptypeint)
+                ]
+                val = _join_files(vals)
             end
 
             _set_block!(p, propstring, val, props, propstrings, config, params, units, unitful)
@@ -576,25 +592,37 @@ end
 
 # The values of the block for a particle type without particles: an empty array with the element type and the
 # number of values per particle of the info line of the block. The info lines need not mark the block as present for
-# a type without particles, e.g. the default ones of format 1 for the masses.
-function _empty_block(infolines, block)
+# a type without particles, e.g., the default ones of format 1 for the masses.
+function _empty_block(infolines, block, floattype=Float32)
     i = findfirst(info -> info.block_name == block, infolines)
     if isnothing(i)
-        # the files do not have the blocks of types without particles, e.g. AGE before stars form, so their values have
-        # the number of values per particle of GadgetIO's default info lines and the precision of the positions
+        # the files do not have the blocks of types without particles, e.g., AGE before stars form, so their values have
+        # the number of values per particle of GadgetIO's default info lines and the precision `floattype` of the files
         d = findfirst(info -> info.block_name == block, GadgetIO.default_info_lines)
         isnothing(d) && throw(ArgumentError("the block $block is not in the files of the snapshot"))
         default = GadgetIO.default_info_lines[d]
-        T = default.data_type <: AbstractFloat ? eltype(_empty_block(infolines, "POS")) : default.data_type
+        T = default.data_type <: AbstractFloat ? floattype : default.data_type
         return isone(default.n_dim) ? T[] : Matrix{T}(undef, default.n_dim, 0)
     end
     info = infolines[i]
     return isone(info.n_dim) ? info.data_type[] : Matrix{info.data_type}(undef, info.n_dim, 0)
 end
 
+# The empty values of the blocks of a particle type without particles in the snapshot.
 function _empty_blocks(s::GadgetSnapshot, format, blocks)
     infolines = _snapshot_infolines(s, format)
-    return Dict(block => _empty_block(infolines, block) for block in blocks)
+    floattype = _float_type(read_header(s))
+    return Dict(block => _empty_block(infolines, block, floattype) for block in blocks)
+end
+
+# The floating-point type of the blocks of the files with the header.
+_float_type(h) = iszero(h.flag_doubleprecision) ? Float32 : Float64
+
+# The info lines for the blocks of the particle type: of the first file with particles of the type, or of the first
+# file if the snapshot has none.
+function _infolines_of_type(s::GadgetSnapshot, format, ptypeint)
+    get_total_particles(read_header(s), ptypeint) > 0 || return _snapshot_infolines(s, format)
+    return _type_infolines(s, format, ptypeint)
 end
 
 # The block has to have values of the particle type, which GadgetIO does not check when it is given the position of
@@ -678,7 +706,19 @@ end
 
 # The info lines of the blocks of the particle files of the snapshot, from its first file in format 2.
 _snapshot_infolines(s::GadgetSnapshot, ::GadgetFormat2) =
-    _cached!(() -> read_info(s.snapbase::String), _cache(get_simulation(s)).infolines, s.id)
+    _cached!(() -> _read_info_format2(s.snapbase::String, s), _cache(get_simulation(s)).infolines, s.id)
+
+# The info block of the file in Gadget format 2. GadgetIO returns its default info lines for files without an info
+# block, which need not describe the files.
+function _read_info_format2(file, s::GadgetSnapshot)
+    infolines = read_info(file)
+    infolines === GadgetIO.default_info_lines && throw(
+        ArgumentError(
+            "the particle files of snapshot $(s.id) have no info block, which is needed to read Gadget format 2",
+        ),
+    )
+    return infolines
+end
 _snapshot_infolines(s::GadgetSnapshot, format::GadgetFormat1) = _infolines_format1(s, format)
 
 # The info lines of the blocks of the particle type `ptypeint` in the particle files of the snapshot. In format 2,
@@ -687,7 +727,7 @@ _snapshot_infolines(s::GadgetSnapshot, format::GadgetFormat1) = _infolines_forma
 _type_infolines(s::GadgetSnapshot, format::GadgetFormat1, _) = _infolines_format1(s, format)
 function _type_infolines(s::GadgetSnapshot, ::GadgetFormat2, ptypeint)
     return _cached!(_cache(get_simulation(s)).typeinfolines, (s.id, ptypeint)) do
-        return read_info(_first_file_with_type(s, ptypeint))
+        return _read_info_format2(_first_file_with_type(s, ptypeint), s)
     end
 end
 

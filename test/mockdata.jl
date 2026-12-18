@@ -215,18 +215,37 @@ function write_mock_format1(dir, cat)
 end
 
 """
-    write_mock_perfile_info_snapshot(dir)
+    set_mock_h0!(dir, h0)
+
+Sets the Hubble parameter in the headers of the particle and subfind files in the directory `dir` and its
+subdirectories to `h0`.
+"""
+function set_mock_h0!(dir, h0)
+    for (root, _, files) in walkdir(dir), file in files
+        contains(file, r"^(snap|sub)_\d+(\.\d+)?$") || continue
+        path = joinpath(root, file)
+        h = GadgetIO.read_header(path)
+        h.h0 = h0
+        Logging.with_logger(Logging.NullLogger()) do
+            return open(io -> write_header(io, h), path, "r+")
+        end
+    end
+    return dir
+end
+
+"""
+    write_mock_perfile_info_snapshot(dir; files=([3, 2, 0, 0, 0, 0], [2, 2, 0, 0, 2, 0]))
 
 Writes snapshot 0 into the files `dir/snapdir_000/snap_000.0` and `snap_000.1` with info blocks as Gadget writes
-them: the info block of each file marks only the types that the file has particles of. The first file has 3 gas and 2
-dark matter particles with the IDs 101:105, the second file 2 gas, 2 dark matter, and 2 star particles with the IDs
-201:206. The dark matter has its mass in the header, the gas and the stars have the masses 1 in the block MASS, and
-the stars the block AGE = 0.5, which only the second file has.
+them: the info block of each file marks only the types that the file has particles of. `files` gives the numbers of
+particles of each type in the two files, whose IDs are `101:n` and `201:n`. The dark matter has its mass in the
+header, and the gas and the stars have the masses 1 in the block MASS. The stars have the blocks AGE = 0.5 and Zs with
+11 values per star, which only the files with stars have. By default, the first file has 3 gas and 2 dark matter
+particles, and the second file 2 gas, 2 dark matter, and 2 star particles.
 """
-function write_mock_perfile_info_snapshot(dir)
+function write_mock_perfile_info_snapshot(dir; files=([3, 2, 0, 0, 0, 0], [2, 2, 0, 0, 2, 0]))
     snapdir = joinpath(dir, "snapdir_000")
     mkpath(snapdir)
-    files = ([3, 2, 0, 0, 0, 0], [2, 2, 0, 0, 2, 0])
     for (i, npart) in enumerate(files)
         h = _mock_header(0.0, npart, sum(files), 2, [0, MOCK_DM_MASS, 0, 0, 0, 0])
         present = Int32.(npart .> 0)
@@ -237,6 +256,7 @@ function write_mock_perfile_info_snapshot(dir)
         ]
         nstars = npart[5]
         nstars > 0 && push!(info, InfoLine("AGE", Float32, Int32(1), Int32[0, 0, 0, 0, 1, 0]))
+        nstars > 0 && push!(info, InfoLine("Zs", Float32, Int32(11), Int32[0, 0, 0, 0, 1, 0]))
         n = sum(npart)
         open(joinpath(snapdir, "snap_000.$(i - 1)"), "w") do f
             write_header(f, h)
@@ -245,6 +265,7 @@ function write_mock_perfile_info_snapshot(dir)
             write_block(f, UInt32.((1:n) .+ 100i), "ID")
             write_block(f, ones(Float32, npart[1] + nstars), "MASS")
             nstars > 0 && write_block(f, fill(0.5f0, nstars), "AGE")
+            nstars > 0 && write_block(f, ones(Float32, 11, nstars), "Zs")
         end
     end
     return nothing

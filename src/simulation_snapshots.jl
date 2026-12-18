@@ -7,7 +7,7 @@ function _find_snapshot(sim::GadgetSimulation, id::Int)
     # the paths are absolute, also if the snapshot manager returns relative ones
     snap = _abspath(snapbase(manager, dir, id), "the path of the particle files")
     sub = _abspath(subbase(manager, dir, id), "the path of the subfind files")
-    return GadgetSnapshot(sim, id, snap, sub)
+    return GadgetSnapshot(sim, id, snap, sub, _FoundFiles())
 end
 
 _has_files(s::GadgetSnapshot) = has_snapdata(s) || has_subdata(s)
@@ -60,11 +60,11 @@ function _first_snapshot_with_files(sim::GadgetSimulation, ids, forcesnap, force
     return nothing
 end
 
-function CosmoReaderBase.get_snapshot(sim::GadgetSimulation, snapid::Integer)
-    s = _snapshot(sim, Int(snapid))
+function CosmoReaderBase.get_snapshot(sim::GadgetSimulation, snapshotid::Integer)
+    s = _snapshot(sim, Int(snapshotid))
     _has_files(s) || throw(
         ArgumentError(
-            "snapshot $snapid of $(CosmoReaderBase.get_name(sim)) has no particle or subfind files",
+            "snapshot $snapshotid of $(CosmoReaderBase.get_name(sim)) has no particle or subfind files",
         ),
     )
     return s

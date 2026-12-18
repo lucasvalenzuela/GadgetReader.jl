@@ -27,8 +27,8 @@ julia> first(boxcorners(centeredsim))
 """
 const GadgetSimulation = CosmoSimulation{GadgetReaderConfig,String}
 
-# The simulation holds the directory as a normalized absolute path without symbolic links, so that the same directory
-# given in different ways is the same simulation. The default constructor of `CosmoSimulation` creates the simulation.
+# The simulation holds the directory as a normalized absolute path without symbolic links, so that a config is bound to
+# its directory however the directory is given. The default constructor of `CosmoSimulation` creates the simulation.
 function GadgetSimulation(config::GadgetReaderConfig, dir)
     path = _simdir(dir)
     isdir(path) || throw(ArgumentError("the directory of the simulation, $path, does not exist"))
@@ -126,7 +126,7 @@ end
 
 CosmoReaderBase.get_name(sim::GadgetSimulation) = CosmoReaderBase.get_config(sim).name
 
-# The compact form, e.g. in collections and error messages, leaves out the config.
+# The compact form, e.g., in collections and error messages, leaves out the config.
 Base.show(io::IO, sim::GadgetSimulation) = print(io, "Simulation: ", CosmoReaderBase.get_name(sim))
 
 function Base.show(io::IO, mime::MIME"text/plain", sim::GadgetSimulation)
@@ -153,7 +153,7 @@ end
 @noinline _throw_cache_dir(dir, sim) = throw(
     ArgumentError(
         "the config of the simulation in $(sim.dir) belongs to the simulation in $dir; create a new config for " *
-        "this simulation, e.g. with GadgetReaderConfig(config)",
+        "this simulation, e.g., with GadgetReaderConfig(config)",
     ),
 )
 
@@ -165,7 +165,7 @@ function _auxdir(sim::GadgetSimulation)
         isdir(auxdir) ||
         throw(
             ArgumentError(
-                "the directory auxdir of the config, $auxdir, does not exist; create it, e.g. with " *
+                "the directory auxdir of the config, $auxdir, does not exist; create it, e.g., with " *
                 "write_first_indices(sim), or set auxdir=nothing",
             ),
         )

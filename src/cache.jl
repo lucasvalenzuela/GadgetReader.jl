@@ -83,11 +83,11 @@ Base.empty!(c::CacheDict{K,V}) where {K,V} = (@lock c.lock @atomic :release c.en
 
 
 # The objects of a simulation that are read once and kept in memory: snapshots, headers, the info lines of the particle
-# files of the snapshots (the default ones in Gadget format 1, and in format 2 also the ones of the first file with
-# particles of each type), the info blocks and first indices of the subfind files, the files of first indices, unit conversion parameters, merger trees, and the files of
-# the Poor Man's Tree. Each `GadgetReaderConfig` creates its own cache, which belongs to the first simulation directory
-# that uses it. Several tasks can use the cache at the same time: each object is read by the first task that needs it,
-# and objects of different keys are read in parallel.
+# files of each snapshot (in Gadget format 1 the default ones, in format 2 those of the first file and of the first file
+# with particles of each type), the info blocks and first indices of the subfind files, the files of first indices, unit
+# conversion parameters, merger trees, and the files of the Poor Man's Tree. Each `GadgetReaderConfig` creates its own
+# cache, which belongs to the first simulation directory that uses it. Several tasks can use the cache at the same time:
+# each object is read by the first task that needs it, and objects of different keys are read in parallel.
 mutable struct GadgetCache
     @atomic dir::Union{Nothing,String}
     const snapshots::CacheDict{Int,Any}

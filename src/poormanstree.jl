@@ -38,7 +38,7 @@ struct PoorMansTreeNode <: AbstractSimulationMergerTreeNode
     tree::PoorMansTree
 end
 
-# The compact forms, e.g. in collections and error messages, leave out the simulation.
+# The compact forms, e.g., in collections and error messages, leave out the simulation.
 Base.show(io::IO, t::PoorMansTree) =
     print(io, "Poor Man's Merger Tree of ", CosmoReaderBase.get_name(t.simulation))
 Base.show(io::IO, node::PoorMansTreeNode) =

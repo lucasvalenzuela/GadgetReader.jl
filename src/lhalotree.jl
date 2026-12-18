@@ -32,7 +32,7 @@ subhalo in that file, `filenr` and `subhalo_index`.
 """
 const LHaloMergerTreeNode = SimulationMergerTreeNode{<:LHaloMergerTree}
 
-# The compact form, e.g. in collections and error messages, leaves out the simulation and the tree.
+# The compact form, e.g., in collections and error messages, leaves out the simulation and the tree.
 Base.show(io::IO, t::LHaloMergerTree) = print(io, "Merger Tree of ", CosmoReaderBase.get_name(t.simulation))
 
 function Base.show(io::IO, ::MIME"text/plain", t::LHaloMergerTree)

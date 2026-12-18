@@ -109,22 +109,23 @@ function default_particle_types(kind::Symbol=:cosmological)
 end
 
 """
-    GadgetReader.default_particle_config(kind::Symbol=:cosmological; time_units=default_time_units())
+    GadgetReader.default_particle_config(; is_cosmological::Bool=true, time_units=default_time_units())
 
-Returns the configuration of the blocks of the particles in the output of OpenGadget3 for the kind of simulation.
+Returns the configuration of the blocks of the particles in the output of OpenGadget3.
 
-The formation times of the stars and black holes, the block `AGE`, are scale factors with the identifier `:a_form` for
-`kind=:cosmological` and `kind=:zoom`, and times in the units `time_units` with the identifier `:t_form` for
-`kind=:isolated`, see [`default_time_units`](@ref).
+The formation times of the stars and black holes, the block `AGE`, are scale factors with the identifier `:a_form` in
+cosmological simulations, and times in the units `time_units` with the identifier `:age` in non-cosmological ones,
+see [`default_time_units`](@ref).
 
-Each block has a lowercase identifier, e.g. `:pos` for `"POS"`, the name of the block, and the names of the
-corresponding datasets of the HDF5 output of OpenGadget3, e.g. `:Coordinates`, as further identifiers; GadgetReader
+Each block has a lowercase identifier, e.g., `:pos` for `"POS"`, the name of the block, and the names of the
+corresponding datasets of the HDF5 output of OpenGadget3, e.g., `:Coordinates`, as further identifiers; GadgetReader
 reads the binary formats 1 and 2, not HDF5. Dimensionless blocks, such as the electron
 abundance `NE` and the neutral hydrogen fraction `NH`, and blocks whose units are not known have no units.
 
 # Keyword arguments
-- `time_units=default_time_units()`: the units of the formation times for `kind=:isolated`, as a tuple of the
-  conversion factor and the unit
+- `is_cosmological::Bool=true`: whether the simulation is cosmological
+- `time_units=default_time_units()`: the units of the formation times of a non-cosmological simulation, as a tuple of
+  the conversion factor and the unit
 
 # Examples
 ```jldoctest
@@ -133,12 +134,12 @@ julia> c = GadgetReader.default_particle_config();
 julia> c[:Coordinates]
 "POS"
 
-julia> GadgetReader.default_particle_config(:isolated)[:t_form]
+julia> GadgetReader.default_particle_config(; is_cosmological=false)[:age]
 "AGE"
 ```
 """
-function default_particle_config(kind::Symbol=:cosmological; time_units=default_time_units())
-    _check_kind(kind)
+function default_particle_config(; is_cosmological::Bool=true, time_units=default_time_units())
+    _check_time_units(time_units)
     c = PropertyConfig{String}()
     add_property!(c, "POS", _POS, 1, :pos, :Coordinates, :POS)
     add_property!(c, "VEL", _VEL, 1, :vel, :Velocities, :VEL)
@@ -152,7 +153,7 @@ function default_particle_config(kind::Symbol=:cosmological; time_units=default_
     add_property!(c, "HSML", _POS, 1, :hsml, :StellarHsml, :HSML)
     add_property!(c, "SFR", _SFR, :sfr, :StarFormationRate, :SFR)
     # the formation times are scale factors in cosmological simulations and times in non-cosmological ones
-    age = kind === :isolated ? (time_units, :t_form) : (_NONE, :a_form)
+    age = is_cosmological ? (_NONE, :a_form) : (time_units, :age)
     add_property!(
         c,
         "AGE",

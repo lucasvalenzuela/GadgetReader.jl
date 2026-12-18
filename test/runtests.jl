@@ -309,9 +309,18 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test config.halo_config[:m200] == config.halo_config[:mmea] == "MMEA"
         @test config.halo_config[:mvir] == "MTOP"
         @test config.subfind_block_alternatives == GR.default_subfind_block_alternatives()
-        @test_throws "the subfind block alternatives have the block XXXX, which is not a block of the halo or subhalo config" GadgetReaderConfig(;
-            name="Box",
-            subfind_block_alternatives=Dict("XXXX" => ["YYYY"]),
+        # the alternatives of blocks that the configs do not have are left out
+        @test GadgetReaderConfig(; name="Box", subfind_block_alternatives=Dict("XXXX" => ["YYYY"])).subfind_block_alternatives ==
+              Dict{String,Vector{String}}()
+        hc = GR.default_halo_config()
+        CRB.ConfigManager.delete!(hc, :mtop)
+        @test !haskey(
+            GadgetReaderConfig(;
+                name="Box",
+                halo_config=hc,
+                subfind_block_alternatives=GR.default_subfind_block_alternatives(),
+            ).subfind_block_alternatives,
+            "MTOP",
         )
         # the masses of the merger tree have the identifiers of the halo masses that they hold
         @test GR.default_tree_config()[:mmea] == :m_mean200
@@ -374,11 +383,19 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         )
         # the prefixes of the snapshot manager are converted to Strings
         @test GR.SnapshotManager(; snapprefix=SubString("snap_x", 1, 5)).snapprefix === "snap_"
-        # the formation times of isolated simulations are times
+        # the formation times of non-cosmological simulations are times
         iconfig = GadgetReaderConfig(; name="Isolated", kind=:isolated)
-        @test iconfig.particle_config[:t_form] == "AGE"
-        @test iconfig.particle_config.units[:t_form] == iconfig.time_units
+        @test iconfig.particle_config[:age] == "AGE" && !haskey(iconfig.particle_config, :a_form)
+        @test iconfig.particle_config.units[:age] == iconfig.time_units
+        @test GadgetReaderConfig(; name="Box", is_cosmological=false).particle_config[:age] == "AGE"
         @test GadgetReaderConfig(; name="Box").particle_config[:a_form] == "AGE"
+        @test !haskey(GadgetReaderConfig(; name="Box").particle_config, :age)
+        # a config from another config with other time units has the formation times in them
+        myr = (p -> 977.7922216807892 / p.h0, u"Myr")
+        @test GadgetReaderConfig(iconfig; time_units=myr).particle_config.units[:age] == myr
+        @test_throws "the unit of the time units has to be a unit of time" GR.default_particle_config(;
+            time_units=(nothing, u"kpc"),
+        )
         # keyword arguments of the wrong types
         @test_throws TypeError GadgetReaderConfig(; name="Box", format=:format1)
         @test_throws TypeError GadgetReaderConfig(; name="Box", isperiodic="yes")
@@ -451,7 +468,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test [s.id for s in snapshots(sim; forcesnap=true, forcesub=true)] == MOCK_SUBSNAPSHOTS
             @test nsnapshots(sim) == 4
 
-            # directories without files, e.g. of outputs that are being written, are not snapshots
+            # directories without files, e.g., of outputs that are being written, are not snapshots
             dir = mock_copy("snapdir_000", "snapdir_001", "groups_000", "groups_001")
             mkdir(joinpath(dir, "snapdir_002"))
             mkdir(joinpath(dir, "groups_002"))
@@ -493,7 +510,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test get_nearest_snapshot(sim, 10.0).id == 0
             @test get_nearest_snapshot(sim, -0.5).id == 4
             @test get_nearest_snapshot(sim, 0.0; forcesub=true).id == 2
-            noncosmo = mock_simulation(MOCK.dir; cosmological=false)
+            noncosmo = mock_simulation(set_mock_h0!(mock_copy("snapdir_001"), 1.0); cosmological=false)
             @test_throws "a non-cosmological simulation has no redshifts" get_nearest_snapshot(noncosmo, 1.0)
             @test redshift(get_snapshot(noncosmo, 1)) == 0
             @test_throws "the simulation is not cosmological, so it has no cosmology" cosmology(noncosmo)
@@ -619,8 +636,12 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             copy1 = GadgetSnapshot(sim, 1, s1.snapbase, s1.subbase)
             @test copy1 == s1
             @test hash(copy1) == hash(s1)
-            @test GadgetSnapshot(sim, 1, s1.snapbase, nothing) != s1
-            @test GadgetSnapshot(sim, 2, s1.snapbase, s1.subbase) != s1
+            @test get_snapshot(sim, 2) != s1
+            @test get_snapshot(mock_simulation(MOCK.dir), 1) != s1
+            # the constructor requires the paths that the snapshot manager finds
+            @test_throws "the paths of snapshot 1 of Mock are" GadgetSnapshot(sim, 1, s1.snapbase, nothing)
+            @test_throws "the paths of snapshot 2 of Mock are" GadgetSnapshot(sim, 2, s1.snapbase, s1.subbase)
+            @test_throws MethodError GadgetSnapshot(sim, 1.0, s1.snapbase, s1.subbase)
             @test Dict(s1 => 1)[copy1] == 1
             @test length(Set(snapshots(sim))) == 4
         end
@@ -630,9 +651,17 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 @test redshift(get_snapshot(sim, snap)) == MOCK_REDSHIFTS[snap]
             end
             @test issorted([simulation_time(s) for s in snapshots(sim)])
-            noncosmo = mock_simulation(MOCK.dir; cosmological=false)
+            noncosmo = mock_simulation(set_mock_h0!(mock_copy("snapdir_001"), 1.0); cosmological=false)
             s = get_snapshot(noncosmo, 1)
             @test CRB.simulation_time_isolated(s; units=:sim) == 1 / 3
+            # the time of a cosmological snapshot is not the one of the header
+            @test_throws "the time of a snapshot of a cosmological simulation is given by its scale factor" CRB.simulation_time_isolated(
+                get_snapshot(sim, 1),
+            )
+            # the units of non-cosmological simulations are for h = 1
+            @test_throws "the header of snapshot 1 gives the Hubble parameter h = 0.7, but the units of a non-cosmological simulation are converted with h = 1" redshift(
+                get_snapshot(mock_simulation(MOCK.dir; cosmological=false), 1),
+            )
             @test simulation_time(s; units=:sim) == 1 / 3
             @test CRB.simulation_time_isolated(s; unitful=true) isa Unitful.Time
             @test contains(sprint(show, MIME"text/plain"(), s), "at t=")
@@ -642,7 +671,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test sprint(show, MIME"text/plain"(), s1) ==
                   "Snapshot 1 of Mock at z=2.0\n available: particle and subfind data"
             @test endswith(sprint(show, MIME"text/plain"(), get_snapshot(sim, 4)), "available: particle data")
-            subonly = GadgetSnapshot(sim, 1, nothing, s1.subbase)
+            subonly = get_snapshot(mock_simulation(mock_copy("groups_001")), 1)
             @test endswith(sprint(show, MIME"text/plain"(), subonly), "available: subfind data")
         end
 
@@ -673,7 +702,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test sh.totsubhalos == MOCK.catalogs[1].nsubhalos
         @test read_subfind_header(s1) === sh
         # the header of a snapshot without particle data is the one of the subfind output
-        subonly = GadgetSnapshot(sim, 1, nothing, s1.subbase)
+        subonly = get_snapshot(mock_simulation(mock_copy("groups_001")), 1)
         @test read_header(subonly).num_files == MOCK_NSUBFILES
         @test read_header(get_snapshot(sim, 4)).z == 0.0
         @test_throws "snapshot 3 of Mock has no particle or subfind files" read_header(
@@ -978,12 +1007,26 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test pc[:stars][:id] == [205, 206] && size(pc[:stars][:pos]) == (3, 2)
             @test pc[:stars][:mass] == [1, 1] && pc[:stars][:a_form] == [0.5, 0.5]
             @test read_particles(ps, [:stars => [:id]]; files=[1])[:stars][:id] == [205, 206]
-            @test issetequal(keys(read_particles(ps, :stars)[:stars]), [:pos, :id, :mass, :a_form])
+            @test issetequal(keys(read_particles(ps, :stars)[:stars]), [:pos, :id, :mass, :a_form, :zs])
             @test "AGE" in [row.prop for row in particle_properties(ps) if row.available]
             @test read_particles(ps, [:stars => [:id, :mass]], [206, 101]; units=:sim)[:stars][:id] == [206]
             box = boxlengths(ps; units=:sim)
             pc = CRB.read_particles_in_cuboid(ps, [:stars => [:id]], zero(box), box; units=:sim)
             @test sort(pc[:stars][:id]) == [205, 206]
+            # files without the stars have empty values with the shape of the blocks of the stars
+            @test size(read_particles(ps, [:stars => [:zs]]; files=[0, 1])[:stars][:zs]) == (11, 2)
+            # each file is read with its own info block, also if a lower type is only in the second file
+            mixdir = mktempdir()
+            Logging.with_logger(Logging.NullLogger()) do
+                return write_mock_perfile_info_snapshot(
+                    mixdir;
+                    files=([2, 0, 0, 0, 2, 0], [2, 3, 0, 0, 2, 0]),
+                )
+            end
+            mix = get_snapshot(GadgetSimulation(mixdir; name="Mixed"), 0)
+            mpc = read_particles(mix, [:stars => [:id, :mass], :dm => [:id]]; units=:sim)
+            @test mpc[:stars][:id] == [103, 104, 206, 207] && mpc[:stars][:mass] == ones(4)
+            @test mpc[:dm][:id] == 203:205
         end
 
         @testset "Gadget format 1" begin
@@ -1116,6 +1159,15 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test pc[:dm][:id] == c.dm.id[c.dm.pos[1, :] .<= 500]
             @test 0 < length(pc[:dm][:id]) < length(c.dm.id)
             @test pc[:dm][:mass] == fill(Float32(MOCK_DM_MASS), length(pc[:dm][:id]))
+            # a snapshot without particles has empty arrays
+            edir = mktempdir()
+            open(
+                io -> write_header(io, _mock_header(0.0, zeros(6), zeros(6), 1); snap_format=1),
+                joinpath(edir, "snap_000"),
+                "w",
+            )
+            es0 = get_snapshot(GadgetSimulation(edir; format=GadgetFormat1()), 0)
+            @test size(read_particles(es0, [:gas => [:pos], :dm => [:mass]])[:gas][:pos]) == (3, 0)
             # a type without particles has empty arrays, also for blocks that the files do not have
             epc = read_particles(
                 get_snapshot(GadgetSimulation(dir; format=GadgetFormat1()), 0),
@@ -1222,7 +1274,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 [:gas => [:foo]],
                 [1],
             )
-            @test_throws "the properties of a particle type are given as a vector, e.g. :gas => [:pos], but the ones of :gas are :pos" read_particles(
+            @test_throws "the properties of a particle type are given as a vector, e.g., :gas => [:pos], but the ones of :gas are :pos" read_particles(
                 s,
                 [:gas => :pos],
             )
@@ -1230,6 +1282,20 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 s,
                 :stars,
             )
+            # format 2 without an info block
+            ndir = mktempdir()
+            Logging.with_logger(Logging.NullLogger()) do
+                open(joinpath(ndir, "snap_000"), "w") do f
+                    write_header(f, _mock_header(0.0, [2, 0, 0, 0, 0, 0], [2, 0, 0, 0, 0, 0], 1))
+                    return write_block(f, rand(Float32, 3, 2), "POS")
+                end
+            end
+            Logging.with_logger(Logging.NullLogger()) do
+                @test_throws "the particle files of snapshot 0 have no info block, which is needed to read Gadget format 2" read_particles(
+                    get_snapshot(GadgetSimulation(ndir; name="No info"), 0),
+                    [:gas => [:pos]],
+                )
+            end
             @test_throws "the IDs of the particles have to be integers, but are [1.0]" read_particles(
                 s,
                 [:gas => [:id]],
@@ -1489,6 +1555,9 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test_throws "snapshot 4 has no subfind output" read_halos(get_snapshot(sim, 4), [:m200])
             @test_throws "snapshot 4 has no subfind output" GR.get_haloid(Subhalo(get_snapshot(sim, 4), 0))
             @test_throws "the property :foo is not in the config of the simulation" read_halos(s, [:foo])
+            # unknown keyword arguments are rejected by the public methods
+            @test_throws MethodError read_halos(s, [:m200]; foo=1)
+            @test_throws MethodError read_subhalos(s, [:mass], [0]; foo=1)
             @test_throws "the property :foo is not in the config of the simulation" read_subhalos(
                 s,
                 [:foo],

@@ -37,7 +37,9 @@ The defaults of the config describe the output of a cosmological simulation of O
 - the merger trees are the ones of L-HaloTree or the Poor Man's Tree, see [Merger trees](@ref).
 
 A config belongs to the directory of the simulation that uses it first, since it keeps the objects that are read from
-the files in this directory, such as the headers. A simulation in another directory, or with other settings, needs a
+the files in this directory, such as the headers. Each call of `GadgetSimulation(dir; kwargs...)` creates a new config,
+so a simulation is created once and then used, which reads its files once; simulations with different configs are
+different, as are their snapshots and halos. A simulation in another directory, or with other settings, needs a
 new config, which can also be created from an existing one with the keyword arguments that differ, here for
 simulations with other settings in the same directory as `sim`:
 ```jldoctest guide; setup = :(using GadgetReader; sim = Main.GadgetReaderDocs.docs_simulation())
@@ -70,12 +72,12 @@ sim = GadgetSimulation("path/to/zoom"; kind=:zoom)
 sim = GadgetSimulation("path/to/galaxy"; kind=:isolated, centered=false)
 ```
 
-In the unit conversions of a non-cosmological simulation, the Hubble parameter is h = 1 and the redshift is 0, so
-that the default config takes the masses in the files to be in 1e10 M☉ and the lengths in kpc. The time in the
-headers is converted with the keyword argument `time_units`, by default from kpc / (km/s) to Gyr, see
-[`default_time_units`](@ref). The formation times of the stars and black holes, the block `AGE`, are times in these
-units with the identifier `:t_form` for `kind=:isolated`, and scale factors with the identifier `:a_form` otherwise.
-The simulation has no cosmology.
+In the unit conversions of a non-cosmological simulation, the Hubble parameter is h = 1, which the headers have to
+give, and the redshift is 0, so that the default config takes the masses in the files to be in 1e10 M☉ and the lengths
+in kpc. The time in the headers is converted with the keyword argument `time_units`, by default from kpc / (km/s) to
+Gyr, see [`default_time_units`](@ref). The formation times of the stars and black holes, the block `AGE`, are times in
+these units with the identifier `:age` in non-cosmological simulations, and scale factors with the identifier
+`:a_form` in cosmological ones. The simulation has no cosmology.
 
 ### Units
 
@@ -115,20 +117,20 @@ ConfigManager.set_units!(pc, "RHO", (p -> 10 * p.h0^2, u"Msun/kpc^3"))
 
 sim = GadgetSimulation("path/to/simulation"; particle_config=pc)
 ```
-The halo and subhalo configs have their own units, which are set in the same way, e.g. for the positions `GPOS` and
+The halo and subhalo configs have their own units, which are set in the same way, e.g., for the positions `GPOS` and
 `SPOS` and the radii of the halos and subhalos.
 
 The units of a block are a tuple of a conversion factor and a unit. The factor is `nothing` for values that are in
 the unit already, or a function of the parameters `p` of the snapshot, which has the Hubble parameter `p.h0` and the
 redshift `p.z`, and converts the values in the files into comoving values in the unit. The physical values are the
 comoving ones times the scale factor to the power of the distance exponent of the block, which is an optional
-argument of `add_property!`, e.g. 1 for lengths and -3 for densities. Blocks without units, `(nothing, nothing)`,
+argument of `add_property!`, e.g., 1 for lengths and -3 for densities. Blocks without units, `(nothing, nothing)`,
 are read in simulation units.
 
 Some blocks of the subfind output have different names depending on how OpenGadget3 was compiled. The keyword
 argument `subfind_block_alternatives` of the config lists such names: a block of the halo or subhalo config that the
 subfind output does not have is read under the first of its other names that the output has. The defaults are given
-by [`default_subfind_block_alternatives`](@ref), e.g. the mass `MMEA`, which is `M200` with `SO_BAR_INFO`.
+by [`default_subfind_block_alternatives`](@ref), e.g., the mass `MMEA`, which is `M200` with `SO_BAR_INFO`.
 
 Files with other names are found with the keyword arguments of [`SnapshotManager`](@ref), and files in the format 1
 are read with [`GadgetFormat1`](@ref), which lists the blocks of the files:
@@ -302,7 +304,7 @@ To read a property of a halo, GadgetReader finds the subfind file of the halo fr
 the headers of the subfind files. The headers are read when a halo or subhalo of a snapshot is first looked up, and only
 as far as needed for its file, in batches of one file per thread. For snapshots with many subfind files,
 [`write_first_indices`](@ref) saves these numbers to files in the directory `auxdir` of the config, which are then read
-instead of the headers for the snapshots that the files hold; for other snapshots, e.g. ones written later, the
+instead of the headers for the snapshots that the files hold; for other snapshots, e.g., ones written later, the
 headers are read.
 
 
@@ -347,7 +349,7 @@ julia> get_snapshotid.(get_snapshot.(main_branch(subhalo)))
 
 The trees of L-HaloTree hold three masses of the halos, which are chosen when the tree is built. Their identifiers in
 the halo config are the keyword arguments of [`default_tree_config`](@ref), whose first argument is the halo config if
-it is not the default one, e.g. for a tree whose field `m_crit200` holds the mass `M5CC`:
+it is not the default one, e.g., for a tree whose field `m_crit200` holds the mass `M5CC`:
 ```julia
 tree_config = GadgetReader.default_tree_config(; m_crit200=:m5cc)
 manager = GadgetReader.LHaloOrPoorMansTreeManager(;
@@ -376,26 +378,39 @@ removed with [`clear_cache!`](@ref).
 ## Updating from GadgetReader 0.5
 
 - The directory of a simulation has to exist, and the simulation holds it as an absolute path without symbolic links,
-  which `get_dir(sim)` returns.
+  which `CosmoReaderBase.get_dir(sim)` returns.
 - The config is created from keyword arguments with defaults for OpenGadget3, `GadgetReaderConfig(; name, kwargs...)`
   or `GadgetSimulation(dir; kwargs...)`, instead of from all of its fields. The field `iszoom` is `centered`, which
   `kind=:zoom` sets, see [Kinds of simulations](@ref). A config belongs to the directory of its first simulation; a
   config for another simulation is created with `GadgetReaderConfig(config; kwargs...)`. The units of the time of
   non-cosmological simulations are the keyword argument `time_units`, not the property `:simulation_time` of the
-  particle config, and the formation times of isolated simulations are times with the identifier `:t_form`.
-- The blocks of the halo and subhalo configs are also read under their alternative names, e.g. `MTOP` as `MVIR` in
-  the output of OpenGadget3 with `SO_BAR_INFO`, see the keyword argument `subfind_block_alternatives` of
-  [`GadgetReaderConfig`](@ref). `subfind_block_alternatives=Dict()` reads the blocks only under their names.
+  particle config. The default particle config of non-cosmological simulations has the formation times as times with
+  the identifier `:age`, and their headers have to give h = 1.
+- The particle types of `kind=:isolated` are the ones of OpenGadget3, the disk `:disk` (2) and the bulge `:bulge` (3),
+  which configs that number them the other way have to give as `particle_types`.
+- The blocks of the halo and subhalo configs are also read under their alternative names, e.g., `MTOP` as `MVIR` in
+  the output of OpenGadget3 with `SO_BAR_INFO`: a halo config with both `MTOP` and `MVIR` reads `:mtop` from `MVIR`
+  if the output has only `MVIR`, and [`halo_properties`](@extref CosmoReaderBase.halo_properties) gives both as
+  available.
+  See the keyword argument `subfind_block_alternatives` of [`GadgetReaderConfig`](@ref);
+  `subfind_block_alternatives=Dict()` reads the blocks only under their names.
 - `GadgetSnapshotManager`, a set of functions, is replaced by the snapshot managers, which find the files of the
   snapshots: [`SnapshotManager`](@ref) for the standard file layout, or a subtype of
-  [`AbstractSnapshotManager`](@ref).
+  [`AbstractSnapshotManager`](@ref). The prefixes of the files and the padding of the snapshot IDs are keyword
+  arguments of `SnapshotManager`, not of the snapshot functions, which take `forcesnap` and `forcesub` (and `snapshots`
+  also `rev`). `get_snapshot(sim, id)` throws for a snapshot without particle or subfind files. Snapshots are
+  returned by these functions; the constructor of `GadgetSnapshot` requires the paths that the snapshot manager finds
+  and an integer ID.
 - The directory of `GadgetCache(dir)` is the keyword argument `auxdir` of the config, which has to exist when files are
   read from it: when the first halo of a snapshot is looked up, and when `has_tree(sim)` and `get_tree(sim)` look for
   the Poor Man's Tree, see [Auxiliary files and the cache](@ref). The files of `create_halo_subhalo_start_indices` are
-  written by [`write_first_indices`](@ref), with the same names and format.
-- The merger tree managers take keyword arguments, e.g. `LHaloOrPoorMansTreeManager(tree_config, padding)` is
+  written by [`write_first_indices`](@ref), with the same names and format, and [`clear_cache!`](@ref) takes the
+  simulation.
+- The merger tree managers take keyword arguments, e.g., `LHaloOrPoorMansTreeManager(tree_config, padding)` is
   `LHaloOrPoorMansTreeManager(; lhalotree_manager=LHaloTreeManager(; tree_config),
-  poormanstree_manager=PoorMansTreeManager(; padding))`, and its fields `lhalo_manager` and `poormans_manager` are
+  poormanstree_manager=PoorMansTreeManager(; padding))`, `LHaloTreeManager(tree_config)` is
+  `LHaloTreeManager(; tree_config)`, and `PoorMansTreeManager(padding)` is `PoorMansTreeManager(; padding)`. The
+  fields `lhalo_manager` and `poormans_manager` of `LHaloOrPoorMansTreeManager` are
   `lhalotree_manager` and `poormanstree_manager`. `GadgetMergerTree` and `GadgetMergerTreeNode` are
   [`LHaloMergerTree`](@ref) and [`LHaloMergerTreeNode`](@ref), and the fields `snap` and `id` of
   [`PoorMansTreeNode`](@ref) are `snapshotid` and `subhaloid`.
@@ -403,9 +418,8 @@ removed with [`clear_cache!`](@ref).
   removed; their types are accessed as `GadgetReader.PoorMansTree` etc.
 - `GadgetSimulation`, `GadgetSnapshot`, `PoorMansTree`, and `PoorMansTreeNode` have no type parameters,
   [`LHaloMergerTree`](@ref) has only the type of the LHaloTree, and [`GadgetFormat1`](@ref) is immutable.
-- `snapshots(sim)` returns a vector, and the snapshot functions throw for keyword arguments other than `forcesnap`
-  and `forcesub`. `read_particles(snapshot)` and `read_particles(snapshot, type)` read all the properties of the
-  config that the files have.
+- `snapshots(sim)` returns a vector. `read_particles(snapshot)` and `read_particles(snapshot, type)` read all the
+  properties of the config that the files have.
 - Particles in a cuboid are selected with the key files if they exist and otherwise by their positions, without a
   warning; `use_keys=true` requires the key files, see
   [`read_particles_in_cuboid`](@ref CosmoReaderBase.read_particles_in_cuboid(::GadgetSnapshot, ::AbstractVector{<:Union{Tuple,Pair}}, ::AbstractArray, ::AbstractArray)).
@@ -413,4 +427,6 @@ removed with [`clear_cache!`](@ref).
   [`get_haloid`](@ref) returns.
 - `has_prop(halo, prop)` returns whether the subfind output of the snapshot has the block of the property, not only
   whether the config has it, and `has_prop(halo, block)` takes the names of blocks.
-- The redshift of non-cosmological simulations is 0, and they have no cosmology.
+- The redshift of non-cosmological simulations is 0, and `cosmology(sim)` throws for them.
+- Invalid input throws an `ArgumentError` instead of being ignored, e.g., a particle type that is requested twice and
+  `use_keys=true` in Gadget format 1, and errors of GadgetReader are `ArgumentError`s.

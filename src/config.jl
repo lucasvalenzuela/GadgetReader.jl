@@ -14,7 +14,9 @@ The second method returns a config with the fields of `config` except for those 
 copies of the particle types, the property configs, and the subfind block alternatives, the same format and managers,
 and its own empty cache. With a new `halo_config` or `subhalo_config`, the subfind block alternatives are the ones of
 `config` for the blocks that the new configs have, and the default ones for their other blocks, unless they are given
-too. The kind of simulation sets only the defaults of a new config, so it cannot be given to the second method.
+too. A new `time_units` also gives the formation times of the copied particle config the new units if they have the
+units of `config.time_units`. The kind of simulation sets only the defaults of a new config, so it cannot be given to
+the second method.
 
 # Keyword arguments
 - `name`: name of the simulation
@@ -28,8 +30,8 @@ too. The kind of simulation sets only the defaults of a new config, so it cannot
   [`GadgetFormat2`](@ref)
 - `particle_types::ParticleTypeConfig{Int}=default_particle_types(kind)`: the particle types, whose indices have to
   be their Gadget types plus one; see [`default_particle_types`](@ref)
-- `particle_config::PropertyConfig{String}=default_particle_config(kind; time_units)`: the blocks of the particles,
-  which have to include the positions `:pos`, whose units are also the ones of the box; see
+- `particle_config::PropertyConfig{String}=default_particle_config(; is_cosmological, time_units)`: the blocks of the
+  particles, which have to include the positions `:pos`, whose units are also the ones of the box; see
   [`default_particle_config`](@ref)
 - `halo_config::PropertyConfig{String}=default_halo_config()`: the blocks of the halos in the subfind output, see
   [`default_halo_config`](@ref)
@@ -37,7 +39,8 @@ too. The kind of simulation sets only the defaults of a new config, so it cannot
   output, see [`default_subhalo_config`](@ref)
 - `subfind_block_alternatives::Dict{String,Vector{String}}`: other names of blocks of the halo and subhalo configs; a
   block that the subfind output does not have is read under the first of its other names that the output has. The
-  default is the entries of [`default_subfind_block_alternatives`](@ref) whose blocks the configs have.
+  config keeps the entries whose blocks the halo or subhalo config has, by default the ones of
+  [`default_subfind_block_alternatives`](@ref).
 - `time_units=default_time_units()`: the units of the time of non-cosmological simulations in the headers, as a tuple
   of the conversion factor, `nothing` or a function of the parameters of a snapshot, and a unit of time; see
   [`default_time_units`](@ref)
@@ -91,7 +94,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
         format::AbstractGadgetFormat=GadgetFormat2(),
         particle_types::ParticleTypeConfig{Int}=default_particle_types(kind),
         time_units=default_time_units(),
-        particle_config::PropertyConfig{String}=default_particle_config(kind; time_units),
+        particle_config::PropertyConfig{String}=default_particle_config(; is_cosmological, time_units),
         halo_config::PropertyConfig{String}=default_halo_config(),
         subhalo_config::PropertyConfig{String}=default_subhalo_config(kind),
         subfind_block_alternatives::AbstractDict=_config_blocks(
@@ -120,16 +123,8 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
                 ),
             )
         end
-        for block in keys(subfind_block_alternatives)
-            hasname(halo_config, block) ||
-                hasname(subhalo_config, block) ||
-                throw(
-                    ArgumentError(
-                        "the subfind block alternatives have the block $block, which is not a block of the halo or " *
-                        "subhalo config",
-                    ),
-                )
-        end
+        # the alternatives of blocks that the halo and subhalo configs do not have are not used
+        subfind_block_alternatives = _config_blocks(subfind_block_alternatives, halo_config, subhalo_config)
         _check_time_units(time_units)
         return new(
             name,
@@ -170,6 +165,14 @@ function GadgetReaderConfig(config::GadgetReaderConfig; kwargs...)
     alternatives =
         newconfigs ?
         merge(_config_blocks(default_subfind_block_alternatives(), halo_config, subhalo_config), kept) : kept
+    # the formation times of the copied particle config that have the time units get the new ones
+    particle_config = copy(config.particle_config)
+    if haskey(kwargs, :time_units) && !haskey(kwargs, :particle_config) && hasname(particle_config, "AGE")
+        _check_time_units(kwargs[:time_units])
+        age = propertyidentifier(particle_config, "AGE")
+        particle_config.units[age] == config.time_units &&
+            ConfigManager.set_units!(particle_config, "AGE", kwargs[:time_units])
+    end
     return GadgetReaderConfig(;
         config.name,
         config.isperiodic,
@@ -177,7 +180,7 @@ function GadgetReaderConfig(config::GadgetReaderConfig; kwargs...)
         config.is_cosmological,
         config.format,
         particle_types=copy(config.particle_types),
-        particle_config=copy(config.particle_config),
+        particle_config,
         halo_config=copy(config.halo_config),
         subhalo_config=copy(config.subhalo_config),
         subfind_block_alternatives=alternatives,
@@ -260,7 +263,7 @@ CosmoReaderBase.halo_properties(config::GadgetReaderConfig) = ConfigManager.prop
 CosmoReaderBase.subhalo_properties(config::GadgetReaderConfig) =
     ConfigManager.properties(config.subhalo_config)
 
-# The compact form, e.g. in collections and error messages, leaves out the property configs and the cache.
+# The compact form, e.g., in collections and error messages, leaves out the property configs and the cache.
 Base.show(io::IO, config::GadgetReaderConfig) = print(io, "Config for ", config.name)
 
 function Base.show(io::IO, mime::MIME"text/plain", config::GadgetReaderConfig)

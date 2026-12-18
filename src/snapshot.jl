@@ -1,3 +1,6 @@
+# The marker of the constructor of `GadgetSnapshot` for the files that the snapshot manager finds.
+struct _FoundFiles end
+
 """
     struct GadgetSnapshot <: AbstractSnapshot{GadgetSimulation}
         sim::GadgetSimulation
@@ -12,19 +15,43 @@ Snapshot of a [`GadgetSimulation`](@ref), returned by the snapshot functions of 
 # Fields
 - `sim`: the simulation
 - `id`: the ID of the snapshot
-- `snapbase`: the path of the particle files of the snapshot without the file numbers `.0`, `.1`, …, e.g.
+- `snapbase`: the path of the particle files of the snapshot without the file numbers `.0`, `.1`, …, e.g.,
   `path/to/simulation/snapdir_123/snap_123`, or `nothing` if the snapshot has no particle files
-- `subbase`: the same for the subfind files, e.g. `path/to/simulation/groups_123/sub_123`, or `nothing` if the
+- `subbase`: the same for the subfind files, e.g., `path/to/simulation/groups_123/sub_123`, or `nothing` if the
   snapshot has no subfind files
 
 The paths are the ones that [`snapbase`](@ref) and [`subbase`](@ref) return for the snapshot manager of the config
-of the simulation, as normalized absolute paths.
+of the simulation, as normalized absolute paths. Snapshots are created by the snapshot functions; the constructor
+`GadgetSnapshot(sim, id, snapbase, subbase)` requires these paths, since the cache of the simulation keeps the objects
+of a snapshot, such as its header, by its ID.
 """
 struct GadgetSnapshot <: AbstractSnapshot{GadgetSimulation}
     sim::GadgetSimulation
     id::Int
     snapbase::Union{Nothing,String}
     subbase::Union{Nothing,String}
+
+    # the snapshot with the files that the snapshot manager finds for it
+    GadgetSnapshot(sim::GadgetSimulation, id::Int, snapbase, subbase, ::_FoundFiles) =
+        new(sim, id, snapbase, subbase)
+end
+
+# The paths of a snapshot are the ones that the snapshot manager finds for it, since the cache of the simulation keeps
+# the objects of a snapshot by its ID.
+function GadgetSnapshot(sim::GadgetSimulation, id::Integer, snapbase, subbase)
+    s = _find_snapshot(sim, Int(id))
+    given = (
+        _abspath(snapbase, "the path of the particle files"),
+        _abspath(subbase, "the path of the subfind files"),
+    )
+    given == (s.snapbase, s.subbase) || throw(
+        ArgumentError(
+            "the paths of snapshot $id of $(CosmoReaderBase.get_name(sim)) are $(repr(s.snapbase)) and " *
+            "$(repr(s.subbase)), not $(repr(given[1])) and $(repr(given[2])); snapshots are created with the " *
+            "snapshot functions, e.g., get_snapshot(sim, $id)",
+        ),
+    )
+    return s
 end
 
 
@@ -66,6 +93,11 @@ function CosmoReaderBase.simulation_time_isolated(
     units::Symbol=:physical,
     unitful::Bool=false,
 )
+    CosmoReaderBase.is_cosmological(get_simulation(s)) && throw(
+        ArgumentError(
+            "the time of a snapshot of a cosmological simulation is given by its scale factor, not its header",
+        ),
+    )
     config = CosmoReaderBase.get_config(get_simulation(s))
     h = read_header(s)
     params = _get_snapparams(s)
@@ -83,8 +115,16 @@ end
 # The parameters of the unit conversions are h = 1 and z = 0 for a non-cosmological simulation.
 function _read_snapparams(s::GadgetSnapshot)
     h = read_header(s)
-    CosmoReaderBase.is_cosmological(get_simulation(s)) ||
+    if !CosmoReaderBase.is_cosmological(get_simulation(s))
+        # the units of non-cosmological simulations are converted with h = 1 and z = 0
+        isone(h.h0) || throw(
+            ArgumentError(
+                "the header of snapshot $(s.id) gives the Hubble parameter h = $(h.h0), but the units of a " *
+                "non-cosmological simulation are converted with h = 1",
+            ),
+        )
         return CosmoReaderBase.SnapParams{Float64,Float64}(1, 0)
+    end
     return CosmoReaderBase.SnapParams{Float64,Float64}(h.h0, h.z)
 end
 
@@ -107,7 +147,7 @@ Base.hash(s::GadgetSnapshot, h::UInt) =
     hash(s.subbase, hash(s.snapbase, hash(s.id, h ⊻ _GADGET_SNAPSHOT_SEED)))
 const _GADGET_SNAPSHOT_SEED = 0x3d8f1c07a2b94e65 % UInt
 
-# The compact form, e.g. in collections and error messages, leaves out the simulation and its config.
+# The compact form, e.g., in collections and error messages, leaves out the simulation and its config.
 Base.show(io::IO, s::GadgetSnapshot) =
     print(io, "Snapshot ", s.id, " of ", CosmoReaderBase.get_name(get_simulation(s)))
 

@@ -182,7 +182,7 @@ function _checked_halo_snapshot(halo::AbstractHalo{<:GadgetSnapshot})
 end
 
 
-# The value of an integer block of the halo, e.g. an index or a number of subhalos, which GadgetIO reads as an unsigned
+# The value of an integer block of the halo, e.g., an index or a number of subhalos, which GadgetIO reads as an unsigned
 # integer, as an `Int`, so that the IDs of the related halos are `Int`s and differences do not wrap around.
 _read_int(halo, block) = Int(read_prop(halo, block))
 
@@ -310,38 +310,31 @@ function _read_halos!(
     return halos
 end
 
-function CosmoReaderBase.read_halos(snapshot::GadgetSnapshot, props::AbstractVector{Symbol}; kwargs...)
-    halos = Halos(snapshot)
-    config = snapshot |> get_simulation |> CosmoReaderBase.get_config
-    return _read_halos!(halos, snapshot, props, nothing, config; kwargs...)
-end
+for (f, H) in ((:read_halos, :Halos), (:read_subhalos, :Subhalos))
+    @eval begin
+        function CosmoReaderBase.$f(
+            snapshot::GadgetSnapshot,
+            props::AbstractVector{Symbol};
+            units::Symbol=:physical,
+            unitful::Bool=false,
+            verbose::Bool=false,
+        )
+            config = CosmoReaderBase.get_config(get_simulation(snapshot))
+            return _read_halos!($H(snapshot), snapshot, props, nothing, config; units, unitful, verbose)
+        end
 
-function CosmoReaderBase.read_subhalos(snapshot::GadgetSnapshot, props::AbstractVector{Symbol}; kwargs...)
-    subhalos = Subhalos(snapshot)
-    config = snapshot |> get_simulation |> CosmoReaderBase.get_config
-    return _read_halos!(subhalos, snapshot, props, nothing, config; kwargs...)
-end
-
-function CosmoReaderBase.read_halos(
-    snapshot::GadgetSnapshot,
-    props::AbstractVector{Symbol},
-    ids::AbstractVector;
-    kwargs...,
-)
-    halos = Halos(snapshot)
-    config = snapshot |> get_simulation |> CosmoReaderBase.get_config
-    return _read_halos!(halos, snapshot, props, ids, config; kwargs...)
-end
-
-function CosmoReaderBase.read_subhalos(
-    snapshot::GadgetSnapshot,
-    props::AbstractVector{Symbol},
-    ids::AbstractVector;
-    kwargs...,
-)
-    subhalos = Subhalos(snapshot)
-    config = snapshot |> get_simulation |> CosmoReaderBase.get_config
-    return _read_halos!(subhalos, snapshot, props, ids, config; kwargs...)
+        function CosmoReaderBase.$f(
+            snapshot::GadgetSnapshot,
+            props::AbstractVector{Symbol},
+            ids::AbstractVector;
+            units::Symbol=:physical,
+            unitful::Bool=false,
+            verbose::Bool=false,
+        )
+            config = CosmoReaderBase.get_config(get_simulation(snapshot))
+            return _read_halos!($H(snapshot), snapshot, props, ids, config; units, unitful, verbose)
+        end
+    end
 end
 
 # The values of the blocks `propstrings` of all halos or subhalos.
