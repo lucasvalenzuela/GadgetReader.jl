@@ -3,7 +3,7 @@ using Test
 using Aqua
 using ExplicitImports
 using JET
-using GadgetIO: read_header, read_subfind_header
+using GadgetIO: read_header, read_subfind_header, write_header
 using OffsetArrays: OffsetVector
 using FilePathsBase: Path
 
@@ -1049,6 +1049,26 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 units=:sim,
                 use_keys=true,
             )
+        end
+
+        @testset "Particles in a cuboid with integer corners and key files" begin
+            dir = mktempdir()
+            Logging.with_logger(Logging.NullLogger()) do
+                return write_mock_keyed_snapshot(dir)
+            end
+            # half the box length is not an integer
+            for i in 0:1
+                f = joinpath(dir, "snapdir_000", "snap_000.$i")
+                h = read_header(f)
+                h.boxsize = 999.0
+                open(io -> write_header(io, h), f, "r+")
+            end
+            ks = get_snapshot(mock_simulation(dir; centered=true), 0)
+            kwargs = (; units=:sim, use_keys=true)
+            fl = CRB.read_particles_in_cuboid(ks, [:gas => [:id]], fill(-100.0, 3), fill(100.0, 3); kwargs...)
+            it = CRB.read_particles_in_cuboid(ks, [:gas => [:id]], fill(-100, 3), fill(100, 3); kwargs...)
+            @test issetequal(it[:gas][:id], fl[:gas][:id])
+            @test !isempty(fl[:gas][:id])
         end
 
         @testset "Particle types without particles" begin

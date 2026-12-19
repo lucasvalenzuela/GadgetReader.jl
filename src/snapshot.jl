@@ -20,10 +20,11 @@ Snapshot of a [`GadgetSimulation`](@ref), returned by the snapshot functions of 
 - `subbase`: the same for the subfind files, e.g., `path/to/simulation/groups_123/sub_123`, or `nothing` if the
   snapshot has no subfind files
 
-The paths are the ones that [`snapbase`](@ref snapbase(::GadgetSnapshot)) and `subbase` return for the snapshot
-manager of the config of the simulation, as normalized absolute paths. Snapshots are returned by `get_snapshot` and
-the other snapshot functions; they are not created with the constructor, since the cache of the simulation keeps the
-objects of a snapshot, such as its header, by its ID.
+The paths are the ones that [`snapbase`](@ref snapbase(::GadgetSnapshot)) and
+[`subbase`](@ref subbase(::GadgetSnapshot)) return for the snapshot manager of the config of the simulation, as
+normalized absolute paths. Snapshots are returned by `get_snapshot` and the other snapshot functions; they are not
+created with the constructor, since the cache of the simulation keeps the objects of a snapshot, such as its header,
+by its ID.
 """
 struct GadgetSnapshot <: AbstractSnapshot{GadgetSimulation}
     sim::GadgetSimulation
@@ -180,20 +181,34 @@ end
 
 """
     GadgetReader.snapbase(s::GadgetSnapshot) -> Union{String,Nothing}
-    GadgetReader.subbase(s::GadgetSnapshot) -> Union{String,Nothing}
 
-Returns the path of the particle files or of the subfind files of the snapshot without the file numbers `.0`, `.1`,
-…, the path of the file for a snapshot in a single file, or `nothing` if the snapshot has no such files.
+Returns the path of the particle files of the snapshot without the file numbers `.0`, `.1`, …, the path of the file
+for a snapshot in a single file, or `nothing` if the snapshot has no particle files.
 
 # Examples
 ```jldoctest
 julia> s = get_snapshot(sim, 2);
 
-julia> basename(GadgetReader.snapbase(s)), basename(GadgetReader.subbase(s))
-("snap_002", "sub_002")
+julia> basename(GadgetReader.snapbase(s))
+"snap_002"
 ```
 """
 snapbase(s::GadgetSnapshot) = s.snapbase
+
+"""
+    GadgetReader.subbase(s::GadgetSnapshot) -> Union{String,Nothing}
+
+Returns the path of the subfind files of the snapshot without the file numbers `.0`, `.1`, …, the path of the file
+for a snapshot in a single file, or `nothing` if the snapshot has no subfind files.
+
+# Examples
+```jldoctest
+julia> s = get_snapshot(sim, 2);
+
+julia> basename(GadgetReader.subbase(s))
+"sub_002"
+```
+"""
 subbase(s::GadgetSnapshot) = s.subbase
 
 """

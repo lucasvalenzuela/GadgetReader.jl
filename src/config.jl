@@ -33,10 +33,10 @@ them afterward does not change the config.
   config holds a copy; see [`default_halo_config`](@ref)
 - `subhalo_config::PropertyConfig{String}=default_subhalo_config(kind)`: the blocks of the subhalos in the subfind
   output; the config holds a copy; see [`default_subhalo_config`](@ref)
-- `subfind_block_alternatives::Dict{String,Vector{String}}`: other names of blocks of the halo and subhalo configs; a
-  block that the subfind output does not have is read under the first of its other names that the output has. The
-  blocks have to be blocks of the halo or subhalo config or of [`default_subfind_block_alternatives`](@ref), and the
-  config keeps the entries whose blocks the configs have, by default the ones of `default_subfind_block_alternatives`.
+- `subfind_block_alternatives::Dict{String,Vector{String}}=default_subfind_block_alternatives()`: other names of
+  blocks of the halo and subhalo configs; a block that the subfind output does not have is read under the first of its
+  other names that the output has. The blocks have to be blocks of the halo or subhalo config or of
+  [`default_subfind_block_alternatives`](@ref), and the config keeps the entries whose blocks the configs have.
 - `time_units=default_time_units()`: the units of the time of non-cosmological simulations in the headers, as a tuple
   of the conversion factor, `nothing` or a function of the parameters of a snapshot, and a unit of time; see
   [`default_time_units`](@ref)
@@ -45,7 +45,7 @@ them afterward does not change the config.
 - `mergertree_manager::AbstractMergerTreeManager=LHaloOrPoorMansTreeManager()`: the manager of the merger trees, see
   [`LHaloOrPoorMansTreeManager`](@ref)
 - `auxdir=nothing`: the directory of the files created for the simulation, the first indices of
-  [`write_first_indices`](@ref) and the Poor Man's Tree of `PoorMansTrees.jl`, or `nothing`. A relative path is
+  [`write_first_indices`](@ref) and the Poor Man's Tree of `PoorMansTrees.jl`. A relative path is
   relative to the current working directory, and the config holds the absolute path. The directory has to exist when
   files are read from it, the first indices when a halo is first looked up and the Poor Man's Tree when it is looked
   for.
@@ -62,8 +62,8 @@ julia> config = GadgetReaderConfig(; name="Zoom", kind=:zoom);
 julia> config.centered, config.particle_types[:bound1]
 (true, 2)
 
-julia> GadgetReaderConfig(; name="Zoom 2", kind=:zoom).centered
-true
+julia> GadgetReaderConfig(; name="Disk", kind=:isolated).is_cosmological
+false
 ```
 """
 struct GadgetReaderConfig <: AbstractCosmoReaderConfig

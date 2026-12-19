@@ -110,8 +110,8 @@ Both [`has_tree`](@ref CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMe
 [`get_tree`](@ref CosmoReaderBase.get_tree(::GadgetSimulation, ::AbstractMergerTreeManager)) take a keyword argument
 `type`: `type=nothing` uses the Poor Man's Tree if it exists and else the tree of L-HaloTree, and
 `type=:poormanstree` or `type=:lhalotree` uses that tree. This keyword argument can be passed to all the functions
-that traverse the tree. The tree that `type=nothing` uses is chosen when it is first needed and kept until
-[`clear_cache!`](@ref).
+that traverse the tree. `get_tree` with `type=nothing` chooses the tree when it first needs it and keeps the choice
+until [`clear_cache!`](@ref); `has_tree` looks for the files at each call.
 
 # Keyword arguments
 - `lhalotree_manager::LHaloTreeManager=LHaloTreeManager()`: the manager of the merger tree of L-HaloTree

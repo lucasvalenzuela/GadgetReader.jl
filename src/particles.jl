@@ -80,8 +80,9 @@ function CosmoReaderBase.read_particles_in_cuboid(
     withkeys = _use_keys(s, snapbase, config.format, use_keys)
 
     # the corners for the keys, which are shifted for centered boxes, are separate from the ones that select particles
-    lowerleftsim_ph = collect(lowerleftsim)
-    upperrightsim_ph = collect(upperrightsim)
+    # floats, since the shift by half the box length is not an integer in general
+    lowerleftsim_ph = float.(collect(lowerleftsim))
+    upperrightsim_ph = float.(collect(upperrightsim))
 
     # shift positions for Peano Hilbert key read-in
     if withkeys && config.centered

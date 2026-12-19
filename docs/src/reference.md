@@ -36,6 +36,7 @@ has_snapdata
 has_subdata
 CosmoParticles.redshift(::GadgetSnapshot)
 GadgetReader.snapbase(::GadgetSnapshot)
+GadgetReader.subbase(::GadgetSnapshot)
 SnapshotManager
 ```
 

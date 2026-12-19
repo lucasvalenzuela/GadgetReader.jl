@@ -143,7 +143,7 @@ by [`default_subfind_block_alternatives`](@ref), e.g., the mass `MMEA`, which is
 the velocity dispersion `DMEA`, which is `D200`.
 
 Files with other names are found with the keyword arguments of [`SnapshotManager`](@ref), and files in the format 1
-are read with [`GadgetFormat1`](@ref), which lists the blocks of the files:
+are read with [`GadgetFormat1`](@ref), whose keyword arguments describe the blocks of the files:
 ```julia
 sim = GadgetSimulation(
     "path/to/simulation";
@@ -155,9 +155,9 @@ sim = GadgetSimulation(
 ### Default properties
 
 The blocks of the default configs, with their identifiers, their units in physical units, and the names of the rows
-of blocks with several values per particle or halo. The identifiers are a lowercase one, the names of the quantity in
-the HDF5 output of OpenGadget3 and in the output of Arepo as in IllustrisTNG where they exist, further aliases, and
-the name of the block. The identifiers of a snapshot whose files have the blocks are
+of blocks with several values per particle or halo. Each block has these identifiers: a lowercase one, the names of
+the quantity in the HDF5 output of OpenGadget3 and in the output of Arepo as in IllustrisTNG where they exist, further
+aliases, and the name of the block. The identifiers of a snapshot whose files have the blocks are
 listed by [`particle_properties(snapshot)`](@extref CosmoReaderBase.particle_properties),
 [`halo_properties(snapshot)`](@extref CosmoReaderBase.halo_properties), and
 [`subhalo_properties(snapshot)`](@extref CosmoReaderBase.subhalo_properties).
@@ -281,6 +281,12 @@ The keyword argument `use_keys` of
 can require the key files (`use_keys=true`) or ignore them (`use_keys=false`). The particles of the format 1 are
 always selected by their positions.
 
+!!! warning
+    With the key files, the particles of a layer of Peano-Hilbert cells are missing if, in any dimension, the lower
+    corner of the volume lies less than half a cell below the upper edge of the box or above it, or the upper corner
+    lies below the lower edge of the box, since GadgetIO assigns these corners to the wrong cells. `use_keys=false`
+    selects the particles of such volumes by their positions.
+
 
 ## Halos and subhalos
 
@@ -344,7 +350,8 @@ The merger trees of a simulation are found and read by the merger tree manager o
   of each snapshot. The tree is a [`PoorMansTree`](@ref) with nodes of the type [`PoorMansTreeNode`](@ref), which
   have no properties.
 - [`LHaloOrPoorMansTreeManager`](@ref), the default, uses the Poor Man's Tree if it exists and otherwise the tree of
-  L-HaloTree. The choice is made when the tree is first used and kept until [`clear_cache!`](@ref).
+  L-HaloTree. `get_tree` with `type=nothing` chooses the tree when it first needs it and keeps the choice until
+  [`clear_cache!`](@ref); `has_tree` looks for the files at each call.
 
 The functions that traverse the trees take subhalos and halos:
 ```jldoctest guide
