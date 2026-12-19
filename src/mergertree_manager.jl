@@ -104,10 +104,10 @@ This type is not exported; it is accessible as `GadgetReader.LHaloOrPoorMansTree
 
 Both [`has_tree`](@ref CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager)) and
 [`get_tree`](@ref CosmoReaderBase.get_tree(::GadgetSimulation, ::AbstractMergerTreeManager)) take a keyword argument
-`type`:
-`type=nothing` uses the Poor Man's Tree if it exists and else the tree of L-HaloTree, and `type=:poormanstree` or
-`type=:lhalotree` uses that tree. This keyword argument can be passed to all the functions that traverse the tree.
-The tree that `type=nothing` uses is chosen when it is first needed and kept until [`clear_cache!`](@ref).
+`type`: `type=nothing` uses the Poor Man's Tree if it exists and else the tree of L-HaloTree, and
+`type=:poormanstree` or `type=:lhalotree` uses that tree. This keyword argument can be passed to all the functions
+that traverse the tree. The tree that `type=nothing` uses is chosen when it is first needed and kept until
+[`clear_cache!`](@ref).
 
 # Keyword arguments
 - `lhalotree_manager::LHaloTreeManager=LHaloTreeManager()`: the manager of the merger tree of L-HaloTree
@@ -130,3 +130,10 @@ LHaloOrPoorMansTreeManager(;
     lhalotree_manager::LHaloTreeManager=LHaloTreeManager(),
     poormanstree_manager::PoorMansTreeManager=PoorMansTreeManager(),
 ) = LHaloOrPoorMansTreeManager(lhalotree_manager, poormanstree_manager)
+
+# The directories that the manager is given, which are not `nothing`.
+_dirs(::AbstractMergerTreeManager) = String[]
+_dirs(manager::LHaloTreeManager) = isnothing(manager.dir) ? String[] : [manager.dir]
+_dirs(manager::PoorMansTreeManager) = isnothing(manager.dir) ? String[] : [manager.dir]
+_dirs(manager::LHaloOrPoorMansTreeManager) =
+    [_dirs(manager.lhalotree_manager); _dirs(manager.poormanstree_manager)]

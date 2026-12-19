@@ -171,8 +171,8 @@ function default_particle_config(
         c,
         "AGE",
         age...,
-        :GFM_StellarFormationTime,
         :StellarFormationTime,
+        :GFM_StellarFormationTime,
         :BH_FormationTime,
         :FormationTime,
         :AGE,
@@ -204,9 +204,10 @@ function default_particle_config(
 end
 
 """
-    GadgetReader.default_halo_config()
+    GadgetReader.default_halo_config(kind::Symbol=:cosmological)
 
-Returns the configuration of the blocks of the halos in the subfind output of OpenGadget3.
+Returns the configuration of the blocks of the halos in the subfind output of OpenGadget3 for the kind of simulation,
+`:cosmological`, `:zoom`, or `:isolated`. The blocks are the same for all kinds.
 
 The identifiers are named as the ones of [`default_particle_config`](@ref), with the names of the HDF5 output of
 OpenGadget3 and of Arepo where they exist.
@@ -222,7 +223,8 @@ julia> c[:m500cri]
 "M5CC"
 ```
 """
-function default_halo_config()
+function default_halo_config(kind::Symbol=:cosmological)
+    _check_kind(kind)
     c = PropertyConfig{String}()
     add_property!(c, "GLEN", _NONE, :glen, :GroupLen, :GroupLength, :GLEN)
     add_property!(c, "GOFF", _NONE, :goff, :GroupOffset, :GOFF)
@@ -284,16 +286,16 @@ function default_halo_config()
         :RMEA,
         :R200,
     )
-    add_property!(c, "MCRI", _MASS, :mcri, :Group_M_Crit200, :M_Crit200, :MCRI, :m200cri)
-    add_property!(c, "RCRI", _POS, 1, :rcri, :Group_R_Crit200, :R_Crit200, :RCRI, :r200cri)
+    add_property!(c, "MCRI", _MASS, :mcri, :Group_M_Crit200, :M_Crit200, :m200cri, :MCRI)
+    add_property!(c, "RCRI", _POS, 1, :rcri, :Group_R_Crit200, :R_Crit200, :r200cri, :RCRI)
     add_property!(c, "M500", _MASS, :m500, :Group_M_Mean500, :M_Mean500, :M500)
     add_property!(c, "R500", _POS, 1, :r500, :Group_R_Mean500, :R_Mean500, :R500)
-    add_property!(c, "M5CC", _MASS, :m5cc, :Group_M_Crit500, :M_Crit500, :M5CC, :m500cri)
-    add_property!(c, "R5CC", _POS, 1, :r5cc, :Group_R_Crit500, :R_Crit500, :R5CC, :r500cri)
-    add_property!(c, "M25K", _MASS, :m25k, :Group_M_Crit2500, :M_Crit2500, :M25K, :m2500cri)
-    add_property!(c, "R25K", _POS, 1, :r25k, :Group_R_Crit2500, :R_Crit2500, :R25K, :r2500cri)
+    add_property!(c, "M5CC", _MASS, :m5cc, :Group_M_Crit500, :M_Crit500, :m500cri, :M5CC)
+    add_property!(c, "R5CC", _POS, 1, :r5cc, :Group_R_Crit500, :R_Crit500, :r500cri, :R5CC)
+    add_property!(c, "M25K", _MASS, :m25k, :Group_M_Crit2500, :M_Crit2500, :m2500cri, :M25K)
+    add_property!(c, "R25K", _POS, 1, :r25k, :Group_R_Crit2500, :R_Crit2500, :r2500cri, :R25K)
     add_property!(c, "MGAS", _MASS, _HALO_RADII, :mgas, :Group_M_Gas, :M_Gas, :MGAS)
-    add_property!(c, "MSTR", _MASS, _HALO_RADII, :mstr, :Group_M_Stars, :M_Stars, :MSTR, :mstar)
+    add_property!(c, "MSTR", _MASS, _HALO_RADII, :mstr, :Group_M_Stars, :M_Stars, :mstar, :MSTR)
     # subfind converts the mass-weighted temperatures to keV
     add_property!(c, "TGAS", (nothing, u"keV"), _HALO_RADII, :tgas, :Group_T_Gas, :T_Gas, :TGAS)
     # subfind divides the X-ray luminosities in physical erg/s by 1e44
@@ -438,7 +440,7 @@ function default_subhalo_config(kind::Symbol=:cosmological)
         :StellarMetallicity,
         :SZ,
     )
-    add_property!(c, "SSFR", _SFR, :sfr, :SubhaloSFR, :SSFR, :SFR)
+    add_property!(c, "SSFR", _SFR, :sfr, :SubhaloSFR, :SFR, :SSFR)
     add_property!(
         c,
         "SANG",
@@ -455,7 +457,12 @@ function default_subhalo_config(kind::Symbol=:cosmological)
 end
 
 """
-    GadgetReader.default_tree_config(halo_config=default_halo_config(); m_mean200=:m200, m_crit200=:mcri, m_tophat=:mtop)
+    GadgetReader.default_tree_config(
+        halo_config=default_halo_config();
+        m_mean200=:m200,
+        m_crit200=:mcri,
+        m_tophat=:mtop,
+    )
 
 Returns the configuration of the fields of the halo data of the nodes of the merger trees of L-HaloTree, see
 `LHaloTreeReader.LHaloNodeData`. The fields have the units of the corresponding blocks of the subhalos in the subfind

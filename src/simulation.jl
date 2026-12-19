@@ -33,10 +33,51 @@ function GadgetSimulation(config::GadgetReaderConfig, dir)
     path = _simdir(dir)
     isdir(path) || throw(ArgumentError("the directory of the simulation, $path, does not exist"))
     # symbolic links are resolved, so that a directory reached through a link is the same simulation
-    sim = invoke(GadgetSimulation, Tuple{Any,Any}, config, realpath(path))
+    dir = realpath(path)
+    _check_parent_dirs(config, dir)
+    sim = invoke(GadgetSimulation, Tuple{Any,Any}, config, dir)
     # the config belongs to the directory of its first simulation, which is checked when the simulation is created
     _cache(sim)
     return sim
+end
+
+# A config that is created from another config has its `auxdir` and the directories of its merger tree managers. They
+# cannot be inside the directory of a simulation of the configs that it was created from if its simulation is in another
+# directory, since the simulation would read the files of the other one.
+function _check_parent_dirs(config::GadgetReaderConfig, dir)
+    dirs = Tuple{String,String,String}[]
+    isnothing(config.auxdir) || push!(dirs, ("auxdir", "the auxdir", config.auxdir))
+    for d in _dirs(config.mergertree_manager)
+        push!(dirs, ("the merger tree directory", "a merger tree directory", d))
+    end
+    isempty(dirs) && return nothing
+    parent = config.cache.parent
+    while !isnothing(parent)
+        parentdir = @atomic parent.dir
+        if !isnothing(parentdir) && parentdir != dir
+            for (what, give, d) in dirs
+                _inside(_realpath_or_path(d), parentdir) && throw(
+                    ArgumentError(
+                        "$what $d is in the directory $parentdir of the simulation of the config that this " *
+                        "config was created from; give $give of this simulation",
+                    ),
+                )
+            end
+        end
+        parent = parent.parent
+    end
+    return nothing
+end
+
+# Whether the path is the directory `dir` or inside it.
+_inside(path, dir) = path == dir || startswith(path, dir * "/")
+
+# The path with the symbolic links of its existing part resolved.
+function _realpath_or_path(path)
+    ispath(path) && return realpath(path)
+    parent = dirname(path)
+    parent == path && return path
+    return joinpath(_realpath_or_path(parent), basename(path))
 end
 
 CosmoReaderBase.CosmoSimulation(config::GadgetReaderConfig, dir) = GadgetSimulation(config, dir)
@@ -55,13 +96,18 @@ function _simdir(dir)
 end
 
 
-_check_box_units(units, what) =
+# The units of the box of the simulation, `:sim` or `:comoving`. The box of a non-cosmological simulation has the same
+# comoving and physical lengths, since its redshift is 0.
+function _box_units(sim::GadgetSimulation, units, what)
+    units === :physical && !is_cosmological(sim) && return :comoving
     units in (:sim, :comoving) || throw(
         ArgumentError(
             "the box $what of a simulation are given in units=:sim or units=:comoving, not units=:$units; use " *
             "box$what(snapshot) for physical units",
         ),
     )
+    return units
+end
 
 # The header of the first snapshot, which holds the parameters of the simulation.
 _first_header(sim::GadgetSimulation) =
@@ -93,7 +139,7 @@ CosmoReaderBase.isperiodic(sim::GadgetSimulation) = CosmoReaderBase.get_config(s
 CosmoReaderBase.is_cosmological(sim::GadgetSimulation) = CosmoReaderBase.get_config(sim).is_cosmological
 
 function CosmoReaderBase.boxcorners(sim::GadgetSimulation; units::Symbol=:comoving, unitful::Bool=false)
-    _check_box_units(units, "corners")
+    units = _box_units(sim, units, "corners")
     lengths = boxlengths(sim; units, unitful)
 
     config = CosmoReaderBase.get_config(sim)
@@ -105,10 +151,16 @@ function CosmoReaderBase.boxcorners(sim::GadgetSimulation; units::Symbol=:comovi
 end
 
 function CosmoReaderBase.boxlengths(sim::GadgetSimulation; units::Symbol=:comoving, unitful::Bool=false)
-    _check_box_units(units, "lengths")
+    units = _box_units(sim, units, "lengths")
 
     config = CosmoReaderBase.get_config(sim)
     h = _first_header(sim)
+    h.h0 > 0 || throw(
+        ArgumentError(
+            "the header of the first snapshot gives the Hubble parameter $(h.h0), but the units are converted " *
+            "with it",
+        ),
+    )
     params = CosmoReaderBase.SnapParams(h.h0, 0)
 
     boxsize = CosmoReaderBase.convert_sim_to(

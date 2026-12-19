@@ -130,13 +130,20 @@ function _poormansdir(sim::GadgetSimulation, manager::PoorMansTreeManager)
     return _auxdir(sim)
 end
 
-function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::PoorMansTreeManager)
+function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::PoorMansTreeManager; type=nothing)
+    _check_tree_type(manager, :poormanstree, type)
     dir = _poormansdir(sim, manager)
     return !isnothing(dir) && isfile(joinpath(dir, "poormanstree"))
 end
 
-# `verbose` is accepted like for the other managers; the tree is not read from files when it is created.
-function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::PoorMansTreeManager; verbose=false)
+# `verbose` and `type` are accepted like for the other managers; the tree is not read from files when it is created.
+function CosmoReaderBase.get_tree(
+    sim::GadgetSimulation,
+    manager::PoorMansTreeManager;
+    verbose=false,
+    type=nothing,
+)
+    _check_tree_type(manager, :poormanstree, type)
     return _cached_tree(sim, (:poormanstree, manager)) do
         dir = _poormansdir(sim, manager)
         isnothing(dir) && throw(

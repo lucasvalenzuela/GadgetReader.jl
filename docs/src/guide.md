@@ -52,6 +52,8 @@ julia> zoom1 = GadgetSimulation(config, dir);
 julia> zoom2 = GadgetSimulation(GadgetReaderConfig(config; name="Zoom 2"), dir)
 Simulation: Zoom 2
 ```
+The new config takes over the directories `auxdir` and of the merger tree managers; a directory inside the directory
+of the first simulation throws when the config is used for a simulation in another directory.
 
 ### Kinds of simulations
 
@@ -400,6 +402,11 @@ GadgetReader 0.6 requires CosmoReaderBase 0.5, whose changes are described in it
 - GadgetReader 0.5 had no default configs. The defaults of 0.6 number the disk 2 and the bulge 3, as OpenGadget3
   does, and name the formation times of non-cosmological simulations `:t_form`; configs written for 0.5 that differ
   pass their own `particle_types` and `particle_config`.
+- The default configs differ from configs written for 0.5 in these blocks: `:StellarHsml` reads the block `HSMS`
+  and `:ChemicalSpreading` the block `ACRS`, which has the units of a length; `:GFM_Metals` and
+  `:SubhaloStellarPhotometrics` are not identifiers; `NE` and `NH` have no distance exponent; and `DSUB`, `VMAX`,
+  `RMAX`, `RHMS`, `SHMR`, `SPIN`, and `SANG`, with the corresponding fields of the tree config, are converted as the
+  physical quantities that subfind writes, see [Units](@ref).
 - The property configs of a config can be changed with the functions of `ConfigManager` after it is created; the
   checks of the constructor, e.g., of the formation times, are then not repeated, and [`LHaloTreeManager`](@ref) takes
   its default tree config from the halo config when the tree is first read.
@@ -416,10 +423,12 @@ GadgetReader 0.6 requires CosmoReaderBase 0.5, whose changes are described in it
   files. Snapshots are returned by `get_snapshot` and the other snapshot functions, not created with the constructor
   of `GadgetSnapshot`.
 - The directory of `GadgetCache(dir)` is the keyword argument `auxdir` of the config, which has to exist when files are
-  read from it: when the first halo of a snapshot is looked up, and when `has_tree(sim)` and `get_tree(sim)` look for
+  read from it: when a halo is first looked up, and when `has_tree(sim)` and `get_tree(sim)` look for
   the Poor Man's Tree, see [Auxiliary files and the cache](@ref). The files of `create_halo_subhalo_start_indices` are
   written by [`write_first_indices`](@ref), with the same names and format; files that do not match the subfind output
   throw and are written again with `write_first_indices`. [`clear_cache!`](@ref) takes the simulation.
+- The info lines given to [`GadgetFormat1`](@ref) have to mark in `is_present` the particle types of each block, since
+  each file is read with the info lines of the blocks of its particle types, and a file with fewer blocks throws.
 - The merger tree managers take keyword arguments, e.g., `LHaloOrPoorMansTreeManager(tree_config, padding)` is
   `LHaloOrPoorMansTreeManager(; lhalotree_manager=LHaloTreeManager(; tree_config),
   poormanstree_manager=PoorMansTreeManager(; padding))`, `LHaloTreeManager(tree_config)` is
@@ -429,7 +438,9 @@ GadgetReader 0.6 requires CosmoReaderBase 0.5, whose changes are described in it
   [`LHaloMergerTree`](@ref) and [`LHaloMergerTreeNode`](@ref), and the fields `snap` and `id` of
   [`PoorMansTreeNode`](@ref) are `snapshotid` and `subhaloid`.
 - The submodules `DefaultSnapshotManager`, `DefaultMergerTreeManager`, `GadgetReaderTrees`, and `PoorMansTrees` are
-  removed; their types are accessed as `GadgetReader.PoorMansTree` etc.
+  removed. The types of the last three are accessed as `GadgetReader.PoorMansTree` etc.
+  `DefaultSnapshotManager.get_snapshot_manager(; kwargs...)` is `SnapshotManager(; kwargs...)`, and
+  `DefaultSnapshotManager.snapshot_manager` is `SnapshotManager()`.
 - `GadgetSimulation`, `GadgetSnapshot`, `PoorMansTree`, and `PoorMansTreeNode` have no type parameters,
   [`LHaloMergerTree`](@ref) has only the type of the LHaloTree, and [`GadgetFormat1`](@ref) is immutable.
 - `snapshots(sim)` returns a vector. `read_particles(snapshot)` and `read_particles(snapshot, type)` read all the
@@ -447,4 +458,4 @@ GadgetReader 0.6 requires CosmoReaderBase 0.5, whose changes are described in it
   if the file exists and the particle config gives no row names, see [Reading particles](@ref).
 - The redshift of non-cosmological simulations is 0, and `cosmology(sim)` throws for them.
 - Invalid input throws an `ArgumentError` instead of being ignored, e.g., a particle type that is requested twice and
-  `use_keys=true` in Gadget format 1, and errors of GadgetReader are `ArgumentError`s.
+  `use_keys=true` in Gadget format 1; the errors about invalid input are `ArgumentError`s.

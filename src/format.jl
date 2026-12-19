@@ -32,7 +32,7 @@ the files.
 
 # Keyword arguments
 - `infolines::Union{Nothing,Vector{InfoLine}}=nothing`: the `GadgetIO.InfoLine`s of the blocks in the files, or
-  `nothing` for the default info lines
+  `nothing` for the default info lines; `is_present` of each info line marks the particle types of the block
 - `is_inifile::Bool=false`: whether the files are initial conditions, which have no blocks after `U`
 - `has_chem::Bool=false`: whether the files have the blocks `NE` and `NH` of chemistry
 - `has_bh::Bool=false`: whether the files have the blocks `BHMA` and `BHMD` of black holes, whose formation times are

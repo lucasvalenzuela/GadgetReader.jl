@@ -5,8 +5,9 @@ Returns whether the manager finds a merger tree of the simulation. `has_tree(sim
 the simulation.
 
 # Keyword arguments
-- `type=nothing`: for an [`LHaloOrPoorMansTreeManager`](@ref), the tree that is looked for, `nothing` for either
-  tree, `:poormanstree`, or `:lhalotree`
+- `type=nothing`: the tree that is looked for, `nothing` for any tree, `:poormanstree`, or `:lhalotree`; the
+  [`LHaloTreeManager`](@ref) and [`PoorMansTreeManager`](@ref) have only trees of their own type, and
+  [`LHaloOrPoorMansTreeManager`](@ref) has both, for which `nothing` looks for the Poor Man's Tree first
 
 # Examples
 ```jldoctest
@@ -25,9 +26,10 @@ manager objects with the same directory of the tree.
 
 # Keyword arguments
 - `verbose::Bool=false`: whether LHaloTreeReader prints what it reads, for the merger tree of L-HaloTree
-- `type=nothing`: for an [`LHaloOrPoorMansTreeManager`](@ref), the tree that is returned: for `nothing`, the Poor
-  Man's Tree if it exists and otherwise the tree of L-HaloTree, which is chosen once and kept until
-  [`clear_cache!`](@ref); `:poormanstree` or `:lhalotree` for that tree
+- `type=nothing`: the tree that is returned, `:poormanstree` or `:lhalotree`; the [`LHaloTreeManager`](@ref) and
+  [`PoorMansTreeManager`](@ref) have only trees of their own type, and for an
+  [`LHaloOrPoorMansTreeManager`](@ref), `nothing` returns the Poor Man's Tree if it exists and otherwise the tree of
+  L-HaloTree, which is chosen once and kept until [`clear_cache!`](@ref)
 
 # Examples
 ```jldoctest
@@ -72,6 +74,17 @@ function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloOrPoorMan
     else
         _throw_tree_type(type)
     end
+end
+
+# Throws unless `type` is `nothing` or the type of tree `own` of the manager.
+function _check_tree_type(manager::AbstractMergerTreeManager, own::Symbol, type)
+    (isnothing(type) || type === own) && return nothing
+    type in (:lhalotree, :poormanstree) || _throw_tree_type(type)
+    throw(
+        ArgumentError(
+            "the merger tree manager is a $(nameof(typeof(manager))), which has no trees of type $(repr(type))",
+        ),
+    )
 end
 
 _throw_tree_type(type) = throw(

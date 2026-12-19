@@ -116,6 +116,12 @@ end
 # non-cosmological simulation.
 function _read_snapparams(s::GadgetSnapshot)
     h = read_header(s)
+    h.h0 > 0 || throw(
+        ArgumentError(
+            "the header of snapshot $(s.id) gives the Hubble parameter $(h.h0), but the units are " *
+            "converted with it",
+        ),
+    )
     # OpenGadget3 converts its units with the Hubble parameter of the header also in non-cosmological simulations,
     # whose redshift is 0
     z = CosmoReaderBase.is_cosmological(get_simulation(s)) ? h.z : 0.0

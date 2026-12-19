@@ -146,7 +146,8 @@ end
 
 _tree_files(dir) = filter(contains(r"^trees_\d+\.\d+$"), readdir(dir)::Vector{String})
 
-function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloTreeManager)
+function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloTreeManager; type=nothing)
+    _check_tree_type(manager, :lhalotree, type)
     dir = _treedir(sim, manager)
     return !isnothing(dir) && !isempty(_tree_files(dir))
 end
@@ -155,7 +156,13 @@ end
 # The LHaloTree is cached for its directory, so that managers with other tree configs or with the same directory
 # given differently share it. The directory of the field `dir` of a manager and the default tree config are cached
 # too, so that the tree is found without accessing the file system.
-function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose=false)
+function CosmoReaderBase.get_tree(
+    sim::GadgetSimulation,
+    manager::LHaloTreeManager;
+    verbose=false,
+    type=nothing,
+)
+    _check_tree_type(manager, :lhalotree, type)
     # a directory that is not found throws, so that it is looked for again the next time
     dir = _cached_tree(sim, (:lhalotreedir, manager.dir)) do
         dir = _treedir(sim, manager)

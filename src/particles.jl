@@ -215,24 +215,47 @@ function _read_cuboid_format1(snapbase, format, blocks, posblock, lowerleft, upp
 end
 
 # The values of the blocks of the particle type in the file or files `snapbase`, read from each file with particles of
-# the type. The header, the info lines, and the positions of the blocks of a file are read once for all blocks, and the
-# files are read in parallel. In format 2, each file is read with its own info block, which has only the types of the
-# file. In format 1, the positions of the blocks are passed to GadgetIO, which otherwise takes the fourth block for the
-# masses also in files without the block MASS.
-function _read_blocks(snapbase, format, blocks, parttype)
-    files = _files_with_type(snapbase, parttype)
-    perfile = Vector{Dict{String,AbstractArray}}(undef, length(files))
+# the type; see `_read_blocks(files, blocks, parttype)`.
+_read_blocks(snapbase, format, blocks, parttype) =
+    _read_blocks(_block_files(snapbase, format, read_header(snapbase)), blocks, parttype)
+
+# The `_block_file` of each file of the snapshot `snapbase`, whose header is `h`: the file itself or the files `.0`,
+# `.1`, …. The files are read in parallel.
+function _block_files(snapbase, format, h)
+    files = isfile(snapbase) ? [snapbase] : [string(snapbase, ".", n) for n in 0:(h.num_files - 1)]
+    perfile = Vector{Any}(undef, length(files))
     errors = Vector{Any}(nothing, length(files))
     Threads.@threads for k in eachindex(files)
         try
-            f = _block_file(files[k], format)
-            perfile[k] =
-                Dict{String,AbstractArray}(block => _read_file_block(f, block, parttype) for block in blocks)
+            perfile[k] = _block_file(files[k], format)
         catch e
             errors[k] = e
         end
     end
     # the error of the first file that throws is the one of reading the files one after the other
+    k = findfirst(!isnothing, errors)
+    isnothing(k) || throw(errors[k])
+    return [f for f in perfile]
+end
+
+# The values of the blocks of the particle type in the files `files` of `_block_files` that have particles of the
+# type. The header, the info lines, and the positions of the blocks of a file are read once for all blocks and types,
+# and the blocks of the files are read in parallel. In format 2, each file is read with its own info block, which has
+# only the types of the file. In format 1, the positions of the blocks are passed to GadgetIO, which otherwise takes
+# the fourth block for the masses also in files without the block MASS.
+function _read_blocks(files::AbstractVector{<:NamedTuple}, blocks, parttype)
+    files = filter(f -> f.h.npart[parttype + 1] > 0, files)
+    perfile = Vector{Dict{String,AbstractArray}}(undef, length(files))
+    errors = Vector{Any}(nothing, length(files))
+    Threads.@threads for k in eachindex(files)
+        try
+            perfile[k] = Dict{String,AbstractArray}(
+                block => _read_file_block(files[k], block, parttype) for block in blocks
+            )
+        catch e
+            errors[k] = e
+        end
+    end
     k = findfirst(!isnothing, errors)
     isnothing(k) || throw(errors[k])
     return Dict(block => _join_files([d[block] for d in perfile]) for block in blocks)
@@ -473,6 +496,8 @@ function _set_block!(p, s, propstring, val, props, propstrings, config, params, 
     return nothing
 end
 
+const _METALS_HINT = "; to read the block Zs without metals.dat, give its row names in the particle config"
+
 # The names of the elements of the masses of the metals `vals` from the file `metals.dat` in the directory of the
 # simulation, which OpenGadget3 reads when it starts: the block `Zs` has the masses of the elements of its first lines,
 # one per line, and the last element, hydrogen, is not in the block. Further lines are not read. Without the file, the
@@ -484,17 +509,20 @@ function _metal_rownames(s::GadgetSnapshot, vals)
     length(lines) >= n || throw(
         ArgumentError(
             "metals.dat in the directory of the simulation has $(length(lines)) lines, but the block Zs has $n " *
-            "values per particle",
+            "values per particle$_METALS_HINT",
         ),
     )
     elements = map(1:n) do i
         m = match(r"^\s*([A-Za-z]+)", lines[i])
-        isnothing(m) &&
-            throw(ArgumentError("line $i of metals.dat does not start with the name of an element"))
+        isnothing(m) && throw(
+            ArgumentError("line $i of metals.dat does not start with the name of an element$_METALS_HINT"),
+        )
         return Symbol(m.captures[1])
     end
     allunique(elements) || throw(
-        ArgumentError("metals.dat has the same element more than once among the elements of the block Zs"),
+        ArgumentError(
+            "metals.dat has the same element more than once among the elements of the block Zs$_METALS_HINT",
+        ),
     )
     return Tuple(elements)
 end
@@ -575,6 +603,8 @@ function _read_particles(s::GadgetSnapshot, snapbase::String, h, typeprops; unit
     params = _get_snapparams(s)
 
     pc = SimulationParticleCollection(s)
+    # the files are read once for all types, when a type has particles
+    blockfiles = nothing
     for (ptype, props_tmp) in typeprops
         ptypeint, props, propstrings, headermass =
             _type_request(s, config, params, ptype, props_tmp, units, unitful)
@@ -590,7 +620,8 @@ function _read_particles(s::GadgetSnapshot, snapbase::String, h, typeprops; unit
             infolines = _infolines_of_type(s, config.format, ptypeint)
             Dict(block => _empty_block(infolines, block, _float_type(h)) for block in blocks)
         else
-            _read_blocks(snapbase, config.format, blocks, ptypeint)
+            isnothing(blockfiles) && (blockfiles = _block_files(snapbase, config.format, h))
+            _read_blocks(blockfiles, blocks, ptypeint)
         end
         for block in blocks
             _set_block!(p, s, block, vals[block], props, propstrings, config, params, units, unitful)

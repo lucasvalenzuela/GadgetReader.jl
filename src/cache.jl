@@ -87,10 +87,12 @@ Base.empty!(c::CacheDict{K,V}) where {K,V} = (@lock c.lock @atomic :release c.en
 # with particles of each type), the info blocks and first indices of the subfind files, the files of first indices, unit
 # conversion parameters, merger trees, the files of the Poor Man's Tree, and the lines of the file of the elements of
 # the metals. Each `GadgetReaderConfig` creates its own cache, which belongs to the first simulation directory that uses
-# it. Several tasks can use the cache at the same time: each object is read by the first task that needs it, and objects
-# of different keys are read in parallel.
+# it. The cache of a config that is created from another config has the cache of that config as its `parent`. Several
+# tasks can use the cache at the same time: each object is read by the first task that needs it, and objects of
+# different keys are read in parallel.
 mutable struct GadgetCache
     @atomic dir::Union{Nothing,String}
+    parent::Union{Nothing,GadgetCache}
     const snapshots::CacheDict{Int,Any}
     const headers::CacheDict{String,SnapshotHeader}
     const infolines::CacheDict{Int,Vector{InfoLine}}
@@ -107,6 +109,7 @@ mutable struct GadgetCache
 end
 
 GadgetCache() = GadgetCache(
+    nothing,
     nothing,
     CacheDict{Int,Any}(),
     CacheDict{String,SnapshotHeader}(),

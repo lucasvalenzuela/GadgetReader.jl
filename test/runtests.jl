@@ -143,6 +143,22 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         )
         @test boxlengths(sim; unitful=true) ≈ fill(L * u"kpc", 3)
         @test boxcorners(sim) == (zeros(3), boxlengths(sim))
+        # the physical and comoving boxes of a non-cosmological simulation are the same
+        isim = mock_simulation(set_mock_h0!(mock_copy("snapdir_001"), 1.0); cosmological=false)
+        @test boxcorners(isim; units=:physical) == boxcorners(isim)
+        @test boxlengths(isim; units=:physical) == boxlengths(isim)
+        # the units are converted with the Hubble parameter of the header
+        hsim = mock_simulation(set_mock_h0!(mock_copy("snapdir_001"), 0.0))
+        @test_throws "the header of the first snapshot gives the Hubble parameter 0.0, but the units are converted with it" boxlengths(
+            hsim,
+        )
+        @test_throws "the header of snapshot 1 gives the Hubble parameter 0.0, but the units are converted with it" read_particles(
+            get_snapshot(hsim, 1),
+            [:gas => [:pos]],
+        )
+        @test_throws "gives the Hubble parameter -0.5" boxlengths(
+            mock_simulation(set_mock_h0!(mock_copy("snapdir_001"), -0.5)),
+        )
         zoomsim = mock_simulation(MOCK.dir; centered=true)
         @test boxcorners(zoomsim; units=:sim) == (fill(-MOCK_BOXSIZE / 2, 3), fill(MOCK_BOXSIZE / 2, 3))
         @test boxlengths(get_snapshot(sim, 2)) ≈ fill(L / 2, 3)
@@ -202,20 +218,68 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test !isempty(read_particles(get_snapshot(asim, 1), [:gas => [:id]])[:gas][:id])
         @test get_tree(asim; type=:lhalotree) isa GR.LHaloMergerTree
         # a config belongs to the directory of its first simulation from its creation
-        # a config from another config has the directories of the first simulation's directory reset
+        # a config from another config takes over the directories, which cannot be inside the directory of the
+        # simulation of the first config for a simulation in another directory
         dirconfig = GadgetReaderConfig(;
             name="Dirs",
             auxdir=MOCK.pmtdir,
             mergertree_manager=GR.PoorMansTreeManager(; dir=MOCK.pmtdir),
         )
+        @test GadgetReaderConfig(dirconfig; name="Unbound").auxdir == MOCK.pmtdir
         GadgetSimulation(dirconfig, MOCK.dir)
         newconfig = GadgetReaderConfig(dirconfig; name="Other")
-        @test isnothing(newconfig.auxdir) && isnothing(newconfig.mergertree_manager.dir)
-        outside = mktempdir()
-        @test GadgetReaderConfig(GadgetReaderConfig(; name="Out", auxdir=outside); name="Other").auxdir ==
-              realpath(outside) ||
-              GadgetReaderConfig(GadgetReaderConfig(; name="Out", auxdir=outside); name="Other").auxdir ==
-              outside
+        @test newconfig.auxdir == MOCK.pmtdir && newconfig.mergertree_manager.dir == MOCK.pmtdir
+        @test GadgetSimulation(newconfig, MOCK.dir).dir == MOCK.dir
+        otherdir = mktempdir()
+        @test_throws "auxdir $(MOCK.pmtdir) is in the directory $(MOCK.dir) of the simulation of the config that this config was created from; give the auxdir of this simulation" GadgetSimulation(
+            GadgetReaderConfig(dirconfig; name="Other"),
+            otherdir,
+        )
+        @test_throws "the merger tree directory $(MOCK.pmtdir) is in the directory $(MOCK.dir)" GadgetSimulation(
+            GadgetReaderConfig(dirconfig; name="Other", auxdir=nothing),
+            otherdir,
+        )
+        @test_throws "the merger tree directory $(MOCK.pmtdir) is in the directory $(MOCK.dir)" GadgetSimulation(
+            GadgetReaderConfig(
+                dirconfig;
+                name="Other",
+                auxdir=nothing,
+                mergertree_manager=GR.LHaloOrPoorMansTreeManager(;
+                    poormanstree_manager=GR.PoorMansTreeManager(; dir=MOCK.pmtdir),
+                ),
+            ),
+            otherdir,
+        )
+        # the directories of a config created from a derived config are checked against the first one
+        @test_throws "is in the directory $(MOCK.dir) of the simulation" GadgetSimulation(
+            GadgetReaderConfig(GadgetReaderConfig(dirconfig; name="Other"); name="Third"),
+            otherdir,
+        )
+        # a directory of the new simulation, or one outside of the directory of the first simulation, is kept
+        ownaux = mktempdir()
+        @test GadgetSimulation(
+            GadgetReaderConfig(
+                dirconfig;
+                name="Own",
+                auxdir=ownaux,
+                mergertree_manager=GR.LHaloOrPoorMansTreeManager(),
+            ),
+            otherdir,
+        ) isa GadgetSimulation
+        outsidedir = mktempdir()
+        outconfig = GadgetReaderConfig(; name="Out", auxdir=outsidedir)
+        GadgetSimulation(outconfig, MOCK.dir)
+        @test GadgetReaderConfig(outconfig; name="Other").auxdir == outsidedir
+        @test GadgetSimulation(GadgetReaderConfig(outconfig; name="Other"), otherdir) isa GadgetSimulation
+        # a directory inside the one of the first simulation through a symbolic link is detected
+        linkdir = joinpath(mktempdir(), "link")
+        symlink(MOCK.dir, linkdir)
+        linkconfig = GadgetReaderConfig(; name="Link", auxdir=joinpath(linkdir, "auxfiles"))
+        GadgetSimulation(linkconfig, MOCK.dir)
+        @test_throws "is in the directory $(MOCK.dir) of the simulation of the config that this config was created from" GadgetSimulation(
+            GadgetReaderConfig(linkconfig; name="Other"),
+            otherdir,
+        )
         boundconfig = GadgetReaderConfig(; name="Bound")
         GadgetSimulation(boundconfig, MOCK.dir)
         @test_throws "the config of the simulation in $(dirname(MOCK.dir)) belongs to the simulation in $(MOCK.dir)" GadgetSimulation(
@@ -296,6 +360,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test newsub["MCRI"] == ["M2CR"]
             @test newsub["MTOP"] == GR.default_subfind_block_alternatives()["MTOP"]
             # new halo or subhalo configs get the default alternatives of their blocks
+            @test GR.default_halo_config(:zoom)[:mtop] == GR.default_halo_config()[:mtop]
+            @test_throws "the kind of simulation has to be :cosmological, :zoom, or :isolated, but is :foo" GR.default_halo_config(
+                :foo,
+            )
             hc = GR.default_halo_config()
             CRB.ConfigManager.delete!(hc, :mtop)
             nomtop = GadgetReaderConfig(config; halo_config=hc)
@@ -415,6 +483,35 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
               ccosmo.particle_config.units[:a_form] == (nothing, nothing)
         cnoncosmo = GadgetReaderConfig(GadgetReaderConfig(; name="Box"); is_cosmological=false)
         @test cnoncosmo.particle_config.units[:t_form] == cnoncosmo.time_units
+        # the identifier of the formation times that is the main one follows `is_cosmological`, and others are kept
+        @test CRB.ConfigManager.propertyidentifier(cnoncosmo.particle_config, "AGE") === :t_form
+        @test CRB.ConfigManager.propertyidentifier(
+            GadgetReaderConfig(cnoncosmo; is_cosmological=true).particle_config,
+            "AGE",
+        ) === :a_form
+        @test :StellarFormationTime in CRB.ConfigManager.propertyidentifiers(cnoncosmo.particle_config, "AGE")
+        @test !haskey(cnoncosmo.particle_config, :a_form)
+        # a custom identifier of the formation times survives, and without the others only the units change
+        function age_config(is_cosmological, identifiers...)
+            pc = GR.default_particle_config(; is_cosmological)
+            CRB.ConfigManager.delete!(pc, "AGE")
+            units = is_cosmological ? (nothing, nothing) : GR.default_time_units()
+            CRB.ConfigManager.add_property!(pc, "AGE", units, identifiers...)
+            return GadgetReaderConfig(; name="Age", is_cosmological, particle_config=pc)
+        end
+        ageidentifiers(config) = CRB.ConfigManager.propertyidentifiers(config.particle_config, "AGE")
+        mycosmo = age_config(true, :myage, :other)
+        mynon = GadgetReaderConfig(mycosmo; is_cosmological=false)
+        @test CRB.ConfigManager.propertyidentifier(mynon.particle_config, "AGE") === :myage
+        @test ageidentifiers(mynon) == [:myage, :other]
+        @test mynon.particle_config.units[:myage] == mynon.time_units
+        @test GadgetReaderConfig(mynon; is_cosmological=true).particle_config.units[:myage] ==
+              (nothing, nothing)
+        mixedcosmo = age_config(true, :myage, :a_form, :other)
+        mixednon = GadgetReaderConfig(mixedcosmo; is_cosmological=false)
+        @test CRB.ConfigManager.propertyidentifier(mixednon.particle_config, "AGE") === :myage
+        @test ageidentifiers(mixednon) == [:myage, :other, :t_form]
+        @test ageidentifiers(GadgetReaderConfig(mixednon; is_cosmological=true)) == [:a_form, :myage, :other]
         # the formation times have to be times in non-cosmological simulations and scale factors in cosmological ones
         @test_throws "the formation times, the block AGE, of a non-cosmological simulation are times" GadgetReaderConfig(;
             name="Isolated",
@@ -1069,7 +1166,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test rzs[:stars][:zs].rownames[1] == :E1
             # metals.dat has to have the elements of the block
             write(joinpath(dir, "metals.dat"), "He 0.1\nH 0.7\n")
-            @test_throws "metals.dat in the directory of the simulation has 2 lines, but the block Zs has 11 values per particle" read_particles(
+            @test_throws "has 2 lines, but the block Zs has 11 values per particle; to read the block Zs without metals.dat, give its row names in the particle config" read_particles(
                 get_snapshot(GadgetSimulation(dir; name="Few metals"), 0),
                 [:stars => [:zs]],
             )
@@ -1919,7 +2016,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test GR.clear_cache!(sim) === sim
             @test sprint(show, cache) == "GadgetCache()"
             for field in fieldnames(GR.GadgetCache)
-                field === :dir || @test isempty(getfield(cache, field))
+                field in (:dir, :parent) || @test isempty(getfield(cache, field))
             end
             @test @atomic(GR._first_indices(s).nknown) == MOCK_NSUBFILES
             @test get_tree(sim) !== tree
@@ -1970,6 +2067,39 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test has_tree(psim)
             @test get_tree(psim) isa GR.PoorMansTree
             @test get_tree(psim) === get_tree(psim)
+            # all managers take the keyword argument type for the trees that they have
+            lmanager = GR.LHaloTreeManager()
+            pmanager = GR.PoorMansTreeManager()
+            @test has_tree(psim, pmanager; type=:poormanstree) && has_tree(psim, pmanager; type=nothing)
+            @test get_tree(psim, pmanager; type=:poormanstree) === get_tree(psim)
+            @test has_tree(sim, lmanager; type=:lhalotree)
+            @test get_tree(sim, lmanager; type=:lhalotree) isa GR.LHaloMergerTree
+            @test_throws "the merger tree manager is a PoorMansTreeManager, which has no trees of type :lhalotree" has_tree(
+                sim,
+                pmanager;
+                type=:lhalotree,
+            )
+            @test_throws "the merger tree manager is a PoorMansTreeManager, which has no trees of type :lhalotree" get_tree(
+                sim,
+                pmanager;
+                type=:lhalotree,
+            )
+            @test_throws "the merger tree manager is a LHaloTreeManager, which has no trees of type :poormanstree" has_tree(
+                sim,
+                lmanager;
+                type=:poormanstree,
+            )
+            @test_throws "the merger tree manager is a LHaloTreeManager, which has no trees of type :poormanstree" get_tree(
+                sim,
+                lmanager;
+                type=:poormanstree,
+            )
+            @test_throws "the tree type has to be nothing, :poormanstree, or :lhalotree, but is :foo" has_tree(
+                sim,
+                lmanager;
+                type=:foo,
+            )
+            @test_throws "has no trees of type :lhalotree" has_tree(psim; type=:lhalotree)
             # the tree files are cached for new manager objects with the same directory
             msim = mock_simulation(MOCK.dir; auxdir=MOCK.pmtdir)
             t1 = get_tree(msim, GR.LHaloTreeManager(; tree_config=mock_tree_config()))
