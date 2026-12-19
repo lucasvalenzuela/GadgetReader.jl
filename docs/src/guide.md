@@ -90,6 +90,11 @@ velocities in km/s, where the velocities of the particles in the snapshots are t
 units, which the default subhalo config takes into account. The units of all blocks are listed in
 [Default properties](@ref).
 
+Some blocks depend on the options with which OpenGadget3 was compiled. The magnetic field `BFLD` is in Gauss without
+`MU0_UNITY`; for simulations with it, the units are set with `ConfigManager.set_units!`, see
+[Adapting the config](@ref). With `OUTPUT_IN_FP16`, the block `Z` holds the logarithm to base 10 of the metallicity
+as `Float16`.
+
 The values are read in physical units by default, and with the keyword argument `units=:comoving` or `units=:sim` of
 the reading functions in comoving or simulation units, see the
 [Quick Start](@extref CosmoReaderBase Quick-Start) of CosmoReaderBase.
@@ -107,7 +112,7 @@ using GadgetReader
 
 pc = GadgetReader.default_particle_config()
 # a block that the default config does not have, read in simulation units
-ConfigManager.add_property!(pc, "BFLD", (nothing, nothing), :bfld)
+ConfigManager.add_property!(pc, "DIVB", (nothing, nothing), :divb)
 # another identifier of a block
 ConfigManager.add_identifier!(pc, "TEMP", :T)
 # the names of the elements of the metal masses, in the order of the simulation, instead of the ones of metals.dat

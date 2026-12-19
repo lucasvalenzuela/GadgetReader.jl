@@ -195,7 +195,7 @@ function default_particle_config(
     add_property!(c, "TNGB", _NONE, :tngb, :TrueNumberOfNeighbours, :TrueNumberOfNeighbors, :TNGB)
     add_property!(c, "iM", _MASS, :im, :SSPInitialMass, :GFM_InitialMass, :InitialMass, :iM)
     # the masses of the elements; GFM_Metals of Arepo are mass fractions, so it is not an identifier
-    add_property!(c, "Zs", _MASS, :zs, Symbol("Mass of Metals"), :Metals, :Zs)
+    add_property!(c, "Zs", _MASS, :zs, Symbol("Mass of Metals"), :MassOfMetals, :Metals, :Zs)
     add_property!(c, "CLDX", _NONE, :cldx, :CloudFraction, :ColdFraction, :CLDX)
     add_property!(c, "HOTT", _TEMP, :hott, :HotPhaseTemperature, :HotTemperature, :HOTT)
     add_property!(c, "TEMP", _TEMP, :temp, :Temperature, :TEMP)
