@@ -38,8 +38,9 @@ The defaults of the config describe the output of a cosmological simulation of O
 
 A config belongs to the directory of the simulation that uses it first, since it keeps the objects that are read from
 the files in this directory, such as the headers; using it for a simulation in another directory throws. Each call
-of `GadgetSimulation(dir; kwargs...)` creates a new config, so a simulation is created once and then used. Another
-simulation, also in the same directory, needs its own config, which the keyword arguments of `GadgetSimulation` create:
+of `GadgetSimulation(dir; kwargs...)` creates a new config and reads the files again, so a simulation is created once
+and then reused. Another simulation, also in the same directory, needs its own config, which the keyword arguments of
+`GadgetSimulation` create:
 ```jldoctest guide; setup = :(using GadgetReader; sim = Main.GadgetReaderDocs.docs_simulation())
 julia> dir = CosmoReaderBase.get_dir(sim);
 
@@ -323,8 +324,8 @@ To read a property of a halo, GadgetReader finds the subfind file of the halo fr
 the headers of the subfind files. The headers are read when a halo or subhalo of a snapshot is first looked up, and only
 as far as needed for its file, in batches of one file per thread. For snapshots with many subfind files,
 [`write_first_indices`](@ref) saves these numbers to files in the directory `auxdir` of the config, which are then read
-instead of the headers for the snapshots that the files hold; for other snapshots, e.g., ones written later, the
-headers are read.
+instead of the headers of all but the first subfind file for the snapshots that the files hold; for other snapshots,
+e.g., ones written later, the headers are read.
 
 
 ## Merger trees
@@ -402,12 +403,11 @@ GadgetReader 0.6 requires CosmoReaderBase 0.5.2.
   which `CosmoReaderBase.get_dir(sim)` returns.
 - The config is created from keyword arguments with defaults for OpenGadget3, `GadgetReaderConfig(; name, kwargs...)`
   or `GadgetSimulation(dir; kwargs...)`, instead of from all of its fields. The field `iszoom` is `centered`, which
-  `kind=:zoom` sets, see [Kinds of simulations](@ref). A config belongs to the directory of its first simulation;
-  another simulation needs its own config, created with `GadgetReaderConfig(; ...)` or
-  `GadgetSimulation(dir; kwargs...)`, since a config cannot be created from another config. The units of the time of
-  non-cosmological simulations are the keyword argument `time_units`, not the property `:simulation_time` of the
-  particle config. The units of non-cosmological simulations are converted with the Hubble parameter of the headers,
-  as in OpenGadget3, and not with h = 1.
+  `kind=:zoom` sets, see [Kinds of simulations](@ref). A config belongs to the directory of its first simulation,
+  see [Creating a simulation](@ref); a config cannot be created from another config, each simulation needs its own.
+  The units of the time of non-cosmological simulations are the keyword argument `time_units`, not the property
+  `:simulation_time` of the particle config. The units of non-cosmological simulations are converted with the Hubble
+  parameter of the headers, as in OpenGadget3, and not with h = 1.
 - GadgetReader 0.5 had no default configs. The defaults of 0.6 number the disk 2 and the bulge 3, as OpenGadget3
   does, and name the formation times of non-cosmological simulations `:t_form`; configs written for 0.5 that differ
   pass their own `particle_types` and `particle_config`.
@@ -468,9 +468,7 @@ GadgetReader 0.6 requires CosmoReaderBase 0.5.2.
   subhalos, as CosmoReaderBase defines.
 - `has_prop(halo, prop)` returns whether the subfind output of the snapshot has the block of the property, not only
   whether the config has it, and `has_prop(halo, block)` takes the names of blocks.
-- The masses of the elements `:zs` have the names of the elements in `metals.dat` in the directory of the simulation,
-  which are set in the particle config when the simulation is created, if the config gives no row names, see
-  [Reading particles](@ref); a `metals.dat` that does not match the block throws.
+- The masses of the elements `:zs` have the names of the elements in `metals.dat`, see [Reading particles](@ref).
 - The redshift of non-cosmological simulations is 0, and `cosmology(sim)` throws for them.
-- Invalid input throws an `ArgumentError` instead of being ignored, e.g., a particle type that is requested twice and
-  `use_keys=true` in Gadget format 1; the errors about invalid input are `ArgumentError`s.
+- Invalid input throws an `ArgumentError` instead of being ignored, e.g., a particle type that is requested twice, or
+  `use_keys=true` in Gadget format 1.

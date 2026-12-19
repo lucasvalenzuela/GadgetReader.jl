@@ -1215,6 +1215,11 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 truncdir;
                 name="Truncated",
             )
+            # without a snapshot with particle files, metals.dat is not read
+            nosnapdir = mktempdir()
+            write(joinpath(nosnapdir, "metals.dat"), "He 0.1\nH 0.7\n")
+            nosnap = GadgetSimulation(nosnapdir; name="No snapshots")
+            @test !haskey(CRB.get_config(nosnap).particle_config.rownames, :zs)
             # files without the stars have empty values with the shape of the blocks of the stars
             @test size(read_particles(ps, [:stars => [:zs]]; files=[0, 1])[:stars][:zs]) == (11, 2)
             # each file is read with its own info block, also if a lower type is only in the second file

@@ -26,8 +26,9 @@ them afterward does not change the config.
 - `particle_types::ParticleTypeConfig{Int}=default_particle_types(kind)`: the particle types, whose indices have to
   be their Gadget types plus one; the config holds a copy; see [`default_particle_types`](@ref)
 - `particle_config::PropertyConfig{String}=default_particle_config(kind; is_cosmological, time_units)`: the blocks of
-  the particles, which have to include the positions `:pos`, whose units are also the ones of the box; the config holds
-  a copy; see [`default_particle_config`](@ref)
+  the particles, which have to include the positions `:pos`, whose units are also the ones of the box; the formation
+  times, the block `AGE`, have no units in cosmological simulations and the unit of `time_units` in non-cosmological
+  ones; the config holds a copy; see [`default_particle_config`](@ref)
 - `halo_config::PropertyConfig{String}=default_halo_config()`: the blocks of the halos in the subfind output; the
   config holds a copy; see [`default_halo_config`](@ref)
 - `subhalo_config::PropertyConfig{String}=default_subhalo_config(kind)`: the blocks of the subhalos in the subfind

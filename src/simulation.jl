@@ -202,6 +202,7 @@ function _set_metals_rownames!(sim::GadgetSimulation)
     file = joinpath(sim.dir, "metals.dat")
     isfile(file) || return nothing
     n = _zs_values_per_particle(sim)
+    isnothing(n) && return nothing
     lines = readlines(file)
     length(lines) >= n || throw(
         ArgumentError(
