@@ -217,69 +217,6 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test [s.id for s in snapshots(asim)] == MOCK_SNAPSHOTS
         @test !isempty(read_particles(get_snapshot(asim, 1), [:gas => [:id]])[:gas][:id])
         @test get_tree(asim; type=:lhalotree) isa GR.LHaloMergerTree
-        # a config belongs to the directory of its first simulation from its creation
-        # a config from another config takes over the directories, which cannot be inside the directory of the
-        # simulation of the first config for a simulation in another directory
-        dirconfig = GadgetReaderConfig(;
-            name="Dirs",
-            auxdir=MOCK.pmtdir,
-            mergertree_manager=GR.PoorMansTreeManager(; dir=MOCK.pmtdir),
-        )
-        @test GadgetReaderConfig(dirconfig; name="Unbound").auxdir == MOCK.pmtdir
-        GadgetSimulation(dirconfig, MOCK.dir)
-        newconfig = GadgetReaderConfig(dirconfig; name="Other")
-        @test newconfig.auxdir == MOCK.pmtdir && newconfig.mergertree_manager.dir == MOCK.pmtdir
-        @test GadgetSimulation(newconfig, MOCK.dir).dir == MOCK.dir
-        otherdir = mktempdir()
-        @test_throws "auxdir $(MOCK.pmtdir) is in the directory $(MOCK.dir) of the simulation of the config that this config was created from; give the auxdir of this simulation" GadgetSimulation(
-            GadgetReaderConfig(dirconfig; name="Other"),
-            otherdir,
-        )
-        @test_throws "the merger tree directory $(MOCK.pmtdir) is in the directory $(MOCK.dir)" GadgetSimulation(
-            GadgetReaderConfig(dirconfig; name="Other", auxdir=nothing),
-            otherdir,
-        )
-        @test_throws "the merger tree directory $(MOCK.pmtdir) is in the directory $(MOCK.dir)" GadgetSimulation(
-            GadgetReaderConfig(
-                dirconfig;
-                name="Other",
-                auxdir=nothing,
-                mergertree_manager=GR.LHaloOrPoorMansTreeManager(;
-                    poormanstree_manager=GR.PoorMansTreeManager(; dir=MOCK.pmtdir),
-                ),
-            ),
-            otherdir,
-        )
-        # the directories of a config created from a derived config are checked against the first one
-        @test_throws "is in the directory $(MOCK.dir) of the simulation" GadgetSimulation(
-            GadgetReaderConfig(GadgetReaderConfig(dirconfig; name="Other"); name="Third"),
-            otherdir,
-        )
-        # a directory of the new simulation, or one outside of the directory of the first simulation, is kept
-        ownaux = mktempdir()
-        @test GadgetSimulation(
-            GadgetReaderConfig(
-                dirconfig;
-                name="Own",
-                auxdir=ownaux,
-                mergertree_manager=GR.LHaloOrPoorMansTreeManager(),
-            ),
-            otherdir,
-        ) isa GadgetSimulation
-        outsidedir = mktempdir()
-        outconfig = GadgetReaderConfig(; name="Out", auxdir=outsidedir)
-        GadgetSimulation(outconfig, MOCK.dir)
-        @test GadgetReaderConfig(outconfig; name="Other").auxdir == outsidedir
-        @test GadgetSimulation(GadgetReaderConfig(outconfig; name="Other"), otherdir) isa GadgetSimulation
-        # a directory inside the one of the first simulation through a symbolic link is detected
-        linkdir = joinpath(mktempdir(), "link")
-        symlink(MOCK.dir, linkdir)
-        linkconfig = GadgetReaderConfig(; name="Link", auxdir=joinpath(linkdir, "auxfiles"))
-        GadgetSimulation(linkconfig, MOCK.dir)
-        @test_throws "is in the directory $(MOCK.dir) of the simulation of the config that this config was created from" GadgetSimulation(
-            GadgetReaderConfig(linkconfig; name="Other"),
-            otherdir,
-        )
         boundconfig = GadgetReaderConfig(; name="Bound")
         GadgetSimulation(boundconfig, MOCK.dir)
         @test_throws "the config of the simulation in $(dirname(MOCK.dir)) belongs to the simulation in $(MOCK.dir)" GadgetSimulation(
@@ -343,38 +280,44 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             )
         end
 
-        @testset "Config from another config" begin
-            derived = GadgetReaderConfig(config; name="Other", centered=true)
-            @test derived.name == "Other" && derived.centered && derived.isperiodic
-            @test derived.particle_config !== config.particle_config
-            @test derived.particle_types !== config.particle_types
-            @test derived.subfind_block_alternatives["MMEA"] !== config.subfind_block_alternatives["MMEA"]
-            @test derived.cache !== config.cache
-            @test derived.mergertree_manager === config.mergertree_manager
-            # the alternatives of the blocks are kept, and new configs get the default ones for their other blocks
-            custom = GadgetReaderConfig(; name="Custom", subfind_block_alternatives=Dict("MCRI" => ["M2CR"]))
-            @test GadgetReaderConfig(custom; name="Copy").subfind_block_alternatives ==
-                  Dict("MCRI" => ["M2CR"])
-            newsub =
-                GadgetReaderConfig(custom; subhalo_config=GR.default_subhalo_config()).subfind_block_alternatives
-            @test newsub["MCRI"] == ["M2CR"]
-            @test newsub["MTOP"] == GR.default_subfind_block_alternatives()["MTOP"]
-            # new halo or subhalo configs get the default alternatives of their blocks
+        @testset "Config copies" begin
+            # the config holds copies of the particle types and of the property configs that it is given
+            types = GR.default_particle_types()
+            pc = GR.default_particle_config()
+            hc = GR.default_halo_config()
+            sc = GR.default_subhalo_config()
+            copied = GadgetReaderConfig(;
+                name="Copies",
+                particle_types=types,
+                particle_config=pc,
+                halo_config=hc,
+                subhalo_config=sc,
+            )
+            @test copied.particle_types !== types
+            @test copied.particle_config !== pc
+            @test copied.halo_config !== hc
+            @test copied.subhalo_config !== sc
+            CRB.ConfigManager.add_identifier!(pc, "TEMP", :mytemp)
+            CRB.ConfigManager.add_identifier!(hc, "MTOT", :mymtot)
+            CRB.ConfigManager.add_identifier!(sc, "SPOS", :myspos)
+            CRB.ConfigManager.add_particle_type!(types, 6, :extra, 7)
+            @test !haskey(copied.particle_config, :mytemp) && !haskey(copied.halo_config, :mymtot)
+            @test !haskey(copied.subhalo_config, :myspos) && !haskey(copied.particle_types, :extra)
+            # a config cannot be created from another config
+            @test_throws MethodError GadgetReaderConfig(copied; name="Other")
+        end
+
+        @testset "Halo config" begin
             @test GR.default_halo_config(:zoom)[:mtop] == GR.default_halo_config()[:mtop]
             @test_throws "the kind of simulation has to be :cosmological, :zoom, or :isolated, but is :foo" GR.default_halo_config(
                 :foo,
             )
+            # the alternatives of blocks that the halo and subhalo configs do not have are not kept
             hc = GR.default_halo_config()
             CRB.ConfigManager.delete!(hc, :mtop)
-            nomtop = GadgetReaderConfig(config; halo_config=hc)
+            nomtop = GadgetReaderConfig(; name="No MTOP", halo_config=hc)
             @test !haskey(nomtop.subfind_block_alternatives, "MTOP")
             @test haskey(nomtop.subfind_block_alternatives, "MMEA")
-            @test GadgetReaderConfig(nomtop; halo_config=GR.default_halo_config()).subfind_block_alternatives ==
-                  GR.default_subfind_block_alternatives()
-            @test_throws "the kind of simulation sets the defaults of a new config" GadgetReaderConfig(
-                config;
-                kind=:zoom,
-            )
         end
 
         @testset "Particle type indices" begin
@@ -412,6 +355,17 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test pc[:MagneticField] == "BFLD" && pc[:bfld] == "BFLD"
         @test pc[:MachNumber] == "MACH" && pc[:Machnumber] == "MACH" && pc[:mach] == "MACH"
         @test pc.units[:BFLD][2] == u"Gauss"
+        # OpenGadget3 writes the field of non-cosmological simulations divided by h
+        @test pc.units[:BFLD][1]((; h0=0.7, z=1.0)) == 1 / 4
+        @test pc.dist_exponents[:BFLD] == -2
+        npc = GR.default_particle_config(:isolated)
+        @test npc.units[:BFLD][1]((; h0=0.7, z=0.0)) == 0.7 && npc.units[:BFLD][2] == u"Gauss"
+        @test npc.dist_exponents[:BFLD] == -2
+        @test GR.default_particle_config(; is_cosmological=false).units[:BFLD][1]((; h0=0.5, z=0.0)) == 0.5
+        # the velocity dispersion and its alternative names with SO_BAR_INFO
+        alts = GR.default_subfind_block_alternatives()
+        @test alts["DMEA"] == ["D200"] && alts["DTOP"] == ["DVIR"]
+        @test alts["MMEA"] == ["M200"] && alts["MTOP"] == ["MVIR"]
         hc = GR.default_halo_config()
         @test hc[:Group_VelDisp_Mean200] == "DMEA" && hc[:dcri] == "DCRI" && hc[:VelDisp_TopHat200] == "DTOP"
         @test hc.units[:DMEA] == GR._PHYSVEL
@@ -483,44 +437,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test GadgetReaderConfig(; name="Box", is_cosmological=false).particle_config[:t_form] == "AGE"
         @test GadgetReaderConfig(; name="Box").particle_config[:a_form] == "AGE"
         @test !haskey(GadgetReaderConfig(; name="Box").particle_config, :t_form)
-        # a config from another config with other time units has the formation times in them
+        # the formation times of a config with other time units are in them
         myr = (p -> 977.7922216807892 / p.h0, u"Myr")
-        @test GadgetReaderConfig(iconfig; time_units=myr).particle_config.units[:t_form] == myr
-        # a config from another config with a new is_cosmological has the default formation times
-        ccosmo = GadgetReaderConfig(iconfig; is_cosmological=true)
-        @test ccosmo.particle_config[:a_form] == "AGE" &&
-              ccosmo.particle_config.units[:a_form] == (nothing, nothing)
-        cnoncosmo = GadgetReaderConfig(GadgetReaderConfig(; name="Box"); is_cosmological=false)
-        @test cnoncosmo.particle_config.units[:t_form] == cnoncosmo.time_units
-        # the identifier of the formation times that is the main one follows `is_cosmological`, and others are kept
-        @test CRB.ConfigManager.propertyidentifier(cnoncosmo.particle_config, "AGE") === :t_form
-        @test CRB.ConfigManager.propertyidentifier(
-            GadgetReaderConfig(cnoncosmo; is_cosmological=true).particle_config,
-            "AGE",
-        ) === :a_form
-        @test :StellarFormationTime in CRB.ConfigManager.propertyidentifiers(cnoncosmo.particle_config, "AGE")
-        @test !haskey(cnoncosmo.particle_config, :a_form)
-        # a custom identifier of the formation times survives, and without the others only the units change
-        function age_config(is_cosmological, identifiers...)
-            pc = GR.default_particle_config(; is_cosmological)
-            CRB.ConfigManager.delete!(pc, "AGE")
-            units = is_cosmological ? (nothing, nothing) : GR.default_time_units()
-            CRB.ConfigManager.add_property!(pc, "AGE", units, identifiers...)
-            return GadgetReaderConfig(; name="Age", is_cosmological, particle_config=pc)
-        end
-        ageidentifiers(config) = CRB.ConfigManager.propertyidentifiers(config.particle_config, "AGE")
-        mycosmo = age_config(true, :myage, :other)
-        mynon = GadgetReaderConfig(mycosmo; is_cosmological=false)
-        @test CRB.ConfigManager.propertyidentifier(mynon.particle_config, "AGE") === :myage
-        @test ageidentifiers(mynon) == [:myage, :other]
-        @test mynon.particle_config.units[:myage] == mynon.time_units
-        @test GadgetReaderConfig(mynon; is_cosmological=true).particle_config.units[:myage] ==
-              (nothing, nothing)
-        mixedcosmo = age_config(true, :myage, :a_form, :other)
-        mixednon = GadgetReaderConfig(mixedcosmo; is_cosmological=false)
-        @test CRB.ConfigManager.propertyidentifier(mixednon.particle_config, "AGE") === :myage
-        @test ageidentifiers(mixednon) == [:myage, :other, :t_form]
-        @test ageidentifiers(GadgetReaderConfig(mixednon; is_cosmological=true)) == [:a_form, :myage, :other]
+        @test GadgetReaderConfig(; name="Isolated", kind=:isolated, time_units=myr).particle_config.units[:t_form] ==
+              myr
         # the formation times have to be times in non-cosmological simulations and scale factors in cosmological ones
         @test_throws "the formation times, the block AGE, of a non-cosmological simulation are times" GadgetReaderConfig(;
             name="Isolated",
@@ -722,9 +642,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 GadgetSimulation(config, otherdir),
                 1,
             )
-            derived = GadgetReaderConfig(config)
-            @test isempty(derived.cache.snapshots)
-            @test isempty(snapshots(GadgetSimulation(derived, otherdir)))
+            @test isempty(snapshots(GadgetSimulation(GadgetReaderConfig(; name="New"), otherdir)))
         end
 
         @testset "Directories without snapshots" begin
@@ -901,7 +819,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test pc[:gas][:pos] == gas.pos
             @test pc[:dm][:id] == mock_file_order(cat.dm).id
             # properties with row names
-            config = GadgetReaderConfig(CRB.get_config(sim))
+            config = mock_config()
             CRB.ConfigManager.set_rownames!(config.particle_config, "POS", (:x, :y, :z))
             rs = get_snapshot(GadgetSimulation(config, MOCK.dir), 1)
             rpos = read_particles(rs, [:gas => [:pos]]; files=MOCK_NSNAPFILES, units=:sim)[:gas][:pos]
@@ -1010,7 +928,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             )
 
             # the positions under another identifier select and shift the particles
-            config = GadgetReaderConfig(CRB.get_config(sim))
+            config = mock_config()
             CRB.ConfigManager.add_identifier!(config.particle_config, "POS", :Coordinates)
             isim = GadgetSimulation(config, MOCK.dir)
             is = get_snapshot(isim, 1)
@@ -1049,7 +967,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test all(lower2[1] - 1e-3 .<= pc[:gas][:pos][1, :] .<= upper2[1] + 1e-3)
 
             # in a box that is not periodic, the positions are shifted to the center without wrapping
-            nsim = GadgetSimulation(GadgetReaderConfig(CRB.get_config(sim); isperiodic=false), MOCK.dir)
+            nsim = GadgetSimulation(mock_config(; isperiodic=false), MOCK.dir)
             ns = get_snapshot(nsim, 1)
             pc = CRB.read_particles_in_cuboid(
                 ns,
@@ -1165,7 +1083,6 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             )
             msim = GadgetSimulation(dir; name="Metals")
             @test CRB.get_config(msim).particle_config.rownames[:zs] == Tuple(elements)
-            @test CRB.get_config(msim).cache.metals_rownames
             mps = get_snapshot(msim, 0)
             zs = read_particles(mps, [:stars => [:zs]]; units=:sim)[:stars][:zs]
             @test zs isa GR.NamedRowArrays.NamedRowArray && collect(zs.rownames) == elements
@@ -1174,21 +1091,18 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                   Tuple(elements)
             @test only(row.rownames for row in particle_properties(mps) if row.prop == "Zs") ==
                   Tuple(elements)
-            # the config of a simulation in another directory does not take the names from the first one
+            # a simulation in another directory has its own config, which takes the names from its metals.dat
             otherdir = mktempdir()
             Logging.with_logger(Logging.NullLogger()) do
                 return write_mock_perfile_info_snapshot(otherdir)
             end
-            derived = GadgetReaderConfig(CRB.get_config(msim); name="Derived")
-            @test !haskey(derived.particle_config.rownames, :zs)
-            @test !derived.cache.metals_rownames
-            nosim = GadgetSimulation(derived, otherdir)
+            nosim = GadgetSimulation(otherdir; name="No metals")
             @test !haskey(CRB.get_config(nosim).particle_config.rownames, :zs)
             write(
                 joinpath(otherdir, "metals.dat"),
                 join(["$e 0.01" for e in [reverse(elements); :H]], "\n") * "\n",
             )
-            othersim = GadgetSimulation(GadgetReaderConfig(CRB.get_config(msim); name="Other"), otherdir)
+            othersim = GadgetSimulation(otherdir; name="Other")
             @test CRB.get_config(othersim).particle_config.rownames[:zs] == Tuple(reverse(elements))
             # the first config keeps its names
             @test CRB.get_config(msim).particle_config.rownames[:zs] == Tuple(elements)
@@ -1198,10 +1112,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             rsim = GadgetSimulation(dir; name="Rows", particle_config=pconfig)
             rzs = read_particles(get_snapshot(rsim, 0), [:stars => [:zs]])
             @test rzs[:stars][:zs].rownames[1] == :E1
-            @test !CRB.get_config(rsim).cache.metals_rownames
-            # a derived config keeps the names that the config was given
-            rderived = GadgetSimulation(GadgetReaderConfig(CRB.get_config(rsim); name="Rows 2"), otherdir)
-            @test CRB.get_config(rderived).particle_config.rownames[:zs][1] == :E1
+            @test CRB.get_config(rsim).particle_config.rownames[:zs][1] == :E1
             # the particle config that is passed to a config is not changed
             pcopy = GR.default_particle_config()
             GadgetSimulation(dir; name="Copy", particle_config=pcopy)
@@ -1223,8 +1134,38 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             failing = GadgetReaderConfig(; name="Failing")
             @test_throws ArgumentError GadgetSimulation(failing, dir)
             @test isnothing(failing.cache.dir)
+            @test isempty(failing.cache.snapshots) && isempty(failing.cache.headers)
+            @test isempty(failing.cache.infolines) && isempty(failing.cache.typeinfolines)
             rm(joinpath(dir, "metals.dat"))
             @test !haskey(CRB.get_config(GadgetSimulation(failing, dir)).particle_config.rownames, :zs)
+            # tasks that use the same config at the same time all see the names of the elements
+            write(joinpath(dir, "metals.dat"), join(["$e 0.01" for e in [elements; :H]], "\n") * "\n")
+            shared = GadgetReaderConfig(; name="Shared")
+            names = fetch.([Threads.@spawn(begin
+                GadgetSimulation(shared, dir)
+                get(shared.particle_config.rownames, :zs, nothing)
+            end) for _ in 1:8])
+            @test all(==(Tuple(elements)), names)
+            rm(joinpath(dir, "metals.dat"))
+            # only the last snapshot with particle files gives the number of values per particle of the block Zs
+            lastdir = mktempdir()
+            Logging.with_logger(Logging.NullLogger()) do
+                write_mock_perfile_info_snapshot(lastdir)
+                nozs = mktempdir()
+                write_mock_perfile_info_snapshot(nozs; files=([3, 2, 0, 0, 0, 0], [2, 2, 0, 0, 0, 0]))
+                mkpath(joinpath(lastdir, "snapdir_001"))
+                for f in readdir(joinpath(nozs, "snapdir_000"))
+                    cp(
+                        joinpath(nozs, "snapdir_000", f),
+                        joinpath(lastdir, "snapdir_001", replace(f, "000" => "001")),
+                    )
+                end
+                return nothing
+            end
+            write(joinpath(lastdir, "metals.dat"), "He 0.1\nH 0.7\n")
+            lastsim = GadgetSimulation(lastdir; name="Last")
+            @test [s.id for s in snapshots(lastsim)] == [0, 1]
+            @test !haskey(CRB.get_config(lastsim).particle_config.rownames, :zs)
             # files without the stars have empty values with the shape of the blocks of the stars
             @test size(read_particles(ps, [:stars => [:zs]]; files=[0, 1])[:stars][:zs]) == (11, 2)
             # each file is read with its own info block, also if a lower type is only in the second file
@@ -1411,8 +1352,8 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test length(infolines) == 4
             @test GR._infolines_format1(fs, CRB.get_config(fsim).format) === infolines
             @test_throws "the block RHO is not in the info lines" GR._get_infoline_index("RHO", infolines)
-            # a config from another config uses the info lines of its own snapshots
-            osim = GadgetSimulation(GadgetReaderConfig(CRB.get_config(fsim); name="Other"), CRB.get_dir(fsim))
+            # a config with the same format uses the info lines of its own snapshots
+            osim = GadgetSimulation(CRB.get_dir(fsim); name="Other", format=CRB.get_config(fsim).format)
             @test GR._infolines_format1(get_snapshot(osim, 0), CRB.get_config(osim).format) !== infolines
         end
 
@@ -1436,7 +1377,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test CRB.get_units(dm) == (; units=:physical, unitful=false)
 
             # a type without particles in the snapshot has no properties
-            config = GadgetReaderConfig(CRB.get_config(sim))
+            config = mock_config()
             add_particle_type!(config.particle_types, 4, :stars, 5)
             starsim = GadgetSimulation(config, MOCK.dir)
             spc = read_particles(get_snapshot(starsim, 1))
@@ -1449,7 +1390,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @testset "Blocks requested under several identifiers" begin
-            config = GadgetReaderConfig(CRB.get_config(sim))
+            config = mock_config()
             CRB.ConfigManager.add_identifier!(config.particle_config, "POS", :coordinates)
             CRB.ConfigManager.add_identifier!(config.particle_config, "MASS", :m)
             asim = GadgetSimulation(config, MOCK.dir)
@@ -1807,7 +1748,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @testset "Blocks requested under several identifiers" begin
-            config = GadgetReaderConfig(CRB.get_config(sim))
+            config = mock_config()
             CRB.ConfigManager.add_identifier!(config.halo_config, "GPOS", :GroupPos)
             as = get_snapshot(GadgetSimulation(config, MOCK.dir), 1)
             expected = read_halos(s, [:pos])[:pos]
@@ -1820,7 +1761,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
 
         @testset "Alternative block names" begin
             # the blocks of the config that the output does not have are read under their alternatives
-            config = GadgetReaderConfig(CRB.get_config(sim))
+            config = mock_config()
             add_property!(config.halo_config, "XCRI", (p -> 1e10 / p.h0, u"Msun"), :mxcri)
             add_property!(config.halo_config, "XSUB", (nothing, nothing), :xsub)
             add_property!(config.subhalo_config, "XMSB", (p -> 1e10 / p.h0, u"Msun"), :xmass)
@@ -2070,7 +2011,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test GR.clear_cache!(sim) === sim
             @test sprint(show, cache) == "GadgetCache()"
             for field in fieldnames(GR.GadgetCache)
-                field in (:dir, :parent, :metals_rownames) || @test isempty(getfield(cache, field))
+                field in (:dir, :binding, :bindlock) || @test isempty(getfield(cache, field))
             end
             @test @atomic(GR._first_indices(s).nknown) == MOCK_NSUBFILES
             @test get_tree(sim) !== tree
@@ -2128,21 +2069,13 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test get_tree(psim, pmanager; type=:poormanstree) === get_tree(psim)
             @test has_tree(sim, lmanager; type=:lhalotree)
             @test get_tree(sim, lmanager; type=:lhalotree) isa GR.LHaloMergerTree
-            @test_throws "the merger tree manager is a PoorMansTreeManager, which has no trees of type :lhalotree" has_tree(
-                sim,
-                pmanager;
-                type=:lhalotree,
-            )
+            @test !has_tree(sim, pmanager; type=:lhalotree)
             @test_throws "the merger tree manager is a PoorMansTreeManager, which has no trees of type :lhalotree" get_tree(
                 sim,
                 pmanager;
                 type=:lhalotree,
             )
-            @test_throws "the merger tree manager is a LHaloTreeManager, which has no trees of type :poormanstree" has_tree(
-                sim,
-                lmanager;
-                type=:poormanstree,
-            )
+            @test !has_tree(sim, lmanager; type=:poormanstree)
             @test_throws "the merger tree manager is a LHaloTreeManager, which has no trees of type :poormanstree" get_tree(
                 sim,
                 lmanager;
@@ -2153,7 +2086,13 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 lmanager;
                 type=:foo,
             )
-            @test_throws "has no trees of type :lhalotree" has_tree(psim; type=:lhalotree)
+            @test !has_tree(psim; type=:lhalotree)
+            @test_throws "has no trees of type :lhalotree" get_tree(psim; type=:lhalotree)
+            @test_throws "the tree type has to be nothing, :poormanstree, or :lhalotree, but is :foo" has_tree(
+                sim,
+                pmanager;
+                type=:foo,
+            )
             # the tree files are cached for new manager objects with the same directory
             msim = mock_simulation(MOCK.dir; auxdir=MOCK.pmtdir)
             t1 = get_tree(msim, GR.LHaloTreeManager(; tree_config=mock_tree_config()))

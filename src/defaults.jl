@@ -57,7 +57,8 @@ default_time_units() = (p -> 0.9777922216807892 / p.h0, u"Gyr")
 
 Returns the blocks of the subfind output of OpenGadget3 that are called differently depending on how it was
 compiled, as the names of the blocks in [`default_halo_config`](@ref) and their other names. With `SO_BAR_INFO`,
-the masses and radii `MTOP`, `RTOP`, `MMEA`, and `RMEA` are written as `MVIR`, `RVIR`, `M200`, and `R200`.
+the masses, radii, and velocity dispersions `MTOP`, `RTOP`, `DTOP`, `MMEA`, `RMEA`, and `DMEA` are written as
+`MVIR`, `RVIR`, `DVIR`, `M200`, `R200`, and `D200`.
 
 # Examples
 ```jldoctest
@@ -71,6 +72,8 @@ default_subfind_block_alternatives() = Dict{String,Vector{String}}(
     "RTOP" => ["RVIR"],
     "MMEA" => ["M200"],
     "RMEA" => ["R200"],
+    "DTOP" => ["DVIR"],
+    "DMEA" => ["D200"],
 )
 
 """
@@ -202,8 +205,11 @@ function default_particle_config(
     add_property!(c, "DETI", _NONE, :deti, :DelayTime, :DETI)
     # the metal mass fraction of the gas and stars
     add_property!(c, "Z", _NONE, :z, :Metallicity, :GFM_Metallicity, :metallicity, :Z)
-    # OpenGadget3 writes the physical field in Gauss; the comoving field is a^2 times the physical one
-    add_property!(c, "BFLD", (p -> 1 / (1 + p.z)^2, u"Gauss"), -2, :bfld, :MagneticField, :BFLD)
+    # OpenGadget3 writes the physical field in Gauss; the comoving field is a^2 times the physical one. In
+    # non-cosmological runs it leaves out the factor 1/h of the conversion that cosmological runs have, so that the
+    # written values are the field in Gauss divided by h.
+    bfld = is_cosmological ? (p -> 1 / (1 + p.z)^2, u"Gauss") : (p -> p.h0, u"Gauss")
+    add_property!(c, "BFLD", bfld, -2, :bfld, :MagneticField, :BFLD)
     # the Mach number of the shock the gas particle is in
     add_property!(c, "MACH", _NONE, :mach, :MachNumber, :Machnumber, :MACH)
     return c
@@ -213,7 +219,10 @@ end
     GadgetReader.default_halo_config(kind::Symbol=:cosmological)
 
 Returns the configuration of the blocks of the halos in the subfind output of OpenGadget3 for the kind of simulation,
-`:cosmological`, `:zoom`, or `:isolated`. The blocks are the same for all kinds.
+`:cosmological`, `:zoom`, or `:isolated`. The kind is only checked; the blocks are the same for all kinds.
+
+The velocity dispersions `DMEA`, `DCRI`, and `DTOP` are physical, like the velocities of the subhalos, and the units
+take this into account.
 
 The identifiers are named as the ones of [`default_particle_config`](@ref), with the names of the HDF5 output of
 OpenGadget3 and of Arepo where they exist.
@@ -236,8 +245,8 @@ function default_halo_config(kind::Symbol=:cosmological)
     add_property!(c, "GOFF", _NONE, :goff, :GroupOffset, :GOFF)
     add_property!(c, "MTOT", _MASS, :mtot, :GroupMass, :MTOT)
     add_property!(c, "GPOS", _POS, 1, :pos, :GroupPos, :GroupPosition, :Position, :GPOS)
-    # the blocks MTOP, RTOP, MMEA, and RMEA are called MVIR, RVIR, M200, and R200 in some outputs, see
-    # default_subfind_block_alternatives
+    # the blocks MTOP, RTOP, DTOP, MMEA, RMEA, and DMEA are called MVIR, RVIR, DVIR, M200, R200, and D200 in some
+    # outputs, see default_subfind_block_alternatives
     add_property!(
         c,
         "MTOP",

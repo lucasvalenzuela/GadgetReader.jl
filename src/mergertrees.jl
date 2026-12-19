@@ -6,8 +6,9 @@ the simulation.
 
 # Keyword arguments
 - `type=nothing`: the tree that is looked for, `nothing` for any tree, `:poormanstree`, or `:lhalotree`; the
-  [`LHaloTreeManager`](@ref) and [`PoorMansTreeManager`](@ref) have only trees of their own type, and
-  [`LHaloOrPoorMansTreeManager`](@ref) has both, for which `nothing` looks for the Poor Man's Tree first
+  [`LHaloTreeManager`](@ref) and [`PoorMansTreeManager`](@ref) have only trees of their own type, so for them a type
+  that is not their own gives `false`, and [`LHaloOrPoorMansTreeManager`](@ref) has both, for which `nothing` looks
+  for the Poor Man's Tree first
 
 # Examples
 ```jldoctest
@@ -76,10 +77,16 @@ function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloOrPoorMan
     end
 end
 
+# Whether `type` is `nothing` or the type of tree `own` of the manager; throws for a type that no manager has.
+function _tree_type_matches(own::Symbol, type)
+    isnothing(type) && return true
+    type in (:lhalotree, :poormanstree) || _throw_tree_type(type)
+    return type === own
+end
+
 # Throws unless `type` is `nothing` or the type of tree `own` of the manager.
 function _check_tree_type(manager::AbstractMergerTreeManager, own::Symbol, type)
-    (isnothing(type) || type === own) && return nothing
-    type in (:lhalotree, :poormanstree) || _throw_tree_type(type)
+    _tree_type_matches(own, type) && return nothing
     throw(
         ArgumentError(
             "the merger tree manager is a $(nameof(typeof(manager))), which has no trees of type $(repr(type))",

@@ -131,7 +131,7 @@ function _poormansdir(sim::GadgetSimulation, manager::PoorMansTreeManager)
 end
 
 function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::PoorMansTreeManager; type=nothing)
-    _check_tree_type(manager, :poormanstree, type)
+    _tree_type_matches(:poormanstree, type) || return false
     dir = _poormansdir(sim, manager)
     return !isnothing(dir) && isfile(joinpath(dir, "poormanstree"))
 end

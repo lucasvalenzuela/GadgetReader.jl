@@ -130,10 +130,3 @@ LHaloOrPoorMansTreeManager(;
     lhalotree_manager::LHaloTreeManager=LHaloTreeManager(),
     poormanstree_manager::PoorMansTreeManager=PoorMansTreeManager(),
 ) = LHaloOrPoorMansTreeManager(lhalotree_manager, poormanstree_manager)
-
-# The directories that the manager is given, which are not `nothing`.
-_dirs(::AbstractMergerTreeManager) = String[]
-_dirs(manager::LHaloTreeManager) = isnothing(manager.dir) ? String[] : [manager.dir]
-_dirs(manager::PoorMansTreeManager) = isnothing(manager.dir) ? String[] : [manager.dir]
-_dirs(manager::LHaloOrPoorMansTreeManager) =
-    [_dirs(manager.lhalotree_manager); _dirs(manager.poormanstree_manager)]

@@ -1,6 +1,5 @@
 """
     GadgetReaderConfig(; name, kind=:cosmological, kwargs...)
-    GadgetReaderConfig(config::GadgetReaderConfig; kwargs...)
 
 Config of a Gadget simulation: what the files hold and where they are.
 
@@ -10,17 +9,9 @@ has the particle types `:disk` and `:bulge` and is neither periodic nor cosmolog
 their coordinates at the center of the box. The kind also sets the row names of the masses of the subhalos by particle
 type, the names of the Gadget types 0 to 5, see [`default_subhalo_config`](@ref).
 
-The second method returns a config with the fields of `config` except for those given as keyword arguments. It has
-copies of the particle types, the property configs, and the subfind block alternatives, the same format and managers,
-and its own empty cache. The copy of the particle config does not have the row names of `Zs` that the first
-simulation of `config` took from `metals.dat`. With a new `halo_config` or `subhalo_config`, the subfind block alternatives are the ones of
-`config` for the blocks that the new configs have, and the default ones for their other blocks, unless they are given
-too. The directory `auxdir` and the directories of the merger tree managers are taken over, so a simulation in
-another directory than the one of the simulation that `config` was first used for has to give its own directories
-if the ones of `config` are inside the first directory. A new `is_cosmological` replaces the identifier `:a_form`
-of the formation times in the copied particle config with `:t_form`, or the reverse, and gives them the default units,
-and a new `time_units` gives them the new units if they have the units of `config.time_units`. The kind of
-simulation sets only the defaults of a new config, so it cannot be given to the second method.
+A config belongs to one simulation: it holds the objects read from the files of the simulation, and a simulation
+in another directory needs its own config, which is created with `GadgetReaderConfig(; ...)`, or with
+`GadgetSimulation(dir; kwargs...)`. There is no way to create a config from another config.
 
 # Keyword arguments
 - `name`: name of the simulation
@@ -33,14 +24,14 @@ simulation sets only the defaults of a new config, so it cannot be given to the 
 - `format::AbstractGadgetFormat=GadgetFormat2()`: the format of the files, [`GadgetFormat1`](@ref) or
   [`GadgetFormat2`](@ref)
 - `particle_types::ParticleTypeConfig{Int}=default_particle_types(kind)`: the particle types, whose indices have to
-  be their Gadget types plus one; see [`default_particle_types`](@ref)
+  be their Gadget types plus one; the config holds a copy; see [`default_particle_types`](@ref)
 - `particle_config::PropertyConfig{String}=default_particle_config(kind; is_cosmological, time_units)`: the blocks of
-  the particles, which have to include the positions `:pos`, whose units are also the ones of the box; see
-  [`default_particle_config`](@ref)
-- `halo_config::PropertyConfig{String}=default_halo_config(kind)`: the blocks of the halos in the subfind output, see
-  [`default_halo_config`](@ref)
+  the particles, which have to include the positions `:pos`, whose units are also the ones of the box; the config holds
+  a copy; see [`default_particle_config`](@ref)
+- `halo_config::PropertyConfig{String}=default_halo_config(kind)`: the blocks of the halos in the subfind output; the
+  config holds a copy; see [`default_halo_config`](@ref)
 - `subhalo_config::PropertyConfig{String}=default_subhalo_config(kind)`: the blocks of the subhalos in the subfind
-  output, see [`default_subhalo_config`](@ref)
+  output; the config holds a copy; see [`default_subhalo_config`](@ref)
 - `subfind_block_alternatives::Dict{String,Vector{String}}`: other names of blocks of the halo and subhalo configs; a
   block that the subfind output does not have is read under the first of its other names that the output has. The
   blocks have to be blocks of the halo or subhalo config or of [`default_subfind_block_alternatives`](@ref), and the
@@ -59,7 +50,10 @@ simulation sets only the defaults of a new config, so it cannot be given to the 
   for.
 
 The config has these keyword arguments as fields, except for `kind`, and its field `cache` holds the objects read
-from the files of the simulation. A config belongs to the directory of the first simulation that uses it.
+from the files of the simulation. A config belongs to the directory of the first simulation that uses it, and
+the config holds copies of the `particle_types` and the configs that it is given. They are the objects to change
+after its creation, e.g., with ConfigManager: `config.particle_config`, `config.halo_config`,
+`config.subhalo_config`, and `config.particle_types`, or `CosmoReaderBase.get_config(sim).particle_config`.
 
 # Examples
 ```jldoctest
@@ -68,7 +62,7 @@ julia> config = GadgetReaderConfig(; name="Zoom", kind=:zoom);
 julia> config.centered, config.particle_types[:bound1]
 (true, 2)
 
-julia> GadgetReaderConfig(config; name="Zoom 2").centered
+julia> GadgetReaderConfig(; name="Zoom 2", kind=:zoom).centered
 true
 ```
 """
@@ -150,10 +144,10 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
             centered,
             is_cosmological,
             format,
-            particle_types,
+            copy(particle_types),
             copy(particle_config),
-            halo_config,
-            subhalo_config,
+            copy(halo_config),
+            copy(subhalo_config),
             subfind_block_alternatives,
             time_units,
             snapshot_manager,
@@ -162,71 +156,6 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
             GadgetCache(),
         )
     end
-end
-
-function GadgetReaderConfig(config::GadgetReaderConfig; kwargs...)
-    haskey(kwargs, :kind) && throw(
-        ArgumentError(
-            "the kind of simulation sets the defaults of a new config, but the config is created from another one; " *
-            "pass the keyword arguments that differ from it",
-        ),
-    )
-    # the alternatives belong to the blocks of the halo and subhalo configs: with new configs, the alternatives of the
-    # blocks that they have are kept, and the blocks without alternatives get the default ones
-    halo_config = get(kwargs, :halo_config, config.halo_config)
-    subhalo_config = get(kwargs, :subhalo_config, config.subhalo_config)
-    kept = Dict(
-        block => copy(alternatives) for (block, alternatives) in
-        _config_blocks(config.subfind_block_alternatives, halo_config, subhalo_config)
-    )
-    newconfigs = haskey(kwargs, :halo_config) || haskey(kwargs, :subhalo_config)
-    alternatives =
-        newconfigs ?
-        merge(_config_blocks(default_subfind_block_alternatives(), halo_config, subhalo_config), kept) : kept
-    # the formation times of the copied particle config follow a new `is_cosmological`, and the ones that have the
-    # time units get new ones
-    particle_config = copy(config.particle_config)
-    # the names of the elements of the metals belong to the directory that they were read in
-    if @atomic(config.cache.metals_rownames) && !haskey(kwargs, :particle_config)
-        ConfigManager.set_rownames!(particle_config, "Zs", nothing)
-    end
-    if !haskey(kwargs, :particle_config) && hasname(particle_config, "AGE")
-        is_cosmological = get(kwargs, :is_cosmological, config.is_cosmological)
-        time_units = get(kwargs, :time_units, config.time_units)
-        _check_time_units(time_units)
-        age = propertyidentifier(particle_config, "AGE")
-        if is_cosmological != config.is_cosmological
-            default = default_particle_config(; is_cosmological, time_units)
-            units = default.units[propertyidentifier(default, "AGE")]
-            # the scale factor and time identifiers are exchanged, the others are kept
-            swap(identifier) =
-                identifier === :a_form ? :t_form : identifier === :t_form ? :a_form : identifier
-            identifiers = propertyidentifiers(particle_config, "AGE")
-            ConfigManager.delete!(particle_config, age)
-            add_property!(particle_config, "AGE", units, swap(age), unique!(swap.(identifiers))...)
-        elseif haskey(kwargs, :time_units) && particle_config.units[age] == config.time_units
-            ConfigManager.set_units!(particle_config, "AGE", time_units)
-        end
-    end
-    derived = GadgetReaderConfig(;
-        config.name,
-        config.isperiodic,
-        config.centered,
-        config.is_cosmological,
-        config.format,
-        particle_types=copy(config.particle_types),
-        particle_config,
-        halo_config=copy(config.halo_config),
-        subhalo_config=copy(config.subhalo_config),
-        subfind_block_alternatives=alternatives,
-        config.time_units,
-        config.snapshot_manager,
-        config.mergertree_manager,
-        config.auxdir,
-        kwargs...,
-    )
-    derived.cache.parent = config.cache
-    return derived
 end
 
 # The path as a `String`, which any path that converts to a `String` gives, or `nothing`.

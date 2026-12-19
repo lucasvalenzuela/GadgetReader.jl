@@ -7,7 +7,8 @@ has to exist. The second method creates the config with the keyword arguments of
 
 If the particle config has no row names for the block `Zs` and the directory has a file `metals.dat`, the first
 simulation with a config sets the names of the elements in it as the row names of `Zs`, see
-[Reading particles](@ref).
+[Reading particles](@ref). A `metals.dat` that does not match the block `Zs` of the last snapshot with particle files
+throws when the simulation is created; giving row names for `Zs` in the particle config avoids reading the file.
 
 The simulation holds the directory as an absolute path without symbolic links, a `String`, so `dir` can be any path
 that converts to a `String`, such as the paths of FilePathsBase. A relative path is relative to the current working
@@ -38,50 +39,10 @@ function GadgetSimulation(config::GadgetReaderConfig, dir)
     isdir(path) || throw(ArgumentError("the directory of the simulation, $path, does not exist"))
     # symbolic links are resolved, so that a directory reached through a link is the same simulation
     dir = realpath(path)
-    _check_parent_dirs(config, dir)
     sim = invoke(GadgetSimulation, Tuple{Any,Any}, config, dir)
     # the config belongs to the directory of its first simulation, which is checked when the simulation is created
     _cache(sim)
     return sim
-end
-
-# A config that is created from another config has its `auxdir` and the directories of its merger tree managers. They
-# cannot be inside the directory of a simulation of the configs that it was created from if its simulation is in another
-# directory, since the simulation would read the files of the other one.
-function _check_parent_dirs(config::GadgetReaderConfig, dir)
-    dirs = Tuple{String,String,String}[]
-    isnothing(config.auxdir) || push!(dirs, ("auxdir", "the auxdir", config.auxdir))
-    for d in _dirs(config.mergertree_manager)
-        push!(dirs, ("the merger tree directory", "a merger tree directory", d))
-    end
-    isempty(dirs) && return nothing
-    parent = config.cache.parent
-    while !isnothing(parent)
-        parentdir = @atomic parent.dir
-        if !isnothing(parentdir) && parentdir != dir
-            for (what, give, d) in dirs
-                _inside(_realpath_or_path(d), parentdir) && throw(
-                    ArgumentError(
-                        "$what $d is in the directory $parentdir of the simulation of the config that this " *
-                        "config was created from; give $give of this simulation",
-                    ),
-                )
-            end
-        end
-        parent = parent.parent
-    end
-    return nothing
-end
-
-# Whether the path is the directory `dir` or inside it.
-_inside(path, dir) = path == dir || startswith(path, dir * "/")
-
-# The path with the symbolic links of its existing part resolved.
-function _realpath_or_path(path)
-    ispath(path) && return realpath(path)
-    parent = dirname(path)
-    parent == path && return path
-    return joinpath(_realpath_or_path(parent), basename(path))
 end
 
 CosmoReaderBase.CosmoSimulation(config::GadgetReaderConfig, dir) = GadgetSimulation(config, dir)
@@ -200,26 +161,38 @@ end
     return cache
 end
 
-# Binds the cache to the directory of the simulation if no simulation has done so, which then sets the row names of the
-# block Zs. The binding is undone if setting them throws, so that the next simulation with the config throws as well.
+# Binds the cache to the directory of the simulation if no simulation has done so, which sets the row names of the block
+# Zs first. Tasks that bind at the same time wait for the lock, so that no task sees the directory before the names are
+# set. The task that holds the lock reads files through the cache and gets the directory it binds. If setting the names
+# throws, the objects read meanwhile are removed from the cache and the cache stays unbound, so that the next
+# simulation with the config throws as well.
 @noinline function _bind_cache!(cache::GadgetCache, sim::GadgetSimulation)
-    old, _ = @atomicreplace :acquire_release :acquire cache.dir nothing => sim.dir
-    isnothing(old) || return old
-    try
-        _set_metals_rownames!(sim)
-    catch
-        @atomic :release cache.dir = nothing
-        rethrow()
+    binding = @atomic :acquire cache.binding
+    !isnothing(binding) && binding[1] === current_task() && return binding[2]
+    @lock cache.bindlock begin
+        dir = @atomic :acquire cache.dir
+        isnothing(dir) || return dir
+        @atomic :release cache.binding = (current_task(), sim.dir)
+        try
+            _set_metals_rownames!(sim)
+        catch
+            _clear!(cache)
+            rethrow()
+        finally
+            @atomic :release cache.binding = nothing
+        end
+        @atomic :release cache.dir = sim.dir
+        return sim.dir
     end
-    return sim.dir
 end
 
 const _METALS_HINT = "; to read the block Zs without metals.dat, give its row names in the particle config"
 
 # Gives the block Zs of the particle config of the simulation the names of the elements in the file `metals.dat` in the
-# directory of the simulation, which OpenGadget3 reads when it starts: the block has the masses of the elements of its
-# first lines, one per line, and the last element, hydrogen, is not in the block. Further lines are not read. The config
-# is left as it is if it has row names for Zs, if there is no `metals.dat`, or if no snapshot has the block.
+# directory of the simulation. OpenGadget3 reads as many lines of the file as it has elements, one element per line;
+# the block has the masses of all elements but the last one, hydrogen, so its values are named by the first lines, and
+# further lines are not read. The config is left as it is if it has row names for Zs, if there is no `metals.dat`, or
+# if the last snapshot with particle files has no block Zs.
 function _set_metals_rownames!(sim::GadgetSimulation)
     config = CosmoReaderBase.get_config(sim)
     pconfig = config.particle_config
@@ -249,23 +222,20 @@ function _set_metals_rownames!(sim::GadgetSimulation)
         ),
     )
     ConfigManager.set_rownames!(pconfig, "Zs", Tuple(elements))
-    @atomic :release config.cache.metals_rownames = true
     return nothing
 end
 
-# The number of values per particle of the block Zs in the first snapshot with particle files whose info lines have the
-# block for a type with particles, or `nothing` if there is none.
+# The number of values per particle of the block Zs in the last snapshot with particle files, in the info lines of the
+# first type with particles that has the block, or `nothing` if there is none.
 function _zs_values_per_particle(sim::GadgetSimulation)
+    s = _first_snapshot_with_files(sim, Iterators.reverse(_snapshot_ids(sim)), true, false)
+    isnothing(s) && return nothing
     format = CosmoReaderBase.get_config(sim).format
-    for id in _snapshot_ids(sim)
-        s = _snapshot(sim, id)
-        has_snapdata(s) || continue
-        h = read_header(s)
-        for t in 0:5
-            get_total_particles(h, t) > 0 || continue
-            for info in _type_infolines(s, format, t)
-                info.block_name == "Zs" && isone(info.is_present[t + 1]) && return Int(info.n_dim)
-            end
+    h = read_header(s)
+    for t in 0:5
+        get_total_particles(h, t) > 0 || continue
+        for info in _type_infolines(s, format, t)
+            info.block_name == "Zs" && isone(info.is_present[t + 1]) && return Int(info.n_dim)
         end
     end
     return nothing
@@ -274,7 +244,7 @@ end
 @noinline _throw_cache_dir(dir, sim) = throw(
     ArgumentError(
         "the config of the simulation in $(sim.dir) belongs to the simulation in $dir; create a new config for " *
-        "this simulation, e.g., with GadgetReaderConfig(config)",
+        "this simulation with GadgetReaderConfig(; ...), or use GadgetSimulation(dir; kwargs...)",
     ),
 )
 

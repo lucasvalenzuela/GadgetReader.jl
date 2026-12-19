@@ -85,16 +85,17 @@ Base.empty!(c::CacheDict{K,V}) where {K,V} = (@lock c.lock @atomic :release c.en
 # The objects of a simulation that are read once and kept in memory: snapshots, headers, the info lines of the particle
 # files of each snapshot (in Gadget format 1 the default ones, in format 2 those of the first file and of the first file
 # with particles of each type), the info blocks and first indices of the subfind files, the files of first indices, unit
-# conversion parameters, merger trees, and the files of the Poor Man's Tree. Each `GadgetReaderConfig` creates its own
-# cache, which belongs to the first simulation directory that uses it. `metals_rownames` records that the row names of
-# the block Zs in the particle config are the ones that the first simulation took from `metals.dat`. The cache of a
-# config that is created from another config has the cache of that config as its `parent`. Several tasks can use the
-# cache at the same time: each object is read by the first task that needs it, and objects of different keys are read
-# in parallel.
+# conversion parameters, merger trees, and the files of the Poor Man's Tree. Several tasks can use the cache at the same
+# time: each object is read by the first task that needs it, and objects of different keys are read in parallel.
+#
+# Each `GadgetReaderConfig` creates its own cache, which belongs to the first simulation directory that uses it: `dir`
+# is that directory, and `bindlock` is held while a simulation binds the cache and sets the row names of the block Zs,
+# so that `dir` is not visible to other tasks before the names are set. `binding` is the task that holds
+# the lock and the directory that it binds.
 mutable struct GadgetCache
     @atomic dir::Union{Nothing,String}
-    @atomic metals_rownames::Bool
-    parent::Union{Nothing,GadgetCache}
+    @atomic binding::Union{Nothing,Tuple{Task,String}}
+    const bindlock::ReentrantLock
     const snapshots::CacheDict{Int,Any}
     const headers::CacheDict{String,SnapshotHeader}
     const infolines::CacheDict{Int,Vector{InfoLine}}
@@ -111,8 +112,8 @@ end
 
 GadgetCache() = GadgetCache(
     nothing,
-    false,
     nothing,
+    ReentrantLock(),
     CacheDict{Int,Any}(),
     CacheDict{String,SnapshotHeader}(),
     CacheDict{Int,Vector{InfoLine}}(),

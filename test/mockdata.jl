@@ -684,20 +684,27 @@ function mock_tree_config()
 end
 
 """
-    mock_simulation(dir; auxdir=nothing, trees=:both, name="Mock", cosmological=true, centered=false,
-                    format=GadgetFormat2(), snapshot_manager=SnapshotManager())
+    mock_simulation(dir; kwargs...)
 
-The simulation of the mock data in `dir`. `trees` chooses the merger tree manager: `:both` for the manager of the
+The simulation of the mock data in `dir`, with the config `mock_config(; kwargs...)`.
+"""
+mock_simulation(dir; kwargs...) = GadgetSimulation(mock_config(; kwargs...), dir)
+
+"""
+    mock_config(; auxdir=nothing, trees=:both, name="Mock", cosmological=true, centered=false, isperiodic=true,
+                format=GadgetFormat2(), snapshot_manager=SnapshotManager())
+
+The config of the mock data. `trees` chooses the merger tree manager: `:both` for the manager of the
 L-HaloTree and the Poor Man's Tree (which uses the Poor Man's Tree if `auxdir` holds one), `:lhalotree`,
 `:poormanstree`, or a manager.
 """
-function mock_simulation(
-    dir;
+function mock_config(;
     auxdir=nothing,
     trees=:both,
     name="Mock",
     cosmological=true,
     centered=false,
+    isperiodic=true,
     format=GadgetFormat2(),
     snapshot_manager=GadgetReader.SnapshotManager(),
 )
@@ -739,9 +746,10 @@ function mock_simulation(
         throw(ArgumentError("unknown tree manager $(repr(trees))"))
     end
 
-    config = GadgetReaderConfig(;
+    return GadgetReaderConfig(;
         name,
         centered,
+        isperiodic,
         is_cosmological=cosmological,
         format,
         particle_types=pt,
@@ -753,5 +761,4 @@ function mock_simulation(
         mergertree_manager,
         auxdir,
     )
-    return GadgetSimulation(config, dir)
 end

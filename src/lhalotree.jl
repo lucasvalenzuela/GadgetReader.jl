@@ -147,7 +147,7 @@ end
 _tree_files(dir) = filter(contains(r"^trees_\d+\.\d+$"), readdir(dir)::Vector{String})
 
 function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloTreeManager; type=nothing)
-    _check_tree_type(manager, :lhalotree, type)
+    _tree_type_matches(:lhalotree, type) || return false
     dir = _treedir(sim, manager)
     return !isnothing(dir) && !isempty(_tree_files(dir))
 end
