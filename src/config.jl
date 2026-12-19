@@ -12,7 +12,8 @@ type, the names of the Gadget types 0 to 5, see [`default_subhalo_config`](@ref)
 
 The second method returns a config with the fields of `config` except for those given as keyword arguments. It has
 copies of the particle types, the property configs, and the subfind block alternatives, the same format and managers,
-and its own empty cache. With a new `halo_config` or `subhalo_config`, the subfind block alternatives are the ones of
+and its own empty cache. The copy of the particle config does not have the row names of `Zs` that the first
+simulation of `config` took from `metals.dat`. With a new `halo_config` or `subhalo_config`, the subfind block alternatives are the ones of
 `config` for the blocks that the new configs have, and the default ones for their other blocks, unless they are given
 too. The directory `auxdir` and the directories of the merger tree managers are taken over, so a simulation in
 another directory than the one of the simulation that `config` was first used for has to give its own directories
@@ -150,7 +151,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
             is_cosmological,
             format,
             particle_types,
-            particle_config,
+            copy(particle_config),
             halo_config,
             subhalo_config,
             subfind_block_alternatives,
@@ -185,6 +186,10 @@ function GadgetReaderConfig(config::GadgetReaderConfig; kwargs...)
     # the formation times of the copied particle config follow a new `is_cosmological`, and the ones that have the
     # time units get new ones
     particle_config = copy(config.particle_config)
+    # the names of the elements of the metals belong to the directory that they were read in
+    if @atomic(config.cache.metals_rownames) && !haskey(kwargs, :particle_config)
+        ConfigManager.set_rownames!(particle_config, "Zs", nothing)
+    end
     if !haskey(kwargs, :particle_config) && hasname(particle_config, "AGE")
         is_cosmological = get(kwargs, :is_cosmological, config.is_cosmological)
         time_units = get(kwargs, :time_units, config.time_units)

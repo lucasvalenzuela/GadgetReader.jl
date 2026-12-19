@@ -1154,32 +1154,77 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             box = boxlengths(ps; units=:sim)
             pc = CRB.read_particles_in_cuboid(ps, [:stars => [:id]], zero(box), box; units=:sim)
             @test sort(pc[:stars][:id]) == [205, 206]
-            # the names of the elements of the metals are the ones of metals.dat, without the last one, hydrogen
+            # the names of the elements of the metals are the ones of metals.dat, without the last one, hydrogen, and are
+            # set in the particle config when the simulation is created
             @test !(read_particles(ps, [:stars => [:zs]])[:stars][:zs] isa GR.NamedRowArrays.NamedRowArray)
+            @test !haskey(CRB.get_config(CRB.get_simulation(ps)).particle_config.rownames, :zs)
             elements = [:He, :C, :Ca, :O, :N, :Ne, :Mg, :S, :Si, :Fe, :Ej]
             write(
                 joinpath(dir, "metals.dat"),
                 join(["$e 0.01" for e in [elements; :H]], "\n") * "\n\nfurther text\n",
             )
-            mps = get_snapshot(GadgetSimulation(dir; name="Metals"), 0)
+            msim = GadgetSimulation(dir; name="Metals")
+            @test CRB.get_config(msim).particle_config.rownames[:zs] == Tuple(elements)
+            @test CRB.get_config(msim).cache.metals_rownames
+            mps = get_snapshot(msim, 0)
             zs = read_particles(mps, [:stars => [:zs]]; units=:sim)[:stars][:zs]
             @test zs isa GR.NamedRowArrays.NamedRowArray && collect(zs.rownames) == elements
             @test zs[:Fe, :] == ones(2)
+            @test only(row.rownames for row in particle_properties(msim) if row.prop == "Zs") ==
+                  Tuple(elements)
+            @test only(row.rownames for row in particle_properties(mps) if row.prop == "Zs") ==
+                  Tuple(elements)
+            # the config of a simulation in another directory does not take the names from the first one
+            otherdir = mktempdir()
+            Logging.with_logger(Logging.NullLogger()) do
+                return write_mock_perfile_info_snapshot(otherdir)
+            end
+            derived = GadgetReaderConfig(CRB.get_config(msim); name="Derived")
+            @test !haskey(derived.particle_config.rownames, :zs)
+            @test !derived.cache.metals_rownames
+            nosim = GadgetSimulation(derived, otherdir)
+            @test !haskey(CRB.get_config(nosim).particle_config.rownames, :zs)
+            write(
+                joinpath(otherdir, "metals.dat"),
+                join(["$e 0.01" for e in [reverse(elements); :H]], "\n") * "\n",
+            )
+            othersim = GadgetSimulation(GadgetReaderConfig(CRB.get_config(msim); name="Other"), otherdir)
+            @test CRB.get_config(othersim).particle_config.rownames[:zs] == Tuple(reverse(elements))
+            # the first config keeps its names
+            @test CRB.get_config(msim).particle_config.rownames[:zs] == Tuple(elements)
             # the row names of the config are taken instead
             pconfig = GR.default_particle_config()
             CRB.ConfigManager.set_rownames!(pconfig, "Zs", Tuple(Symbol.("E", 1:11)))
-            rzs = read_particles(
-                get_snapshot(GadgetSimulation(dir; name="Rows", particle_config=pconfig), 0),
-                [:stars => [:zs]],
-            )
+            rsim = GadgetSimulation(dir; name="Rows", particle_config=pconfig)
+            rzs = read_particles(get_snapshot(rsim, 0), [:stars => [:zs]])
             @test rzs[:stars][:zs].rownames[1] == :E1
+            @test !CRB.get_config(rsim).cache.metals_rownames
+            # a derived config keeps the names that the config was given
+            rderived = GadgetSimulation(GadgetReaderConfig(CRB.get_config(rsim); name="Rows 2"), otherdir)
+            @test CRB.get_config(rderived).particle_config.rownames[:zs][1] == :E1
+            # the particle config that is passed to a config is not changed
+            pcopy = GR.default_particle_config()
+            GadgetSimulation(dir; name="Copy", particle_config=pcopy)
+            @test !haskey(pcopy.rownames, :zs)
             # metals.dat has to have the elements of the block
             write(joinpath(dir, "metals.dat"), "He 0.1\nH 0.7\n")
-            @test_throws "has 2 lines, but the block Zs has 11 values per particle; to read the block Zs without metals.dat, give its row names in the particle config" read_particles(
-                get_snapshot(GadgetSimulation(dir; name="Few metals"), 0),
-                [:stars => [:zs]],
+            @test_throws "has 2 lines, but the block Zs has 11 values per particle; to read the block Zs without metals.dat, give its row names in the particle config" GadgetSimulation(
+                dir;
+                name="Few metals",
             )
+            write(joinpath(dir, "metals.dat"), join(["He 0.1"; fill("1 0.1", 11)], "\n"))
+            @test_throws "line 2 of metals.dat does not start with the name of an element" GadgetSimulation(
+                dir;
+                name="No element",
+            )
+            write(joinpath(dir, "metals.dat"), join(fill("He 0.1", 12), "\n"))
+            @test_throws "the same element more than once" GadgetSimulation(dir; name="Same element")
+            # a config whose simulation could not be created can be used again once the file is right
+            failing = GadgetReaderConfig(; name="Failing")
+            @test_throws ArgumentError GadgetSimulation(failing, dir)
+            @test isnothing(failing.cache.dir)
             rm(joinpath(dir, "metals.dat"))
+            @test !haskey(CRB.get_config(GadgetSimulation(failing, dir)).particle_config.rownames, :zs)
             # files without the stars have empty values with the shape of the blocks of the stars
             @test size(read_particles(ps, [:stars => [:zs]]; files=[0, 1])[:stars][:zs]) == (11, 2)
             # each file is read with its own info block, also if a lower type is only in the second file
@@ -2025,7 +2070,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test GR.clear_cache!(sim) === sim
             @test sprint(show, cache) == "GadgetCache()"
             for field in fieldnames(GR.GadgetCache)
-                field in (:dir, :parent) || @test isempty(getfield(cache, field))
+                field in (:dir, :parent, :metals_rownames) || @test isempty(getfield(cache, field))
             end
             @test @atomic(GR._first_indices(s).nknown) == MOCK_NSUBFILES
             @test get_tree(sim) !== tree

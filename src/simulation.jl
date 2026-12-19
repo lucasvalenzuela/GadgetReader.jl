@@ -5,6 +5,10 @@
 A Gadget simulation, a [`CosmoSimulation`](@extref CosmoReaderBase.CosmoSimulation), in the directory `dir`, which
 has to exist. The second method creates the config with the keyword arguments of [`GadgetReaderConfig`](@ref).
 
+If the particle config has no row names for the block `Zs` and the directory has a file `metals.dat`, the first
+simulation with a config sets the names of the elements in it as the row names of `Zs`, see
+[Reading particles](@ref).
+
 The simulation holds the directory as an absolute path without symbolic links, a `String`, so `dir` can be any path
 that converts to a `String`, such as the paths of FilePathsBase. A relative path is relative to the current working
 directory.
@@ -196,9 +200,75 @@ end
     return cache
 end
 
+# Binds the cache to the directory of the simulation if no simulation has done so, which then sets the row names of the
+# block Zs. The binding is undone if setting them throws, so that the next simulation with the config throws as well.
 @noinline function _bind_cache!(cache::GadgetCache, sim::GadgetSimulation)
     old, _ = @atomicreplace :acquire_release :acquire cache.dir nothing => sim.dir
-    return something(old, sim.dir)
+    isnothing(old) || return old
+    try
+        _set_metals_rownames!(sim)
+    catch
+        @atomic :release cache.dir = nothing
+        rethrow()
+    end
+    return sim.dir
+end
+
+const _METALS_HINT = "; to read the block Zs without metals.dat, give its row names in the particle config"
+
+# Gives the block Zs of the particle config of the simulation the names of the elements in the file `metals.dat` in the
+# directory of the simulation, which OpenGadget3 reads when it starts: the block has the masses of the elements of its
+# first lines, one per line, and the last element, hydrogen, is not in the block. Further lines are not read. The config
+# is left as it is if it has row names for Zs, if there is no `metals.dat`, or if no snapshot has the block.
+function _set_metals_rownames!(sim::GadgetSimulation)
+    config = CosmoReaderBase.get_config(sim)
+    pconfig = config.particle_config
+    hasname(pconfig, "Zs") || return nothing
+    haskey(pconfig.rownames, propertyidentifier(pconfig, "Zs")) && return nothing
+    file = joinpath(sim.dir, "metals.dat")
+    isfile(file) || return nothing
+    n = _zs_values_per_particle(sim)
+    isnothing(n) && return nothing
+    lines = readlines(file)
+    length(lines) >= n || throw(
+        ArgumentError(
+            "metals.dat in the directory of the simulation has $(length(lines)) lines, but the block Zs has $n " *
+            "values per particle$_METALS_HINT",
+        ),
+    )
+    elements = map(1:n) do i
+        m = match(r"^\s*([A-Za-z]+)", lines[i])
+        isnothing(m) && throw(
+            ArgumentError("line $i of metals.dat does not start with the name of an element$_METALS_HINT"),
+        )
+        return Symbol(m.captures[1])
+    end
+    allunique(elements) || throw(
+        ArgumentError(
+            "metals.dat has the same element more than once among the elements of the block Zs$_METALS_HINT",
+        ),
+    )
+    ConfigManager.set_rownames!(pconfig, "Zs", Tuple(elements))
+    @atomic :release config.cache.metals_rownames = true
+    return nothing
+end
+
+# The number of values per particle of the block Zs in the first snapshot with particle files whose info lines have the
+# block for a type with particles, or `nothing` if there is none.
+function _zs_values_per_particle(sim::GadgetSimulation)
+    format = CosmoReaderBase.get_config(sim).format
+    for id in _snapshot_ids(sim)
+        s = _snapshot(sim, id)
+        has_snapdata(s) || continue
+        h = read_header(s)
+        for t in 0:5
+            get_total_particles(h, t) > 0 || continue
+            for info in _type_infolines(s, format, t)
+                info.block_name == "Zs" && isone(info.is_present[t + 1]) && return Int(info.n_dim)
+            end
+        end
+    end
+    return nothing
 end
 
 @noinline _throw_cache_dir(dir, sim) = throw(

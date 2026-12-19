@@ -85,13 +85,15 @@ Base.empty!(c::CacheDict{K,V}) where {K,V} = (@lock c.lock @atomic :release c.en
 # The objects of a simulation that are read once and kept in memory: snapshots, headers, the info lines of the particle
 # files of each snapshot (in Gadget format 1 the default ones, in format 2 those of the first file and of the first file
 # with particles of each type), the info blocks and first indices of the subfind files, the files of first indices, unit
-# conversion parameters, merger trees, the files of the Poor Man's Tree, and the lines of the file of the elements of
-# the metals. Each `GadgetReaderConfig` creates its own cache, which belongs to the first simulation directory that uses
-# it. The cache of a config that is created from another config has the cache of that config as its `parent`. Several
-# tasks can use the cache at the same time: each object is read by the first task that needs it, and objects of
-# different keys are read in parallel.
+# conversion parameters, merger trees, and the files of the Poor Man's Tree. Each `GadgetReaderConfig` creates its own
+# cache, which belongs to the first simulation directory that uses it. `metals_rownames` records that the row names of
+# the block Zs in the particle config are the ones that the first simulation took from `metals.dat`. The cache of a
+# config that is created from another config has the cache of that config as its `parent`. Several tasks can use the
+# cache at the same time: each object is read by the first task that needs it, and objects of different keys are read
+# in parallel.
 mutable struct GadgetCache
     @atomic dir::Union{Nothing,String}
+    @atomic metals_rownames::Bool
     parent::Union{Nothing,GadgetCache}
     const snapshots::CacheDict{Int,Any}
     const headers::CacheDict{String,SnapshotHeader}
@@ -105,11 +107,11 @@ mutable struct GadgetCache
     const snapparams::CacheDict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}
     const trees::CacheDict{Tuple{Symbol,Any},Any}
     const poormanstreefiles::CacheDict{String,Vector{Int32}}
-    const metals::CacheDict{Nothing,Union{Nothing,Vector{String}}}
 end
 
 GadgetCache() = GadgetCache(
     nothing,
+    false,
     nothing,
     CacheDict{Int,Any}(),
     CacheDict{String,SnapshotHeader}(),
@@ -123,7 +125,6 @@ GadgetCache() = GadgetCache(
     CacheDict{Int,CosmoReaderBase.SnapParams{Float64,Float64}}(),
     CacheDict{Tuple{Symbol,Any},Any}(),
     CacheDict{String,Vector{Int32}}(),
-    CacheDict{Nothing,Union{Nothing,Vector{String}}}(),
 )
 
 Base.show(io::IO, ::GadgetCache) = print(io, "GadgetCache()")

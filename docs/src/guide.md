@@ -249,10 +249,13 @@ The properties with several values per particle that have row names are
 [`NamedRowArray`](@extref NamedRowArrays.NamedRowArray)s whose rows are selected by their names. The masses of the
 elements `:zs` have the names of the elements in the file `metals.dat` in the directory of the simulation, which
 OpenGadget3 reads when it starts: the elements of its first lines, one per line, as many as the block `Zs` has values
-per particle; the next element, hydrogen, is not in the block, and further lines are not read. Without the file, the
-masses have no row names, unless they are set with `ConfigManager.set_rownames!` as in
-[Adapting the config](@ref), which takes precedence over the file. So the masses of the metals are a `NamedRowArray`
-for simulations with `metals.dat` or row names in the config, and a `Matrix` otherwise.
+per particle; the next element, hydrogen, is not in the block, and further lines are not read. When a simulation is
+created, the names are set in the particle config of its config, if the config has no row names for `Zs`, `metals.dat`
+exists, and a snapshot has the block `Zs`; the first such snapshot gives the number of values. A config that is created
+from another config does not keep these names, so that its simulation reads its own `metals.dat`. Row names that are
+set in the config, e.g., with `ConfigManager.set_rownames!` as in [Adapting the config](@ref), are always kept. So the
+masses of the metals are a `NamedRowArray` for simulations with `metals.dat` or row names in the config, and a `Matrix`
+otherwise.
 GadgetReader exports `Not` of [InvertedIndices.jl](https://github.com/JuliaData/InvertedIndices.jl), which selects
 all rows except the given ones:
 ```julia
@@ -455,7 +458,8 @@ GadgetReader 0.6 requires CosmoReaderBase 0.5, whose changes are described in it
 - `has_prop(halo, prop)` returns whether the subfind output of the snapshot has the block of the property, not only
   whether the config has it, and `has_prop(halo, block)` takes the names of blocks.
 - The masses of the elements `:zs` have the names of the elements in `metals.dat` in the directory of the simulation,
-  if the file exists and the particle config gives no row names, see [Reading particles](@ref).
+  which are set in the particle config when the simulation is created, if the config gives no row names, see
+  [Reading particles](@ref).
 - The redshift of non-cosmological simulations is 0, and `cosmology(sim)` throws for them.
 - Invalid input throws an `ArgumentError` instead of being ignored, e.g., a particle type that is requested twice and
   `use_keys=true` in Gadget format 1; the errors about invalid input are `ArgumentError`s.
