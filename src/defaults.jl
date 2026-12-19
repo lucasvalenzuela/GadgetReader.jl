@@ -200,6 +200,12 @@ function default_particle_config(
     add_property!(c, "HOTT", _TEMP, :hott, :HotPhaseTemperature, :HotTemperature, :HOTT)
     add_property!(c, "TEMP", _TEMP, :temp, :Temperature, :TEMP)
     add_property!(c, "DETI", _NONE, :deti, :DelayTime, :DETI)
+    # the metal mass fraction of the gas and stars
+    add_property!(c, "Z", _NONE, :z, :Metallicity, :GFM_Metallicity, :metallicity, :Z)
+    # OpenGadget3 writes the physical field in Gauss; the comoving field is a^2 times the physical one
+    add_property!(c, "BFLD", (p -> 1 / (1 + p.z)^2, u"Gauss"), -2, :bfld, :MagneticField, :BFLD)
+    # the Mach number of the shock the gas particle is in
+    add_property!(c, "MACH", _NONE, :mach, :MachNumber, :Machnumber, :MACH)
     return c
 end
 
@@ -286,6 +292,11 @@ function default_halo_config(kind::Symbol=:cosmological)
         :RMEA,
         :R200,
     )
+    # the one-dimensional velocity dispersions inside the spherical overdensity radii, which subfind computes from the
+    # physical peculiar velocities
+    add_property!(c, "DMEA", _PHYSVEL, 1, :dmea, :Group_VelDisp_Mean200, :VelDisp_Mean200, :DMEA)
+    add_property!(c, "DCRI", _PHYSVEL, 1, :dcri, :Group_VelDisp_Crit200, :VelDisp_Crit200, :DCRI)
+    add_property!(c, "DTOP", _PHYSVEL, 1, :dtop, :Group_VelDisp_TopHat200, :VelDisp_TopHat200, :DTOP)
     add_property!(c, "MCRI", _MASS, :mcri, :Group_M_Crit200, :M_Crit200, :m200cri, :MCRI)
     add_property!(c, "RCRI", _POS, 1, :rcri, :Group_R_Crit200, :R_Crit200, :r200cri, :RCRI)
     add_property!(c, "M500", _MASS, :m500, :Group_M_Mean500, :M_Mean500, :M500)

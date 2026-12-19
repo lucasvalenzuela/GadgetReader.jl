@@ -406,6 +406,15 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             ).subfind_block_alternatives,
             "MTOP",
         )
+        # the blocks of the metallicity, magnetic field, shock Mach number, and halo velocity dispersions
+        pc = GR.default_particle_config()
+        @test pc[:Metallicity] == "Z" && pc[:GFM_Metallicity] == "Z" && pc[:z] == "Z"
+        @test pc[:MagneticField] == "BFLD" && pc[:bfld] == "BFLD"
+        @test pc[:MachNumber] == "MACH" && pc[:Machnumber] == "MACH" && pc[:mach] == "MACH"
+        @test pc.units[:BFLD][2] == u"Gauss"
+        hc = GR.default_halo_config()
+        @test hc[:Group_VelDisp_Mean200] == "DMEA" && hc[:dcri] == "DCRI" && hc[:VelDisp_TopHat200] == "DTOP"
+        @test hc.units[:DMEA] == GR._PHYSVEL
         # the masses of the merger tree have the identifiers of the halo masses that they hold
         @test GR.default_tree_config()[:mmea] == :m_mean200
         tc = GR.default_tree_config(; m_mean200=:m500, m_crit200=:m5cc, m_tophat=:mvir)
