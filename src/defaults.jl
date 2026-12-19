@@ -319,6 +319,7 @@ function default_halo_config(kind::Symbol=:cosmological)
         _NONE,
         :ncon,
         :GroupContaminationCoun,
+        :GroupContaminationCount,
         :Group_N_Contaminating,
         :N_Contaminating,
         :NCON,
