@@ -54,6 +54,10 @@ true
     is_inifile::Bool=false
     has_chem::Bool=false
     has_bh::Bool=false
+
+    # The info lines are copied, so that changing the given vector does not change the format.
+    GadgetFormat1(infolines, is_inifile, has_chem, has_bh) =
+        new(isnothing(infolines) ? nothing : copy(infolines), is_inifile, has_chem, has_bh)
 end
 
 """

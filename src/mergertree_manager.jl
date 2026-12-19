@@ -49,7 +49,11 @@ struct LHaloTreeManager <: AbstractMergerTreeManager
     tree_config::Union{Nothing,PropertyConfig{Symbol}}
     dir::Union{Nothing,String}
 
-    LHaloTreeManager(tree_config, dir) = new(tree_config, _abspath(dir, "the directory of the merger tree"))
+    # The tree config is copied, so that changing the given config does not change the manager.
+    LHaloTreeManager(tree_config, dir) = new(
+        isnothing(tree_config) ? nothing : copy(tree_config),
+        _abspath(dir, "the directory of the merger tree"),
+    )
 end
 
 LHaloTreeManager(; tree_config::Union{Nothing,PropertyConfig{Symbol}}=nothing, dir=nothing) =

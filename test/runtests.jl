@@ -149,10 +149,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test boxlengths(isim; units=:physical) == boxlengths(isim)
         # the units are converted with the Hubble parameter of the header
         hsim = mock_simulation(set_mock_h0!(mock_copy("snapdir_001"), 0.0))
-        @test_throws "the header of the first snapshot gives the Hubble parameter 0.0, but the units are converted with it" boxlengths(
+        @test_throws "the header of the first snapshot gives the Hubble parameter 0.0; the Hubble parameter has to be positive" boxlengths(
             hsim,
         )
-        @test_throws "the header of snapshot 1 gives the Hubble parameter 0.0, but the units are converted with it" read_particles(
+        @test_throws "the header of snapshot 1 gives the Hubble parameter 0.0; the Hubble parameter has to be positive" read_particles(
             get_snapshot(hsim, 1),
             [:gas => [:pos]],
         )
@@ -219,7 +219,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test get_tree(asim; type=:lhalotree) isa GR.LHaloMergerTree
         boundconfig = GadgetReaderConfig(; name="Bound")
         GadgetSimulation(boundconfig, MOCK.dir)
-        @test_throws "the config of the simulation in $(dirname(MOCK.dir)) belongs to the simulation in $(MOCK.dir)" GadgetSimulation(
+        @test_throws "the config belongs to the simulation in $(MOCK.dir), so it cannot be used for the simulation in $(dirname(MOCK.dir))" GadgetSimulation(
             boundconfig,
             dirname(MOCK.dir),
         )
@@ -305,13 +305,26 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test !haskey(copied.subhalo_config, :myspos) && !haskey(copied.particle_types, :extra)
             # a config cannot be created from another config
             @test_throws MethodError GadgetReaderConfig(copied; name="Other")
+            # the tree config of the manager and the info lines of the format are copies
+            tc = mock_tree_config()
+            manager = GR.LHaloTreeManager(; tree_config=tc)
+            @test manager.tree_config !== tc
+            CRB.ConfigManager.add_identifier!(tc, :len, :mylen)
+            @test !haskey(manager.tree_config, :mylen)
+            infolines = GR._get_default_infolines_format1(
+                read_header(joinpath(MOCK.dir, "snapdir_001", "snap_001.0")),
+                [1, 1, 0, 0, 0, 0],
+                false,
+                false,
+                false,
+            )
+            format = GadgetFormat1(; infolines)
+            n = length(infolines)
+            pop!(infolines)
+            @test length(format.infolines) == n
         end
 
         @testset "Halo config" begin
-            @test GR.default_halo_config(:zoom)[:mtop] == GR.default_halo_config()[:mtop]
-            @test_throws "the kind of simulation has to be :cosmological, :zoom, or :isolated, but is :foo" GR.default_halo_config(
-                :foo,
-            )
             # the alternatives of blocks that the halo and subhalo configs do not have are not kept
             hc = GR.default_halo_config()
             CRB.ConfigManager.delete!(hc, :mtop)
@@ -446,6 +459,17 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             name="Isolated",
             kind=:isolated,
             particle_config=GR.default_particle_config(),
+        )
+        # and their unit is the one of the time units
+        @test_throws "the unit of the formation times, the block AGE, of a non-cosmological simulation has to be the unit of the time units, Myr, but is Gyr" GadgetReaderConfig(;
+            name="Isolated",
+            kind=:isolated,
+            time_units=(nothing, u"Myr"),
+            particle_config=GR.default_particle_config(
+                :isolated;
+                is_cosmological=false,
+                time_units=(nothing, u"Gyr"),
+            ),
         )
         @test_throws "the formation times, the block AGE, of a cosmological simulation are scale factors without units" GadgetReaderConfig(;
             name="Box",
@@ -638,7 +662,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             # another simulation of the same directory uses the cache
             @test get_snapshot(GadgetSimulation(config, MOCK.dir), 1) === s
             otherdir = mktempdir()
-            @test_throws "the config of the simulation in $otherdir belongs to the simulation in $(MOCK.dir); create a new config" get_snapshot(
+            @test_throws "the config belongs to the simulation in $(MOCK.dir), so it cannot be used for the simulation in $otherdir; create a new config" get_snapshot(
                 GadgetSimulation(config, otherdir),
                 1,
             )
@@ -1128,6 +1152,12 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 dir;
                 name="No element",
             )
+            # a line with leading whitespace has no element
+            write(joinpath(dir, "metals.dat"), join(["He 0.1"; fill(" C 0.1", 11)], "\n"))
+            @test_throws "line 2 of metals.dat does not start with the name of an element" GadgetSimulation(
+                dir;
+                name="Indented",
+            )
             write(joinpath(dir, "metals.dat"), join(fill("He 0.1", 12), "\n"))
             @test_throws "the same element more than once" GadgetSimulation(dir; name="Same element")
             # a config whose simulation could not be created can be used again once the file is right
@@ -1163,9 +1193,28 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 return nothing
             end
             write(joinpath(lastdir, "metals.dat"), "He 0.1\nH 0.7\n")
-            lastsim = GadgetSimulation(lastdir; name="Last")
+            lastsim = GadgetSimulation(lastdir; name="Last", particle_config=pconfig)
             @test [s.id for s in snapshots(lastsim)] == [0, 1]
-            @test !haskey(CRB.get_config(lastsim).particle_config.rownames, :zs)
+            # without the block Zs in the last snapshot with particle files, metals.dat is an error
+            @test_throws "metals.dat exists, but the snapshot $(joinpath(lastdir, "snapdir_001", "snap_001")) has no block Zs; to read the block Zs without metals.dat" GadgetSimulation(
+                lastdir;
+                name="Last",
+            )
+            # a file that cannot be read is an error naming the snapshot
+            truncdir = mktempdir()
+            Logging.with_logger(Logging.NullLogger()) do
+                return write_mock_perfile_info_snapshot(truncdir)
+            end
+            write(joinpath(truncdir, "metals.dat"), join(["$e 0.01" for e in [elements; :H]], "\n"))
+            for f in readdir(joinpath(truncdir, "snapdir_000"); join=true)
+                open(f, "r+") do io
+                    return truncate(io, 100)
+                end
+            end
+            @test_throws "metals.dat exists, but reading the block Zs of the snapshot $(joinpath(truncdir, "snapdir_000", "snap_000")) failed with" GadgetSimulation(
+                truncdir;
+                name="Truncated",
+            )
             # files without the stars have empty values with the shape of the blocks of the stars
             @test size(read_particles(ps, [:stars => [:zs]]; files=[0, 1])[:stars][:zs]) == (11, 2)
             # each file is read with its own info block, also if a lower type is only in the second file

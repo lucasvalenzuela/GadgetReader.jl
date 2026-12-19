@@ -206,8 +206,7 @@ function default_particle_config(
     # the metal mass fraction of the gas and stars
     add_property!(c, "Z", _NONE, :z, :Metallicity, :GFM_Metallicity, :metallicity, :Z)
     # OpenGadget3 writes the physical field in Gauss; the comoving field is a^2 times the physical one. In
-    # non-cosmological runs it leaves out the factor 1/h of the conversion that cosmological runs have, so that the
-    # written values are the field in Gauss divided by h.
+    # non-cosmological runs the written values are the field in Gauss divided by h, so the conversion multiplies by h.
     bfld = is_cosmological ? (p -> 1 / (1 + p.z)^2, u"Gauss") : (p -> p.h0, u"Gauss")
     add_property!(c, "BFLD", bfld, -2, :bfld, :MagneticField, :BFLD)
     # the Mach number of the shock the gas particle is in
@@ -216,10 +215,9 @@ function default_particle_config(
 end
 
 """
-    GadgetReader.default_halo_config(kind::Symbol=:cosmological)
+    GadgetReader.default_halo_config()
 
-Returns the configuration of the blocks of the halos in the subfind output of OpenGadget3 for the kind of simulation,
-`:cosmological`, `:zoom`, or `:isolated`. The kind is only checked; the blocks are the same for all kinds.
+Returns the configuration of the blocks of the halos in the subfind output of OpenGadget3.
 
 The velocity dispersions `DMEA`, `DCRI`, and `DTOP` are physical, like the velocities of the subhalos, and the units
 take this into account.
@@ -238,8 +236,7 @@ julia> c[:m500cri]
 "M5CC"
 ```
 """
-function default_halo_config(kind::Symbol=:cosmological)
-    _check_kind(kind)
+function default_halo_config()
     c = PropertyConfig{String}()
     add_property!(c, "GLEN", _NONE, :glen, :GroupLen, :GroupLength, :GLEN)
     add_property!(c, "GOFF", _NONE, :goff, :GroupOffset, :GOFF)

@@ -9,9 +9,9 @@ has the particle types `:disk` and `:bulge` and is neither periodic nor cosmolog
 their coordinates at the center of the box. The kind also sets the row names of the masses of the subhalos by particle
 type, the names of the Gadget types 0 to 5, see [`default_subhalo_config`](@ref).
 
-A config belongs to one simulation: it holds the objects read from the files of the simulation, and a simulation
-in another directory needs its own config, which is created with `GadgetReaderConfig(; ...)`, or with
-`GadgetSimulation(dir; kwargs...)`. There is no way to create a config from another config.
+A config belongs to the directory of the first simulation that uses it, since it holds the objects read from the
+files of the simulation. The config holds copies of the `particle_types` and the configs that it is given, so changing
+them afterward does not change the config.
 
 # Keyword arguments
 - `name`: name of the simulation
@@ -28,7 +28,7 @@ in another directory needs its own config, which is created with `GadgetReaderCo
 - `particle_config::PropertyConfig{String}=default_particle_config(kind; is_cosmological, time_units)`: the blocks of
   the particles, which have to include the positions `:pos`, whose units are also the ones of the box; the config holds
   a copy; see [`default_particle_config`](@ref)
-- `halo_config::PropertyConfig{String}=default_halo_config(kind)`: the blocks of the halos in the subfind output; the
+- `halo_config::PropertyConfig{String}=default_halo_config()`: the blocks of the halos in the subfind output; the
   config holds a copy; see [`default_halo_config`](@ref)
 - `subhalo_config::PropertyConfig{String}=default_subhalo_config(kind)`: the blocks of the subhalos in the subfind
   output; the config holds a copy; see [`default_subhalo_config`](@ref)
@@ -50,10 +50,9 @@ in another directory needs its own config, which is created with `GadgetReaderCo
   for.
 
 The config has these keyword arguments as fields, except for `kind`, and its field `cache` holds the objects read
-from the files of the simulation. A config belongs to the directory of the first simulation that uses it, and
-the config holds copies of the `particle_types` and the configs that it is given. They are the objects to change
-after its creation, e.g., with ConfigManager: `config.particle_config`, `config.halo_config`,
-`config.subhalo_config`, and `config.particle_types`, or `CosmoReaderBase.get_config(sim).particle_config`.
+from the files of the simulation. The objects to change after its creation, e.g., with ConfigManager, are
+`config.particle_config`, `config.halo_config`, `config.subhalo_config`, and `config.particle_types`, or
+`CosmoReaderBase.get_config(sim).particle_config`.
 
 # Examples
 ```jldoctest
@@ -93,7 +92,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
         particle_types::ParticleTypeConfig{Int}=default_particle_types(kind),
         time_units=default_time_units(),
         particle_config::PropertyConfig{String}=default_particle_config(kind; is_cosmological, time_units),
-        halo_config::PropertyConfig{String}=default_halo_config(kind),
+        halo_config::PropertyConfig{String}=default_halo_config(),
         subhalo_config::PropertyConfig{String}=default_subhalo_config(kind),
         subfind_block_alternatives::AbstractDict=_config_blocks(
             default_subfind_block_alternatives(),
@@ -137,7 +136,7 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
         end
         subfind_block_alternatives = _config_blocks(subfind_block_alternatives, halo_config, subhalo_config)
         _check_time_units(time_units)
-        _check_formation_times(particle_config, is_cosmological)
+        _check_formation_times(particle_config, is_cosmological, time_units)
         return new(
             name,
             isperiodic,
@@ -173,7 +172,7 @@ end
 
 # The formation times, the block `AGE`, are scale factors without units in cosmological simulations and times in
 # non-cosmological ones.
-function _check_formation_times(particle_config::PropertyConfig, is_cosmological)
+function _check_formation_times(particle_config::PropertyConfig, is_cosmological, time_units)
     hasname(particle_config, "AGE") || return nothing
     unit = particle_config.units[propertyidentifier(particle_config, "AGE")][2]
     if is_cosmological
@@ -188,6 +187,12 @@ function _check_formation_times(particle_config::PropertyConfig, is_cosmological
             ArgumentError(
                 "the formation times, the block AGE, of a non-cosmological simulation are times, but have the unit " *
                 "$(repr(unit)); see default_particle_config(:isolated)",
+            ),
+        )
+        unit == time_units[2] || throw(
+            ArgumentError(
+                "the unit of the formation times, the block AGE, of a non-cosmological simulation has to be the " *
+                "unit of the time units, $(repr(time_units[2])), but is $(repr(unit))",
             ),
         )
     end

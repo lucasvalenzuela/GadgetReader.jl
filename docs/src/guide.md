@@ -38,18 +38,13 @@ The defaults of the config describe the output of a cosmological simulation of O
 
 A config belongs to the directory of the simulation that uses it first, since it keeps the objects that are read from
 the files in this directory, such as the headers; using it for a simulation in another directory throws. Each call
-of `GadgetSimulation(dir; kwargs...)` creates a new config, so a simulation is created once and then used, which reads
-its files once; simulations with different configs are different, as are their snapshots and halos. A simulation in
-another directory, or with other settings, needs its own config, created with `GadgetReaderConfig(; ...)` or by
-`GadgetSimulation(dir; kwargs...)`; there is no way to create a config from another config. Here are two simulations
-with other settings in the same directory as `sim`, whose configs are created with the same keyword arguments:
+of `GadgetSimulation(dir; kwargs...)` creates a new config, so a simulation is created once and then used. Another
+simulation, also in the same directory, needs its own config, which the keyword arguments of `GadgetSimulation` create:
 ```jldoctest guide; setup = :(using GadgetReader; sim = Main.GadgetReaderDocs.docs_simulation())
 julia> dir = CosmoReaderBase.get_dir(sim);
 
-julia> zoom1 = GadgetSimulation(dir; name="Zoom 1", kind=:zoom);
-
-julia> zoom2 = GadgetSimulation(dir; name="Zoom 2", kind=:zoom)
-Simulation: Zoom 2
+julia> zoom = GadgetSimulation(dir; name="Zoom", kind=:zoom)
+Simulation: Zoom
 ```
 
 ### Kinds of simulations
@@ -94,9 +89,9 @@ cosmological box depend on the redshift of a snapshot, so they are given by `box
 
 Some blocks depend on the options with which OpenGadget3 was compiled. The magnetic field `BFLD` is in Gauss without
 `MU0_UNITY`; for simulations with it, the units are set with `ConfigManager.set_units!`, see
-[Adapting the config](@ref). OpenGadget3 writes the field of non-cosmological simulations divided by an additional
-factor h, which the default config of non-cosmological simulations takes into account. With `OUTPUT_IN_FP16`, the block `Z` holds the logarithm to base 10 of the metallicity
-as `Float16`.
+[Adapting the config](@ref). OpenGadget3 writes the field of non-cosmological simulations divided by h, which the
+default config of non-cosmological simulations takes into account by multiplying with h. With `OUTPUT_IN_FP16`, the
+block `Z` holds the logarithm to base 10 of the metallicity as `Float16`.
 
 The values are read in physical units by default, and with the keyword argument `units=:comoving` or `units=:sim` of
 the reading functions in comoving or simulation units, see the
@@ -109,8 +104,9 @@ and give their units. They are changed with the functions of [`ConfigManager`](@
 e.g., [`add_property!`](@extref CosmoReaderBase.ConfigManager.add_property!),
 [`add_identifier!`](@extref CosmoReaderBase.ConfigManager.add_identifier!),
 [`set_units!`](@extref CosmoReaderBase.ConfigManager.set_units!), and
-[`set_rownames!`](@extref CosmoReaderBase.ConfigManager.set_rownames!), and passed to the config, which holds copies of them (and of `particle_types`), so they are changed after the creation
-of the config through its fields, e.g., `CosmoReaderBase.get_config(sim).particle_config`:
+[`set_rownames!`](@extref CosmoReaderBase.ConfigManager.set_rownames!), and passed to the config, which holds copies of
+them (and of `particle_types`), so they are changed after the creation of the config through its fields, e.g.,
+`CosmoReaderBase.get_config(sim).particle_config`:
 ```julia
 using GadgetReader
 
@@ -400,8 +396,7 @@ removed with [`clear_cache!`](@ref).
 
 ## Updating from GadgetReader 0.5
 
-GadgetReader 0.6 requires CosmoReaderBase 0.5, whose changes are described in its notes on
-[updating a reader from version 0.4](@extref CosmoReaderBase Updating-a-reader-from-version-0.4).
+GadgetReader 0.6 requires CosmoReaderBase 0.5.2.
 
 - The directory of a simulation has to exist, and the simulation holds it as an absolute path without symbolic links,
   which `CosmoReaderBase.get_dir(sim)` returns.
@@ -423,10 +418,9 @@ GadgetReader 0.6 requires CosmoReaderBase 0.5, whose changes are described in it
   physical quantities that subfind writes, see [Units](@ref).
 - `ConfigManager` is exported by GadgetReader, as is `Not`. The config holds copies of the particle types and the
   configs that it is given; the objects to change after its creation are its fields, e.g.,
-  `CosmoReaderBase.get_config(sim).particle_config`, with the functions of `ConfigManager`. A config cannot be created
-  from another config; it is created with `GadgetReaderConfig(; ...)` or `GadgetSimulation(dir; kwargs...)`. The
-  checks of the constructor, e.g., of the formation times, are not repeated for changes after the creation, and [`LHaloTreeManager`](@ref) takes
-  its default tree config from the halo config when the tree is first read.
+  `CosmoReaderBase.get_config(sim).particle_config`, with the functions of `ConfigManager`. The
+  checks of the constructor, e.g., of the formation times, are not repeated for changes after the creation, and
+  [`LHaloTreeManager`](@ref) takes its default tree config from the halo config when the tree is first read.
 - The blocks of the halo and subhalo configs are also read under their alternative names, e.g., `MTOP` as `MVIR` in
   the output of OpenGadget3 with `SO_BAR_INFO`: a halo config with both `MTOP` and `MVIR` reads `:mtop` from `MVIR`
   if the output has only `MVIR`, and [`halo_properties`](@extref CosmoReaderBase.halo_properties) gives both as
@@ -443,7 +437,10 @@ GadgetReader 0.6 requires CosmoReaderBase 0.5, whose changes are described in it
   read from it: when a halo is first looked up, and when `has_tree(sim)` and `get_tree(sim)` look for
   the Poor Man's Tree, see [Auxiliary files and the cache](@ref). The files of `create_halo_subhalo_start_indices` are
   written by [`write_first_indices`](@ref), with the same names and format; files that do not match the subfind output
-  throw and are written again with `write_first_indices`. [`clear_cache!`](@ref) takes the simulation.
+  throw and are written again with `write_first_indices`. `GadgetCache` and `clear_cache!(::GadgetCache)` are removed;
+  [`clear_cache!`](@ref) takes the simulation.
+- `boxlengths` and `boxcorners` accept `units=:physical` for non-cosmological simulations, whose physical units are the
+  comoving ones.
 - The info lines given to [`GadgetFormat1`](@ref) have to mark in `is_present` the particle types of each block, since
   each file is read with the info lines of the blocks of its particle types, and a file with fewer blocks throws.
 - The merger tree managers take keyword arguments, e.g., `LHaloOrPoorMansTreeManager(tree_config, padding)` is

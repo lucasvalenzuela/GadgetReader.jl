@@ -122,8 +122,8 @@ function CosmoReaderBase.boxlengths(sim::GadgetSimulation; units::Symbol=:comovi
     h = _first_header(sim)
     h.h0 > 0 || throw(
         ArgumentError(
-            "the header of the first snapshot gives the Hubble parameter $(h.h0), but the units are converted " *
-            "with it",
+            "the header of the first snapshot gives the Hubble parameter $(h.h0); the Hubble parameter has to be " *
+            "positive",
         ),
     )
     params = CosmoReaderBase.SnapParams(h.h0, 0)
@@ -192,7 +192,8 @@ const _METALS_HINT = "; to read the block Zs without metals.dat, give its row na
 # directory of the simulation. OpenGadget3 reads as many lines of the file as it has elements, one element per line;
 # the block has the masses of all elements but the last one, hydrogen, so its values are named by the first lines, and
 # further lines are not read. The config is left as it is if it has row names for Zs, if there is no `metals.dat`, or
-# if the last snapshot with particle files has no block Zs.
+# if there is no snapshot with particle files. A `metals.dat` is an error if the last snapshot with particle files cannot
+# be read or has no block Zs.
 function _set_metals_rownames!(sim::GadgetSimulation)
     config = CosmoReaderBase.get_config(sim)
     pconfig = config.particle_config
@@ -201,7 +202,6 @@ function _set_metals_rownames!(sim::GadgetSimulation)
     file = joinpath(sim.dir, "metals.dat")
     isfile(file) || return nothing
     n = _zs_values_per_particle(sim)
-    isnothing(n) && return nothing
     lines = readlines(file)
     length(lines) >= n || throw(
         ArgumentError(
@@ -210,7 +210,7 @@ function _set_metals_rownames!(sim::GadgetSimulation)
         ),
     )
     elements = map(1:n) do i
-        m = match(r"^\s*([A-Za-z]+)", lines[i])
+        m = match(r"^([A-Za-z]+)", lines[i])
         isnothing(m) && throw(
             ArgumentError("line $i of metals.dat does not start with the name of an element$_METALS_HINT"),
         )
@@ -226,11 +226,27 @@ function _set_metals_rownames!(sim::GadgetSimulation)
 end
 
 # The number of values per particle of the block Zs in the last snapshot with particle files, in the info lines of the
-# first type with particles that has the block, or `nothing` if there is none.
+# first type with particles that has the block, or `nothing` if there is no snapshot with particle files.
 function _zs_values_per_particle(sim::GadgetSimulation)
     s = _first_snapshot_with_files(sim, Iterators.reverse(_snapshot_ids(sim)), true, false)
     isnothing(s) && return nothing
-    format = CosmoReaderBase.get_config(sim).format
+    n = try
+        _zs_values_per_particle(s::GadgetSnapshot, CosmoReaderBase.get_config(sim).format)
+    catch e
+        throw(
+            ArgumentError(
+                "metals.dat exists, but reading the block Zs of the snapshot $(snapbase(s)) failed with " *
+                "$(sprint(showerror, e))$_METALS_HINT",
+            ),
+        )
+    end
+    isnothing(n) && throw(
+        ArgumentError("metals.dat exists, but the snapshot $(snapbase(s)) has no block Zs$_METALS_HINT"),
+    )
+    return n
+end
+
+function _zs_values_per_particle(s::AbstractSnapshot, format)
     h = read_header(s)
     for t in 0:5
         get_total_particles(h, t) > 0 || continue
@@ -243,8 +259,9 @@ end
 
 @noinline _throw_cache_dir(dir, sim) = throw(
     ArgumentError(
-        "the config of the simulation in $(sim.dir) belongs to the simulation in $dir; create a new config for " *
-        "this simulation with GadgetReaderConfig(; ...), or use GadgetSimulation(dir; kwargs...)",
+        "the config belongs to the simulation in $dir, so it cannot be used for the simulation in $(sim.dir); " *
+        "create a new config for this simulation with GadgetReaderConfig(; ...), or use " *
+        "GadgetSimulation(dir; kwargs...)",
     ),
 )
 

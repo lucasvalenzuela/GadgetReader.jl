@@ -20,10 +20,10 @@ Snapshot of a [`GadgetSimulation`](@ref), returned by the snapshot functions of 
 - `subbase`: the same for the subfind files, e.g., `path/to/simulation/groups_123/sub_123`, or `nothing` if the
   snapshot has no subfind files
 
-The paths are the ones that [`snapbase`](@ref) and [`subbase`](@ref) return for the snapshot manager of the config
-of the simulation, as normalized absolute paths. Snapshots are returned by `get_snapshot` and the other snapshot
-functions; they are not created with the constructor, since the cache of the simulation keeps the objects of a
-snapshot, such as its header, by its ID.
+The paths are the ones that [`snapbase`](@ref snapbase(::GadgetSnapshot)) and `subbase` return for the snapshot
+manager of the config of the simulation, as normalized absolute paths. Snapshots are returned by `get_snapshot` and
+the other snapshot functions; they are not created with the constructor, since the cache of the simulation keeps the
+objects of a snapshot, such as its header, by its ID.
 """
 struct GadgetSnapshot <: AbstractSnapshot{GadgetSimulation}
     sim::GadgetSimulation
@@ -118,8 +118,8 @@ function _read_snapparams(s::GadgetSnapshot)
     h = read_header(s)
     h.h0 > 0 || throw(
         ArgumentError(
-            "the header of snapshot $(s.id) gives the Hubble parameter $(h.h0), but the units are " *
-            "converted with it",
+            "the header of snapshot $(s.id) gives the Hubble parameter $(h.h0); the Hubble parameter has to be " *
+            "positive",
         ),
     )
     # OpenGadget3 converts its units with the Hubble parameter of the header also in non-cosmological simulations,
