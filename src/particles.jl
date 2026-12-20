@@ -685,9 +685,9 @@ function _id_indices_in_file(file::AbstractString, ids::AbstractSet, parttype)
 end
 
 # The element types and numbers of values per particle of the blocks of `default_particle_config` that GadgetIO's
-# default info lines lack or give differently from OpenGadget3: `BHPC` and `TNGB` are integers.
-const _BLOCK_ELEMENT_TYPES =
-    Dict{String,Tuple{DataType,Int}}("BHPC" => (Int32, 1), "TNGB" => (Int32, 1), "MACH" => (Float32, 1))
+# default info lines lack or give differently from OpenGadget3: `BHPC` is an integer of the size of `int`, which
+# GadgetIO reads as `UInt32`.
+const _BLOCK_ELEMENT_TYPES = Dict{String,Tuple{DataType,Int}}("BHPC" => (UInt32, 1), "MACH" => (Float32, 1))
 
 # The values of the block for a particle type without particles: an empty array with the element type and the
 # number of values per particle of the info line of the block. The info lines need not mark the block as present for
@@ -799,13 +799,18 @@ function _read_all_properties(
     return pc
 end
 
-# The info lines of the blocks in the particle files of the snapshot in Gadget format 1: the ones of the format, or
-# the default info lines for the header of the snapshot, which are kept in the cache of the simulation.
+# The info lines of the blocks in the particle files of the snapshot in Gadget format 1: the ones of the format or the
+# default info lines for the header of the snapshot, for the blocks of the particle types that the snapshot has. They
+# are kept in the cache of the simulation.
 function _infolines_format1(s::GadgetSnapshot, format::GadgetFormat1)
-    isnothing(format.infolines) || return format.infolines
+    infolines = format.infolines
     return _cached!(_cache(get_simulation(s)).infolines, s.id) do
         h = read_header(s)
-        return _get_default_infolines_format1(h, h.nall, format.is_inifile, format.has_chem, format.has_bh)
+        return if isnothing(infolines)
+            _get_default_infolines_format1(h, h.nall, format.is_inifile, format.has_chem, format.has_bh)
+        else
+            _infolines_with_particles(infolines, h.nall)
+        end
     end
 end
 
@@ -873,7 +878,7 @@ end
 
 function _read_particles_from_files(s::GadgetSnapshot, typeprops, nfiles::Integer; kwargs...)
     nfilesmax = read_header(s).num_files
-    return _read_particles_from_files(s, typeprops, 0:(min(nfiles, nfilesmax) - 1); kwargs...)
+    return _read_particles_from_files(s, typeprops, 0:(Int(min(nfiles, nfilesmax)) - 1); kwargs...)
 end
 
 function _read_particles_from_files(::GadgetSnapshot, _, files::Bool; kwargs...)

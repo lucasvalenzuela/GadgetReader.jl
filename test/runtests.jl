@@ -4,6 +4,7 @@ using Aqua
 using ExplicitImports
 using JET
 using GadgetIO: read_header, read_subfind_header, write_header, write_block
+import GadgetIO
 using OffsetArrays: OffsetVector
 using FilePathsBase: Path
 
@@ -896,6 +897,13 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 TYPEPROPS;
                 files=0,
             )
+            @test_throws "the keyword argument `files` selects no files of snapshot 1" read_particles(
+                s,
+                TYPEPROPS;
+                files=UInt(0),
+            )
+            @test read_particles(s, TYPEPROPS; files=UInt(2), units=:sim)[:gas][:id] ==
+                  read_particles(s, TYPEPROPS; files=2, units=:sim)[:gas][:id]
             @test_throws "the keyword argument `files` selects no files" read_particles(
                 s,
                 TYPEPROPS;
@@ -1136,8 +1144,8 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test read_particles(es, [:stars => [:a_form]]; units=:sim)[:stars][:a_form] == Float32[]
             @test size(read_particles(es, [:bh => [:pos, :bhma]]; units=:sim)[:bh][:pos]) == (3, 0)
             # the integer blocks of OpenGadget3 are integers, and the block MACH is known
-            @test read_particles(es, [:bh => [:bhpc]]; units=:sim)[:bh][:bhpc] isa Vector{Int32}
-            @test read_particles(es, [:bh => [:tngb]]; units=:sim)[:bh][:tngb] isa Vector{Int32}
+            @test read_particles(es, [:bh => [:bhpc]]; units=:sim)[:bh][:bhpc] isa Vector{UInt32}
+            @test read_particles(es, [:bh => [:tngb]]; units=:sim)[:bh][:tngb] isa Vector{UInt32}
             @test read_particles(es, [:bh => [:mach]]; units=:sim)[:bh][:mach] isa Vector{Float32}
             # the masses of a type without particles are empty also without the block MASS
             @test read_particles(es, [:stars => [:mass]]; units=:sim)[:stars][:mass] == Float32[]
@@ -1389,6 +1397,15 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 else
                     @test mpc[:gas][:mass] == fill(0.01, 4)
                     @test (mpc[:gas][:u], mpc[:gas][:rho], mpc[:gas][:hsml]) == (1:4, 10:10:40, 100:100:400)
+                    # given info lines are filtered by the particle types of the snapshot, here without stars
+                    dinfo = GadgetIO.default_info_lines
+                    ginfolines = [
+                        GadgetIO.get_info(dinfo, b) for
+                        b in ["POS", "VEL", "ID", "MASS", "U", "RHO", "HSML", "AGE"]
+                    ]
+                    gs1 =
+                        get_snapshot(GadgetSimulation(mdir; format=GadgetFormat1(; infolines=ginfolines)), 0)
+                    @test !("AGE" in [row.prop for row in particle_properties(gs1) if row.available])
                 end
             end
             fs = get_snapshot(fsim, 0)

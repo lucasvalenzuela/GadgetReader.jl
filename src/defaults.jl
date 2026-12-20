@@ -229,6 +229,12 @@ OpenGadget3 and of Arepo where they exist.
 The blocks of masses and properties inside the radii of the spherical overdensities have the row names
 `(:rvir, :r200_mean, :r500_mean, :r200_crit, :r500_crit, :r2500_crit)`.
 
+The spherical overdensity masses and radii have the identifiers `:m<Δ>_mean`, `:m<Δ>_crit`, `:r<Δ>_mean`, and
+`:r<Δ>_crit` for the overdensity Δ relative to the mean or critical density of the universe, e.g., `:m200_crit` for
+`MCRI` and `:r500_mean` for `R500`; the radii are also the row names of the blocks with a value within each radius.
+The top-hat mass and radius are `:mtop` and `:rtop`, or `:mvir` and `:rvir`. The uppercase `:M200`, `:R200`, `:M500`,
+and `:R500` are the names of the blocks in versions of Gadget.
+
 # Examples
 ```jldoctest
 julia> c = GadgetReader.default_halo_config();

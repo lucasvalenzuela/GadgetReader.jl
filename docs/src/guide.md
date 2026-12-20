@@ -81,6 +81,7 @@ The default config assumes the internal units of OpenGadget3: masses in 1e10 Mâ˜
 velocities in km/s, where the velocities of the particles in the snapshots are their peculiar velocities divided by
 âˆša. Subfind computes the velocities, radii, velocity dispersions, and angular momenta of the subhalos, and the velocity
 dispersions `DMEA`, `DCRI`, and `DTOP` of the halos, in physical units, which the default configs take into account.
+The specific internal energy `U` is in physical (km/s)^2 without factors of h or a.
 The units of all blocks are listed in [Default properties](@ref).
 
 The units are converted with the Hubble parameter of the headers, which has to be positive. The box of a simulation,
@@ -152,12 +153,17 @@ sim = GadgetSimulation(
 )
 ```
 
-The default info lines of the format 1 follow the order of the blocks of Gadget only up to the blocks that they list.
-Files that have further blocks before or between them, e.g., the black hole outputs of OpenGadget3, which also write
-`ABVC`, `HSMS`, and `ACRS`, need their info lines given with `GadgetFormat1(; infolines)`. Reading a file whose block
-records do not have the sizes of the info lines throws an error.
+The default info lines of the format 1 follow the order of the blocks of Gadget only up to the blocks that
+[`GadgetFormat1`](@ref) lists. Files that have further blocks before or between these blocks, e.g., the black hole
+outputs of OpenGadget3, which also write `ABVC`, `HSMS`, and `ACRS`, need their info lines given with
+`GadgetFormat1(; infolines)`. Reading a file whose block records do not have the sizes of the info lines throws an
+error. Format 1 files with an info block after the header, as OpenGadget3 writes them, are not supported; reading
+them throws through this check of the records.
 
 ### Default properties
+
+The identifiers of the spherical overdensity masses and radii of the halos are described in
+[`default_halo_config`](@ref).
 
 The blocks of the default configs, with their identifiers, their units in physical units, and the names of the rows
 of blocks with several values per particle or halo. Each block has these identifiers: a lowercase one, the names of
@@ -455,6 +461,9 @@ GadgetReader 0.6 requires CosmoReaderBase 0.5.2.
   comoving ones.
 - The info lines given to [`GadgetFormat1`](@ref) have to mark in `is_present` the particle types of each block, since
   each file is read with the info lines of the blocks of its particle types, and a file with fewer blocks throws.
+  The default info lines also have the blocks `NE` and `NH` for files whose header has cooling, and `Z` for files whose
+  header has metals, and reading a file throws if the length of the record of a block is not the size that its info
+  line gives.
 - The merger tree managers take keyword arguments, e.g., `LHaloOrPoorMansTreeManager(tree_config, padding)` is
   `LHaloOrPoorMansTreeManager(; lhalotree_manager=LHaloTreeManager(; tree_config),
   poormanstree_manager=PoorMansTreeManager(; padding))`, `LHaloTreeManager(tree_config)` is
