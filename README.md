@@ -40,7 +40,7 @@ pc = read_particles(snapshot, typeprops)
 pc[:stars][:mass]
 
 # halos and subhalos from the subfind output
-halos = read_halos(snapshot, [:pos, :m200cri])
+halos = read_halos(snapshot, [:pos, :m200_crit])
 subhalos = read_subhalos(snapshot, [:pos, :msub])
 
 # the progenitor of the first subhalo in the merger tree
@@ -48,4 +48,4 @@ progenitor = first_progenitor(Subhalo(snapshot, 0))
 ```
 
 See the [documentation](https://lucasvalenzuela.github.io/GadgetReader.jl/stable/) for more details. The identifiers
-of the properties, such as `:m200cri` and `:msub`, are listed in its guide under Default properties.
+of the properties, such as `:m200_crit` and `:msub`, are listed in its guide under Default properties.

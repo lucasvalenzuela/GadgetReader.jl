@@ -21,7 +21,7 @@ const _TEMP = (nothing, u"K")
 const _NONE = (nothing, nothing)
 
 # the radii of the spherical overdensity masses of the halos, for blocks with a value per radius
-const _HALO_RADII = (:rvir, :rmea, :r500, :rcri, :r5cc, :r25k)
+const _HALO_RADII = (:rvir, :r200_mean, :r500_mean, :r200_crit, :r500_crit, :r2500_crit)
 # the photometric bands of the stellar luminosities of the subhalos
 const _BANDS = (:u, :V, :g, :r, :i, :z, :Y, :J, :H, :K, :L, :M)
 
@@ -161,7 +161,8 @@ function default_particle_config(
     add_property!(c, "VEL", _VEL, 1, :vel, :Velocities, :VEL)
     add_property!(c, "ID", _NONE, :id, :ParticleIDs, :ID)
     add_property!(c, "MASS", _MASS, :mass, :Masses, :MASS)
-    add_property!(c, "U", _NONE, :u, :InternalEnergy, :U)
+    # OpenGadget3 writes the specific internal energy in physical (km/s)^2, without factors of h or a
+    add_property!(c, "U", (nothing, u"km^2/s^2"), :u, :InternalEnergy, :U)
     add_property!(c, "RHO", _DENSITY, -3, :rho, :Density, :RHO)
     # the electron abundance n_e / n_H and the neutral hydrogen fraction are dimensionless
     add_property!(c, "NE", _NONE, :ne, :ElectronAbund, :ElectronAbundance, :NE)
@@ -226,13 +227,13 @@ The identifiers are named as the ones of [`default_particle_config`](@ref), with
 OpenGadget3 and of Arepo where they exist.
 
 The blocks of masses and properties inside the radii of the spherical overdensities have the row names
-`(:rvir, :rmea, :r500, :rcri, :r5cc, :r25k)`.
+`(:rvir, :r200_mean, :r500_mean, :r200_crit, :r500_crit, :r2500_crit)`.
 
 # Examples
 ```jldoctest
 julia> c = GadgetReader.default_halo_config();
 
-julia> c[:m500cri]
+julia> c[:m500_crit]
 "M5CC"
 ```
 """
@@ -276,7 +277,7 @@ function default_halo_config()
         "MMEA",
         _MASS,
         :mmea,
-        :m200,
+        :m200_mean,
         :Group_M_Mean200,
         :M_Mean200,
         :Group_M_Mean,
@@ -290,7 +291,7 @@ function default_halo_config()
         _POS,
         1,
         :rmea,
-        :r200,
+        :r200_mean,
         :Group_R_Mean200,
         :R_Mean200,
         :Group_R_Mean,
@@ -303,14 +304,14 @@ function default_halo_config()
     add_property!(c, "DMEA", _PHYSVEL, 1, :dmea, :Group_VelDisp_Mean200, :VelDisp_Mean200, :DMEA)
     add_property!(c, "DCRI", _PHYSVEL, 1, :dcri, :Group_VelDisp_Crit200, :VelDisp_Crit200, :DCRI)
     add_property!(c, "DTOP", _PHYSVEL, 1, :dtop, :Group_VelDisp_TopHat200, :VelDisp_TopHat200, :DTOP)
-    add_property!(c, "MCRI", _MASS, :mcri, :Group_M_Crit200, :M_Crit200, :m200cri, :MCRI)
-    add_property!(c, "RCRI", _POS, 1, :rcri, :Group_R_Crit200, :R_Crit200, :r200cri, :RCRI)
-    add_property!(c, "M500", _MASS, :m500, :Group_M_Mean500, :M_Mean500, :M500)
-    add_property!(c, "R500", _POS, 1, :r500, :Group_R_Mean500, :R_Mean500, :R500)
-    add_property!(c, "M5CC", _MASS, :m5cc, :Group_M_Crit500, :M_Crit500, :m500cri, :M5CC)
-    add_property!(c, "R5CC", _POS, 1, :r5cc, :Group_R_Crit500, :R_Crit500, :r500cri, :R5CC)
-    add_property!(c, "M25K", _MASS, :m25k, :Group_M_Crit2500, :M_Crit2500, :m2500cri, :M25K)
-    add_property!(c, "R25K", _POS, 1, :r25k, :Group_R_Crit2500, :R_Crit2500, :r2500cri, :R25K)
+    add_property!(c, "MCRI", _MASS, :mcri, :m200_crit, :Group_M_Crit200, :M_Crit200, :MCRI)
+    add_property!(c, "RCRI", _POS, 1, :rcri, :r200_crit, :Group_R_Crit200, :R_Crit200, :RCRI)
+    add_property!(c, "M500", _MASS, :m500_mean, :Group_M_Mean500, :M_Mean500, :M500)
+    add_property!(c, "R500", _POS, 1, :r500_mean, :Group_R_Mean500, :R_Mean500, :R500)
+    add_property!(c, "M5CC", _MASS, :m5cc, :m500_crit, :Group_M_Crit500, :M_Crit500, :M5CC)
+    add_property!(c, "R5CC", _POS, 1, :r5cc, :r500_crit, :Group_R_Crit500, :R_Crit500, :R5CC)
+    add_property!(c, "M25K", _MASS, :m25k, :m2500_crit, :Group_M_Crit2500, :M_Crit2500, :M25K)
+    add_property!(c, "R25K", _POS, 1, :r25k, :r2500_crit, :Group_R_Crit2500, :R_Crit2500, :R25K)
     add_property!(c, "MGAS", _MASS, _HALO_RADII, :mgas, :Group_M_Gas, :M_Gas, :MGAS)
     add_property!(c, "MSTR", _MASS, _HALO_RADII, :mstr, :Group_M_Stars, :M_Stars, :mstar, :MSTR)
     # subfind converts the mass-weighted temperatures to keV
@@ -477,8 +478,8 @@ end
 """
     GadgetReader.default_tree_config(
         halo_config=default_halo_config();
-        m_mean200=:m200,
-        m_crit200=:mcri,
+        m_mean200=:m200_mean,
+        m_crit200=:m200_crit,
         m_tophat=:mtop,
     )
 
@@ -489,12 +490,12 @@ output, see [`default_subhalo_config`](@ref).
 The masses `m_mean200`, `m_crit200`, and `m_tophat` hold the masses of the halos chosen when the tree was built,
 which need not be the masses that their names describe. The keyword arguments give the identifiers of these masses in
 the halo config `halo_config`, whose identifiers and units the mass fields then have, and which have to be different
-blocks. By default, [`LHaloTreeManager`](@ref) uses the tree config for the halo config of the simulation without
-the masses that it does not have.
+blocks. By default, [`LHaloTreeManager`](@ref) links the fields to the blocks MMEA, MCRI, and MTOP of the halo config
+of the simulation and leaves out the fields whose block the halo config does not have.
 
 # Keyword arguments
-- `m_mean200::Symbol=:m200`: the mass in the field `m_mean200`
-- `m_crit200::Symbol=:mcri`: the mass in the field `m_crit200`
+- `m_mean200::Symbol=:m200_mean`: the mass in the field `m_mean200`
+- `m_crit200::Symbol=:m200_crit`: the mass in the field `m_crit200`
 - `m_tophat::Symbol=:mtop`: the mass in the field `m_tophat`
 
 # Examples
@@ -510,8 +511,8 @@ julia> GadgetReader.default_tree_config(; m_crit200=:m5cc)[:M_Crit500]
 """
 function default_tree_config(
     halo_config::PropertyConfig=default_halo_config();
-    m_mean200::Symbol=:m200,
-    m_crit200::Symbol=:mcri,
+    m_mean200::Symbol=:m200_mean,
+    m_crit200::Symbol=:m200_crit,
     m_tophat::Symbol=:mtop,
 )
     masses = [:m_mean200 => m_mean200, :m_crit200 => m_crit200, :m_tophat => m_tophat]
@@ -529,26 +530,26 @@ function default_tree_config(
             "config, but are the blocks $(join(blocks, ", "))",
         ),
     )
-    return _tree_config(halo_config, masses)
+    return _tree_config(halo_config, first.(masses), blocks)
 end
 
-# The default tree config of an `LHaloTreeManager` for the halo config of the simulation: the default masses that
-# the halo config does not have are left out, so that the tree can be traversed with any halo config.
-_manager_tree_config(halo_config::PropertyConfig) = _tree_config(
-    halo_config,
-    filter(
-        ((_, mass),) -> haskey(halo_config, mass),
-        [:m_mean200 => :m200, :m_crit200 => :mcri, :m_tophat => :mtop],
-    ),
-)
+# The default tree config of an `LHaloTreeManager` for the halo config of the simulation: the fields are linked to the
+# blocks MMEA, MCRI, and MTOP of the halo config, with all identifiers of the block. The fields whose block the halo
+# config does not have are left out, so that the tree can be traversed with any halo config.
+function _manager_tree_config(halo_config::PropertyConfig)
+    blocks = ["MMEA", "MCRI", "MTOP"]
+    fields = [:m_mean200, :m_crit200, :m_tophat]
+    included = [hasname(halo_config, block) for block in blocks]
+    return _tree_config(halo_config, fields[included], blocks[included])
+end
 
-# The tree config with the fields of the masses `masses`, pairs of a field and the identifier of its mass in the halo
-# config.
-function _tree_config(halo_config::PropertyConfig, masses)
+# The tree config with the fields `fields` and the blocks `blocks` of the halo config that they take their identifiers
+# and units from.
+function _tree_config(halo_config::PropertyConfig, fields, blocks)
     c = PropertyConfig{Symbol}()
-    for (field, mass) in masses
-        identifiers = propertyidentifiers(halo_config, halo_config[mass])
-        add_property!(c, field, halo_config.units[mass], identifiers..., field)
+    for (field, block) in zip(fields, blocks)
+        identifiers = propertyidentifiers(halo_config, block)
+        add_property!(c, field, halo_config.units[first(identifiers)], identifiers..., field)
     end
     add_property!(
         c,

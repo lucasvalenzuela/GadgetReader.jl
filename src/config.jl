@@ -114,6 +114,11 @@ struct GadgetReaderConfig <: AbstractCosmoReaderConfig
             ),
         )
         for (type, gadgettype) in particle_types.identifiers
+            0 <= gadgettype <= 5 || throw(
+                ArgumentError(
+                    "the Gadget type of the particle type :$type has to be between 0 and 5, but is $gadgettype",
+                ),
+            )
             particleindex(particle_types, type) == gadgettype + 1 || throw(
                 ArgumentError(
                     "the index of the particle type :$type has to be its Gadget type $gadgettype plus one, but is " *

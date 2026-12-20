@@ -251,7 +251,10 @@ function CosmoReaderBase.particle_properties(s::GadgetSnapshot)
         infos =
             isempty(types) ? _snapshot_infolines(s, config.format) :
             reduce(vcat, [_type_infolines(s, config.format, t) for t in types])
-        available_props = unique!([info.block_name for info in infos])
+        available_props = [info.block_name for info in infos]
+        # the header gives the masses of the types with particles whose masses are not in the files
+        any(t -> !iszero(h.massarr[t + 1]), types) && push!(available_props, "MASS")
+        unique!(available_props)
     else
         available_props = String[]
     end

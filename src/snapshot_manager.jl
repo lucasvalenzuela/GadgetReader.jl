@@ -181,7 +181,7 @@ function snapshot_ids(manager::SnapshotManager, dir)
     ids = Int[]
     for name in readdir(dir; sort=false)::Vector{String}
         for prefix in (manager.snapdirprefix, manager.snapprefix, manager.subdirprefix)
-            id = _id_after_prefix(name, prefix)
+            id = _id_after_prefix(name, prefix, manager.padding)
             if !isnothing(id)
                 push!(ids, id)
                 break
@@ -191,12 +191,14 @@ function snapshot_ids(manager::SnapshotManager, dir)
     return unique!(sort!(ids))
 end
 
-# The snapshot ID that follows the prefix in the name, or `nothing` if the name is not the prefix followed by an ID.
-function _id_after_prefix(name, prefix)
+# The snapshot ID that follows the prefix in the name, or `nothing` if the name is not the prefix followed by an ID
+# with the padding, as `_padded` writes it.
+function _id_after_prefix(name, prefix, padding)
     startswith(name, prefix) || return nothing
     rest = chopprefix(name, prefix)
     all(isdigit, rest) || return nothing
-    return tryparse(Int, rest)
+    id = tryparse(Int, rest)
+    return !isnothing(id) && rest == lpad(id, padding, '0') ? id : nothing
 end
 
 _padded(manager::SnapshotManager, id) = lpad(id, manager.padding, '0')

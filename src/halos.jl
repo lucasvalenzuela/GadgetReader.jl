@@ -235,6 +235,7 @@ function _read_halos!(
     unitful::Bool=false,
     verbose::Bool=false,
 )
+    CosmoReaderBase.assert_unit_type(units)
     subbase = string(s.subbase)::String
 
     params = _get_snapparams(s)

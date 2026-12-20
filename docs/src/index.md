@@ -56,7 +56,7 @@ julia> pc = read_particles(snapshot, typeprops);
 julia> size(pc[:gas][:pos])
 (3, 55)
 
-julia> halos = read_halos(snapshot, [:pos, :m200cri]);
+julia> halos = read_halos(snapshot, [:pos, :m200_crit]);
 
 julia> length(halos)
 12

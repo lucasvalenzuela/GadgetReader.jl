@@ -310,7 +310,33 @@ function _format1_file(file::AbstractString, format::GadgetFormat1)
             "$(length(infolines)) blocks for its particles",
         ),
     )
+    _check_format1_records(file, h, infolines, positions)
     return (; format, file, h, infolines, positions)
+end
+
+# Throws an error if the length of the record of a block in the file does not match the size that its info line gives
+# for the particles in the file. `positions` are the starts of the data of the blocks, after the record markers. The
+# markers hold the lengths modulo 2^32.
+function _check_format1_records(file, h, infolines, positions)
+    open(file) do io
+        swap = read(io, Int32) != 256
+        for (i, info) in enumerate(infolines)
+            n = sum(h.npart[j] for j in 1:6 if isone(info.is_present[j]))
+            expected = info.n_dim * sizeof(info.data_type) * n
+            seek(io, positions[i] - 4)
+            actual = read(io, UInt32)
+            swap && (actual = bswap(actual))
+            actual == mod(expected, UInt64(2)^32) || throw(
+                ArgumentError(
+                    "the record of the block $i of the file $file, which the info lines of Gadget format 1 give " *
+                    "as $(info.block_name), has $actual bytes, but its info line gives $expected bytes for the " *
+                    "$n particles of its types in the file; pass the info lines of the file with " *
+                    "GadgetFormat1(; infolines) or set the keyword arguments of GadgetFormat1 to describe the file",
+                ),
+            )
+        end
+    end
+    return nothing
 end
 
 # The values of the block of the particle type in the file in Gadget format 1, given by `_format1_file`.
@@ -515,8 +541,9 @@ without particles in the snapshot, or in the files of `files`, has empty arrays 
 
 # Keyword arguments
 - `files=nothing`: for a snapshot in several files, the files `.0`, `.1`, … that are read: for an integer `n`, the
-  first `n` files `0:(n-1)`, or at most all files; for a collection of distinct integers, these files. The files are
-  read one after the other, which takes longer than reading the whole snapshot if most of the files are read. Only
+  first `n` files `0:(n-1)`, or at most all files; for a collection of distinct integers, these files, in ascending
+  order for a set. The files are read one after the other, which takes longer than reading the whole snapshot if most
+  of the files are read. Only
   this method, `read_particles(s; files)`, and `read_particles(s, type; files)` take `files`; the particles in a
   volume or with given IDs are read from all files.
 - `units::Symbol=:physical`, `unitful::Bool=false`, `verbose::Bool=false`: as defined by
@@ -657,6 +684,11 @@ function _id_indices_in_file(file::AbstractString, ids::AbstractSet, parttype)
     return findall(in(ids), read_block(file, "ID"; parttype))
 end
 
+# The element types and numbers of values per particle of the blocks of `default_particle_config` that GadgetIO's
+# default info lines lack or give differently from OpenGadget3: `BHPC` and `TNGB` are integers.
+const _BLOCK_ELEMENT_TYPES =
+    Dict{String,Tuple{DataType,Int}}("BHPC" => (Int32, 1), "TNGB" => (Int32, 1), "MACH" => (Float32, 1))
+
 # The values of the block for a particle type without particles: an empty array with the element type and the
 # number of values per particle of the info line of the block. The info lines need not mark the block as present for
 # a type without particles, e.g., the default ones of format 1 for the masses.
@@ -664,12 +696,18 @@ function _empty_block(infolines, block, floattype=Float32)
     i = findfirst(info -> info.block_name == block, infolines)
     if isnothing(i)
         # the files do not have the blocks of types without particles, e.g., AGE before stars form, so their values have
-        # the number of values per particle of GadgetIO's default info lines and the precision `floattype` of the files
-        d = findfirst(info -> info.block_name == block, GadgetIO.default_info_lines)
-        isnothing(d) && throw(ArgumentError("the block $block is not in the files of the snapshot"))
-        default = GadgetIO.default_info_lines[d]
-        T = default.data_type <: AbstractFloat ? floattype : default.data_type
-        return isone(default.n_dim) ? T[] : Matrix{T}(undef, default.n_dim, 0)
+        # the element type and number of values per particle of `_BLOCK_ELEMENT_TYPES` or GadgetIO's default info
+        # lines, with the precision `floattype` of the files for floating-point values
+        if haskey(_BLOCK_ELEMENT_TYPES, block)
+            T, n_dim = _BLOCK_ELEMENT_TYPES[block]
+        else
+            d = findfirst(info -> info.block_name == block, GadgetIO.default_info_lines)
+            isnothing(d) && throw(ArgumentError("the block $block is not in the files of the snapshot"))
+            T = GadgetIO.default_info_lines[d].data_type
+            n_dim = GadgetIO.default_info_lines[d].n_dim
+        end
+        T <: AbstractFloat && (T = floattype)
+        return isone(n_dim) ? T[] : Matrix{T}(undef, n_dim, 0)
     end
     info = infolines[i]
     return isone(info.n_dim) ? info.data_type[] : Matrix{info.data_type}(undef, info.n_dim, 0)
@@ -838,7 +876,24 @@ function _read_particles_from_files(s::GadgetSnapshot, typeprops, nfiles::Intege
     return _read_particles_from_files(s, typeprops, 0:(min(nfiles, nfilesmax) - 1); kwargs...)
 end
 
+function _read_particles_from_files(::GadgetSnapshot, _, files::Bool; kwargs...)
+    throw(
+        ArgumentError(
+            "the keyword argument `files` has to be an integer or a collection of integers, but is $files",
+        ),
+    )
+end
+
 function _read_particles_from_files(s::GadgetSnapshot, typeprops, files; units, unitful, verbose)
+    isset = files isa AbstractSet
+    files = collect(files)
+    all(file -> file isa Integer && !(file isa Bool), files) || throw(
+        ArgumentError(
+            "the keyword argument `files` has to be an integer or a collection of integers, but is $files",
+        ),
+    )
+    # the particles of a set are read in the order of the files
+    isset && sort!(files)
     isempty(files) &&
         throw(ArgumentError("the keyword argument `files` selects no files of snapshot $(s.id)"))
     allunique(files) ||

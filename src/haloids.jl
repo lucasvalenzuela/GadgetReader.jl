@@ -198,8 +198,7 @@ function _get_haloid(halo::Subhalo{<:GadgetSnapshot})
     return _haloid_from_id(s, halo.id, Val(:subhalos))
 end
 
-# The 0-based ID of the halo or subhalo with the HaloID, which has to be one of the snapshot.
-_get_halo_id(haloid::HaloID, s::GadgetSnapshot) = _first_id(s, haloid.file, Val(:halos)) + haloid.id - 1
+# The 0-based ID of the subhalo with the HaloID, which has to be one of the snapshot.
 _get_subhalo_id(haloid::HaloID, s::GadgetSnapshot) = _first_id(s, haloid.file, Val(:subhalos)) + haloid.id - 1
 
 
@@ -218,12 +217,6 @@ function _load_first_indices(dir::AbstractString, filename)
         nsubfiles = read(io, Int32)
         return read!(io, Matrix{Int32}(undef, nsnapshots, nsubfiles))
     end
-end
-
-# The `Halo` of the `GadgetIO.HaloID` in the snapshot. The halo ID has to be one of the snapshot: it is not checked
-# against the subfind output.
-function _get_halo(haloid::HaloID, s::GadgetSnapshot)
-    Halo(s, _get_halo_id(haloid, s))
 end
 
 # The `Subhalo` of the `GadgetIO.HaloID` in the snapshot. The subhalo ID has to be one of the snapshot: it is not

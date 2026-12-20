@@ -3,7 +3,7 @@ using Test
 using Aqua
 using ExplicitImports
 using JET
-using GadgetIO: read_header, read_subfind_header, write_header
+using GadgetIO: read_header, read_subfind_header, write_header, write_block
 using OffsetArrays: OffsetVector
 using FilePathsBase: Path
 
@@ -116,7 +116,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 typeprops=[:gas => [:mass, :Coordinates, :ParticleIDs], :dm => [:vel]],
                 haloid=9,
                 subhaloid,
-                haloprops=[:m200cri, :fsub, :nsub, :glen, :GroupPos],
+                haloprops=[:m200_crit, :fsub, :nsub, :glen, :GroupPos],
                 subhaloprops=[:msub, :grnr, :slen, :smst, :SubhaloPos],
                 nodeprops=[:pos],
                 fof=true,
@@ -335,6 +335,12 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
 
         @testset "Particle type indices" begin
             types = GR.default_particle_types()
+            gtypes = GR.default_particle_types()
+            CRB.ConfigManager.add_particle_type!(gtypes, 7, :extra, 8)
+            @test_throws "the Gadget type of the particle type :extra has to be between 0 and 5, but is 7" GadgetReaderConfig(;
+                name="Box",
+                particle_types=gtypes,
+            )
             CRB.ConfigManager.add_particle_type!(types, 2, :disk, 4)
             @test_throws "the index of the particle type :disk has to be its Gadget type 2 plus one, but is 4" GadgetReaderConfig(;
                 name="Box",
@@ -343,8 +349,8 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @test config.particle_config[:Coordinates] == "POS"
-        @test config.halo_config[:m500cri] == "M5CC"
-        @test config.halo_config[:m200] == config.halo_config[:mmea] == "MMEA"
+        @test config.halo_config[:m500_crit] == "M5CC"
+        @test config.halo_config[:m200_mean] == config.halo_config[:mmea] == "MMEA"
         @test config.halo_config[:mvir] == "MTOP"
         @test config.subfind_block_alternatives == GR.default_subfind_block_alternatives()
         # the alternatives of blocks that are neither in the configs nor default blocks throw
@@ -368,6 +374,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test pc[:MagneticField] == "BFLD" && pc[:bfld] == "BFLD"
         @test pc[:MachNumber] == "MACH" && pc[:Machnumber] == "MACH" && pc[:mach] == "MACH"
         @test pc.units[:BFLD][2] == u"Gauss"
+        @test pc.units[:U] == (nothing, u"km^2/s^2") && !haskey(pc.dist_exponents, :U)
         # OpenGadget3 writes the field of non-cosmological simulations divided by h
         @test pc.units[:BFLD][1]((; h0=0.7, z=1.0)) == 1 / 4
         @test pc.dist_exponents[:BFLD] == -2
@@ -384,8 +391,8 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @test hc.units[:DMEA] == GR._PHYSVEL
         # the masses of the merger tree have the identifiers of the halo masses that they hold
         @test GR.default_tree_config()[:mmea] == :m_mean200
-        tc = GR.default_tree_config(; m_mean200=:m500, m_crit200=:m5cc, m_tophat=:mvir)
-        @test tc[:m500] == :m_mean200 && tc[:Group_M_Crit500] == :m_crit200 && tc[:mtop] == :m_tophat
+        tc = GR.default_tree_config(; m_mean200=:m500_mean, m_crit200=:m5cc, m_tophat=:mvir)
+        @test tc[:m500_mean] == :m_mean200 && tc[:Group_M_Crit500] == :m_crit200 && tc[:mtop] == :m_tophat
         @test tc[:m_crit200] == :m_crit200
         @test_throws "the mass :foo of the field m_crit200 is not in the halo config" GR.default_tree_config(;
             m_crit200=:foo,
@@ -669,6 +676,15 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test isempty(snapshots(GadgetSimulation(GadgetReaderConfig(; name="New"), otherdir)))
         end
 
+        @testset "Snapshot IDs with other padding" begin
+            pdir = mktempdir()
+            for name in ("snapdir_0002", "snapdir_003", "snap_01000", "snap_1000", "groups_5")
+                mkdir(joinpath(pdir, name))
+            end
+            @test GR.snapshot_ids(GR.SnapshotManager(), pdir) == [3, 1000]
+            @test GR.snapshot_ids(GR.SnapshotManager(; padding=4), pdir) == [2, 1000]
+        end
+
         @testset "Directories without snapshots" begin
             emptysim = mock_simulation(mktempdir())
             @test_throws "the simulation has no snapshots with particle or subfind files" get_last_snapshot(
@@ -768,6 +784,14 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test !any(row -> row.available, halo_properties(s4))
             @test !any(row -> row.available, subhalo_properties(s4))
             @test !any(row -> row.available, particle_properties(GadgetSnapshot(sim, 3, nothing, nothing)))
+            # the masses in the header of a snapshot without the block MASS
+            mdir = mktempdir()
+            Logging.with_logger(Logging.NullLogger()) do
+                return write_mock_partly_empty_snapshot(mdir)
+            end
+            ms = get_snapshot(GadgetSimulation(mdir; name="Empty"), 0)
+            @test "MASS" in [row.prop for row in particle_properties(ms) if row.available]
+            @test haskey(read_particles(ms, :dm)[:dm], :mass)
         end
     end
 
@@ -825,6 +849,24 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             ngas0 = length(mock_snapfile_indices(length(cat.gas.id), 0))
             @test read_particles(s, [:gas => [:id]]; files=1)[:gas][:id] == gas.id[1:ngas0]
             @test read_particles(s, [:gas => [:id]]; files=[1])[:gas][:id] == gas.id[(ngas0 + 1):end]
+            @test read_particles(s, [:gas => [:id]]; files=Set([1]))[:gas][:id] == gas.id[(ngas0 + 1):end]
+            @test read_particles(s, [:gas => [:id]]; files=Set([0, 1]))[:gas][:id] ==
+                  read_particles(s, [:gas => [:id]]; files=[0, 1])[:gas][:id]
+            @test_throws "the keyword argument `files` has to be an integer or a collection of integers" read_particles(
+                s,
+                [:gas => [:id]];
+                files=true,
+            )
+            @test_throws "the keyword argument `files` has to be an integer or a collection of integers" read_particles(
+                s,
+                [:gas => [:id]];
+                files=[1.0],
+            )
+            @test_throws "the keyword argument `files` has to be an integer or a collection of integers" read_particles(
+                s,
+                [:gas => [:id]];
+                files=[true],
+            )
             # verbose logs the blocks as they are read
             @test_logs (:info, "Reading block ID of :gas from snap_001") read_particles(
                 s,
@@ -1093,6 +1135,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             # blocks that the files do not have for types without particles are empty
             @test read_particles(es, [:stars => [:a_form]]; units=:sim)[:stars][:a_form] == Float32[]
             @test size(read_particles(es, [:bh => [:pos, :bhma]]; units=:sim)[:bh][:pos]) == (3, 0)
+            # the integer blocks of OpenGadget3 are integers, and the block MACH is known
+            @test read_particles(es, [:bh => [:bhpc]]; units=:sim)[:bh][:bhpc] isa Vector{Int32}
+            @test read_particles(es, [:bh => [:tngb]]; units=:sim)[:bh][:tngb] isa Vector{Int32}
+            @test read_particles(es, [:bh => [:mach]]; units=:sim)[:bh][:mach] isa Vector{Float32}
             # the masses of a type without particles are empty also without the block MASS
             @test read_particles(es, [:stars => [:mass]]; units=:sim)[:stars][:mass] == Float32[]
             pc = CRB.read_particles_in_cuboid(es, [:stars => [:mass]], zero(box), box; units=:sim)
@@ -1429,6 +1475,91 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             # a config with the same format uses the info lines of its own snapshots
             osim = GadgetSimulation(CRB.get_dir(fsim); name="Other", format=CRB.get_config(fsim).format)
             @test GR._infolines_format1(get_snapshot(osim, 0), CRB.get_config(osim).format) !== infolines
+
+            # blocks that the default info lines do not describe throw: the black hole output of OpenGadget3 has the
+            # block ABVC of the gas between the blocks of the black holes
+            bhdir = mktempdir()
+            npart = [2, 0, 0, 0, 1, 1]
+            bhh = _mock_header(0.0, npart, npart, 1)
+            bhh.flag_sfr = 1
+            bhh.flag_stellarage = 1
+            bhh.flag_metals = 1
+            open(joinpath(bhdir, "snap_000"), "w") do io
+                write_header(io, bhh; snap_format=1)
+                for block in (
+                    rand(Float32, 3, 4),
+                    zeros(Float32, 3, 4),
+                    UInt32.(1:4),
+                    Float32[1, 1, 1, 1],
+                    Float32[10, 11],
+                    Float32[20, 21],
+                    Float32[30, 31],
+                    Float32[40, 41],
+                    Float32[0.5, 0.6],
+                    Float32[0.01, 0.02, 0.03],
+                    Float32[777],
+                    Float32[1.5, 1.6],
+                    Float32[888],
+                )
+                    write_block(io, block; snap_format=1)
+                end
+            end
+            bhsim = GadgetSimulation(bhdir; name="BH", format=GadgetFormat1(; has_bh=true))
+            @test_throws "the record of the block 12 of the file" read_particles(
+                get_snapshot(bhsim, 0),
+                [:bh => [:bhma]],
+            )
+            @test_throws "GadgetFormat1(; infolines)" read_particles(get_snapshot(bhsim, 0), [:bh => [:bhma]])
+            # the file is read with info lines that describe it
+            bhinfos = GR._get_default_infolines_format1(bhh, bhh.npart, false, false, true)
+            abvc = GR.GadgetIO.get_info(GR.GadgetIO.default_info_lines, "ABVC")
+            insert!(bhinfos, findfirst(info -> info.block_name == "BHMD", bhinfos), abvc)
+            bhsim = GadgetSimulation(bhdir; name="BH", format=GadgetFormat1(; infolines=bhinfos))
+            bhpc = read_particles(
+                get_snapshot(bhsim, 0),
+                [:bh => [:bhma, :bhmd], :gas => [:hsml, :z]];
+                units=:sim,
+            )
+            @test bhpc[:bh][:bhma] == Float32[777] && bhpc[:bh][:bhmd] == Float32[888]
+            @test bhpc[:gas][:hsml] == Float32[30, 31] && bhpc[:gas][:z] == Float32[0.01, 0.02]
+
+            # the blocks NE and NH are in the default info lines with cooling in the header, the block Z with metals
+            cooldir = mktempdir()
+            coolh = _mock_header(0.0, [3, 0, 0, 0, 0, 0], [3, 0, 0, 0, 0, 0], 1)
+            coolh.flag_cooling = 1
+            coolh.flag_metals = 1
+            open(joinpath(cooldir, "snap_000"), "w") do io
+                write_header(io, coolh; snap_format=1)
+                for block in (
+                    rand(Float32, 3, 3),
+                    zeros(Float32, 3, 3),
+                    UInt32.(1:3),
+                    Float32[1, 1, 1],
+                    Float32[10, 11, 12],
+                    Float32[20, 21, 22],
+                    Float32[1.1, 1.2, 1.3],
+                    Float32[0.1, 0.2, 0.3],
+                    Float32[30, 31, 32],
+                    Float32[0.01, 0.02, 0.03],
+                )
+                    write_block(io, block; snap_format=1)
+                end
+            end
+            coolsnap = get_snapshot(GadgetSimulation(cooldir; name="Cool", format=GadgetFormat1()), 0)
+            coolpc = read_particles(coolsnap, [:gas => [:hsml, :u, :z]]; units=:sim)
+            @test coolpc[:gas][:hsml] == Float32[30, 31, 32]
+            @test coolpc[:gas][:u] == Float32[10, 11, 12]
+            @test coolpc[:gas][:z] == Float32[0.01, 0.02, 0.03]
+            coolnames(h, args...) = [
+                line.block_name for line in GR._get_default_infolines_format1(h, [3, 0, 0, 0, 0, 0], args...)
+            ]
+            @test coolnames(coolh, false, false, false) ==
+                  ["POS", "VEL", "ID", "MASS", "U", "RHO", "NE", "NH", "HSML", "Z"]
+            coolh.flag_cooling = 0
+            @test coolnames(coolh, false, false, false) ==
+                  ["POS", "VEL", "ID", "MASS", "U", "RHO", "HSML", "Z"]
+            @test coolnames(coolh, false, true, false) ==
+                  ["POS", "VEL", "ID", "MASS", "U", "RHO", "NE", "NH", "HSML", "Z"]
         end
 
         @testset "All properties" begin
@@ -1770,6 +1901,8 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @testset "Errors" begin
+            @test_throws "invalid units :foo" read_halos(s, [:id]; units=:foo)
+            @test_throws "invalid units :foo" read_subhalos(s, [:id], [1]; units=:foo)
             @test_throws "the halo ID 14 is outside of the IDs 0:13 of snapshot 1" read_halos(
                 s,
                 [:m200],
@@ -1874,7 +2007,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             for id in 0:(cat.nhalos - 1)
                 haloid = mock_halo_haloid(cat, id)
                 @test GR.get_haloid(Halo(s, id)) == haloid
-                @test GR._get_halo(haloid, s) == Halo(s, id)
+                @test GR._first_id(s, haloid.file, Val(:halos)) + haloid.id - 1 == id
             end
             @test_throws "the file number 10 is outside of the 10 subfind files of snapshot 1" GR._get_subhalo(
                 HaloID(10, 1),
@@ -1893,7 +2026,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             s = get_snapshot(sim, 1)
             # the first IDs of the files up to file 3 need the headers of the files up to file 2
             @test GR._get_subhalo(HaloID(3, 1), s).id == findfirst(==(3), cat.subfile) - 1
-            @test GR._get_halo(HaloID(2, 2), s).id == findfirst(==(2), cat.halofile)
+            @test GR._first_id(s, 2, Val(:halos)) + 2 - 1 == findfirst(==(2), cat.halofile)
             @test GR._get_subhalo(HaloID(0, 2), s).id == 1
             # the subhalos of the first file are found from the header of the first file
             @test GR.get_haloid(Subhalo(s, 1)) == mock_subhalo_haloid(cat, 1)
@@ -1924,7 +2057,8 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             s = get_snapshot(sim, 1)
             ids = Vector{Int}(undef, cat.nhalos)
             Threads.@threads for id in 0:(cat.nhalos - 1)
-                ids[id + 1] = GR._get_halo(mock_halo_haloid(cat, id), s).id
+                haloid = mock_halo_haloid(cat, id)
+                ids[id + 1] = GR._first_id(s, haloid.file, Val(:halos)) + haloid.id - 1
             end
             @test ids == 0:(cat.nhalos - 1)
 
@@ -1985,7 +2119,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             fsim = mock_simulation(dir; auxdir)
             fs = get_snapshot(fsim, 1)
             @test GR.get_haloid(Subhalo(fs, 21)) == mock_subhalo_haloid(cat, 21)
-            @test GR._get_halo(HaloID(9, 1), fs).id == cat.nhalos - 1
+            @test GR._first_id(fs, 9, Val(:halos)) + 1 - 1 == cat.nhalos - 1
 
             # files in another directory
             otherdir = mktempdir()
@@ -2192,10 +2326,37 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             ht = get_tree(hsim, GR.LHaloTreeManager())
             @test ht.tree_config[:mymass] == :m_crit200
             @test get_tree(hsim, GR.LHaloTreeManager()).tree_config === ht.tree_config
-            # the default tree config leaves out the masses that the halo config does not have
+            # the default tree config leaves out the fields whose block the halo config does not have
             mt = get_tree(mock_simulation(MOCK.dir), GR.LHaloTreeManager())
-            @test haskey(mt.tree_config, :m_mean200) && !haskey(mt.tree_config, :m_crit200)
+            @test haskey(mt.tree_config, :m_crit200) && !haskey(mt.tree_config, :m_mean200)
+            @test !haskey(mt.tree_config, :m_tophat)
             @test !isnothing(first_progenitor(Subhalo(get_snapshot(mt.simulation, 2), 0)))
+
+            # the default tree config links the fields to the blocks, whatever their identifiers are
+            hc = GR.default_halo_config()
+            mmea_units = hc.units[:mmea]
+            delete!(hc, "MMEA")
+            add_property!(hc, "MMEA", mmea_units, :mmea, :Group_M_Mean200, :M_Mean200)
+            CRB.ConfigManager.add_identifier!(hc, "MCRI", :m200)
+            usim = GadgetSimulation(MOCK.dir; name="User halo config", halo_config=hc)
+            ut = get_tree(usim, GR.LHaloTreeManager())
+            @test ut.tree_config[:m200] == ut.tree_config[:mcri] == :m_crit200
+            @test ut.tree_config[:mmea] == ut.tree_config[:M_Mean200] == :m_mean200
+            @test !haskey(ut.tree_config, :m200_mean)
+            ucat = MOCK.catalogs[1]
+            unode = get_tree_node(ut, Subhalo(get_snapshot(usim, 1), 16))
+            uf = mock_factors(ucat.z, :comoving)
+            @test isapprox(read_prop(unode, :m200; units=:comoving), ucat.msub[17] * uf.mass; rtol=1e-6)
+            @test isapprox(read_prop(unode, :mmea; units=:comoving), ucat.msub[17] * uf.mass; rtol=1e-6)
+            # a halo config without MTOP gives no identifiers of the field m_tophat
+            hc = GR.default_halo_config()
+            delete!(hc, "MTOP")
+            nsim = GadgetSimulation(MOCK.dir; name="No MTOP", halo_config=hc)
+            nt = get_tree(nsim, GR.LHaloTreeManager())
+            @test !haskey(nt.tree_config, :m_tophat) &&
+                  !haskey(nt.tree_config, :mtop) &&
+                  !haskey(nt.tree_config, :mvir)
+            @test haskey(nt.tree_config, :m_mean200) && haskey(nt.tree_config, :m_crit200)
 
             # managers with the directories of their files
             dsim = mock_simulation(

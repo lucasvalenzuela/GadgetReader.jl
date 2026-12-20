@@ -152,6 +152,11 @@ sim = GadgetSimulation(
 )
 ```
 
+The default info lines of the format 1 follow the order of the blocks of Gadget only up to the blocks that they list.
+Files that have further blocks before or between them, e.g., the black hole outputs of OpenGadget3, which also write
+`ABVC`, `HSMS`, and `ACRS`, need their info lines given with `GadgetFormat1(; infolines)`. Reading a file whose block
+records do not have the sizes of the info lines throws an error.
+
 ### Default properties
 
 The blocks of the default configs, with their identifiers, their units in physical units, and the names of the rows
@@ -295,7 +300,7 @@ snapshot, so that `Halo(snapshot, 0)` is the first halo, and `read_halos` and `r
 together with the `GadgetIO.HaloID`s of the halos as `:haloid`, which are the numbers of their subfind files and
 their 1-based indices in these files:
 ```jldoctest guide
-julia> halos = read_halos(snapshot, [:m200cri]);
+julia> halos = read_halos(snapshot, [:m200_crit]);
 
 julia> halos[:id][1:3]
 3-element Vector{Int64}:

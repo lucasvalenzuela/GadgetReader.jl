@@ -30,9 +30,9 @@ This type is not exported; it is accessible as `GadgetReader.LHaloTreeManager`.
 
 # Keyword arguments
 - `tree_config::Union{Nothing,PropertyConfig{Symbol}}=nothing`: names the fields of the halo data of the nodes and
-  gives their units, see [`default_tree_config`](@ref); for `tree_config=nothing`, the default tree config for the
-  halo config of the simulation, `default_tree_config(config.halo_config)`, without the masses that the halo config
-  does not have
+  gives their units, see [`default_tree_config`](@ref); for `tree_config=nothing`, the fields `m_mean200`,
+  `m_crit200`, and `m_tophat` are linked to the blocks MMEA, MCRI, and MTOP of the halo config of the simulation,
+  with all identifiers of the block, and a field is left out if the halo config does not have its block
 - `dir=nothing`: the directory of the tree files `trees_<snapnum>.<filenr>`, which the manager holds as an absolute
   path; for `dir=nothing`, `treedata` or, if that does not exist, `treedata.orig` in the directory of the
   simulation
