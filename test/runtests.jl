@@ -13,11 +13,15 @@ include("mockdata.jl")
 const GR = GadgetReader
 const CRB = GadgetReader.CosmoReaderBase
 
-const MOCK = write_mockdata(mktempdir())
+# A new temporary directory as its real path: simulations hold their directory with symbolic links resolved, and the
+# temporary directory is behind a symbolic link on macOS and has a short name on Windows.
+realtempdir() = realpath(mktempdir())
+
+const MOCK = write_mockdata(realtempdir())
 
 # A copy of the mock data in a new directory, so that its files can be moved away.
 function mock_copy(names...)
-    dir = mktempdir()
+    dir = realtempdir()
     for name in names
         cp(joinpath(MOCK.dir, name), joinpath(dir, name))
     end
@@ -225,7 +229,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             dirname(MOCK.dir),
         )
         # a directory reached through a symbolic link is the same simulation
-        link = joinpath(mktempdir(), "link")
+        link = joinpath(realtempdir(), "link")
         symlink(MOCK.dir, link)
         @test GadgetSimulation(boundconfig, link).dir == realpath(MOCK.dir)
         # CosmoSimulation with a config of GadgetReader creates a GadgetSimulation
@@ -576,7 +580,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test has_snapdata(get_snapshot(esim, 2))
             # snapshots with files are cached
             @test get_snapshot(esim, 1) === only(filter(s -> s.id == 1, snapshots(esim)))
-            emptydir = mktempdir()
+            emptydir = realtempdir()
             mkdir(joinpath(emptydir, "snapdir_000"))
             @test_throws "the simulation has no snapshots with particle or subfind files" get_last_snapshot(
                 mock_simulation(emptydir),
@@ -635,14 +639,14 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test next_snapshot(get_snapshot(psim, 2)).id == 4
             @test prev_snapshot(get_snapshot(psim, 2)).id == 1
             # a snapshot without a snapshot directory
-            flatdir = mktempdir()
+            flatdir = realtempdir()
             cp(joinpath(MOCK.dir, "snapdir_004", "snap_004.0"), joinpath(flatdir, "snap_004"))
             flatsim = mock_simulation(flatdir)
             @test get_snapshot(flatsim, 4).snapbase == joinpath(flatdir, "snap_004")
             @test get_last_snapshot(flatsim).id == 4
 
             # the IDs follow the prefixes, which need not end in an underscore
-            nounderscore = mktempdir()
+            nounderscore = realtempdir()
             for (name, file) in (("snapdir002", "snap002.0"), ("groups002", "sub002.0"))
                 mkdir(joinpath(nounderscore, name))
                 touch(joinpath(nounderscore, name, file))
@@ -669,7 +673,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             s = get_snapshot(GadgetSimulation(config, MOCK.dir), 1)
             # another simulation of the same directory uses the cache
             @test get_snapshot(GadgetSimulation(config, MOCK.dir), 1) === s
-            otherdir = mktempdir()
+            otherdir = realtempdir()
             @test_throws "the config belongs to the simulation in $(MOCK.dir), so it cannot be used for the simulation in $otherdir; create a new config" get_snapshot(
                 GadgetSimulation(config, otherdir),
                 1,
@@ -678,7 +682,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @testset "Snapshot IDs with other padding" begin
-            pdir = mktempdir()
+            pdir = realtempdir()
             for name in ("snapdir_0002", "snapdir_003", "snap_01000", "snap_1000", "groups_5")
                 mkdir(joinpath(pdir, name))
             end
@@ -687,7 +691,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @testset "Directories without snapshots" begin
-            emptysim = mock_simulation(mktempdir())
+            emptysim = mock_simulation(realtempdir())
             @test_throws "the simulation has no snapshots with particle or subfind files" get_last_snapshot(
                 emptysim,
             )
@@ -786,7 +790,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test !any(row -> row.available, subhalo_properties(s4))
             @test !any(row -> row.available, particle_properties(GadgetSnapshot(sim, 3, nothing, nothing)))
             # the masses in the header of a snapshot without the block MASS
-            mdir = mktempdir()
+            mdir = realtempdir()
             Logging.with_logger(Logging.NullLogger()) do
                 return write_mock_partly_empty_snapshot(mdir)
             end
@@ -1059,7 +1063,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @testset "Particles in a cuboid with key files" begin
-            dir = mktempdir()
+            dir = realtempdir()
             keyed = Logging.with_logger(Logging.NullLogger()) do
                 return write_mock_keyed_snapshot(dir)
             end
@@ -1102,7 +1106,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @testset "Particles in a cuboid with integer corners and key files" begin
-            dir = mktempdir()
+            dir = realtempdir()
             Logging.with_logger(Logging.NullLogger()) do
                 return write_mock_keyed_snapshot(dir)
             end
@@ -1122,7 +1126,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @testset "Particle types without particles" begin
-            dir = mktempdir()
+            dir = realtempdir()
             Logging.with_logger(Logging.NullLogger()) do
                 return write_mock_partly_empty_snapshot(dir)
             end
@@ -1153,7 +1157,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test pc[:stars][:mass] == Float32[]
 
             # the empty blocks of a type without particles in Gadget format 2 have the shapes of the files that have them
-            zdir = mktempdir()
+            zdir = realtempdir()
             Logging.with_logger(Logging.NullLogger()) do
                 return write_mock_perfile_info_snapshot(zdir; files=([0, 2, 0, 0, 0, 0], [0, 2, 0, 0, 2, 0]))
             end
@@ -1171,7 +1175,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test size(gaszs[:Fe, :]) == (0,)
 
             # the empty blocks in Gadget format 1 have the element types and numbers of values of the given info lines
-            f1dir = mktempdir()
+            f1dir = realtempdir()
             ng, nd = 3, 2
             h = _mock_header(
                 0.0,
@@ -1220,7 +1224,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @testset "Info blocks of each file" begin
-            dir = mktempdir()
+            dir = realtempdir()
             Logging.with_logger(Logging.NullLogger()) do
                 return write_mock_perfile_info_snapshot(dir)
             end
@@ -1256,7 +1260,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test only(row.rownames for row in particle_properties(mps) if row.prop == "Zs") ==
                   Tuple(elements)
             # a simulation in another directory has its own config, which takes the names from its metals.dat
-            otherdir = mktempdir()
+            otherdir = realtempdir()
             Logging.with_logger(Logging.NullLogger()) do
                 return write_mock_perfile_info_snapshot(otherdir)
             end
@@ -1318,10 +1322,10 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test all(==(Tuple(elements)), names)
             rm(joinpath(dir, "metals.dat"))
             # only the last snapshot with particle files gives the number of values per particle of the block Zs
-            lastdir = mktempdir()
+            lastdir = realtempdir()
             Logging.with_logger(Logging.NullLogger()) do
                 write_mock_perfile_info_snapshot(lastdir)
-                nozs = mktempdir()
+                nozs = realtempdir()
                 write_mock_perfile_info_snapshot(nozs; files=([3, 2, 0, 0, 0, 0], [2, 2, 0, 0, 0, 0]))
                 mkpath(joinpath(lastdir, "snapdir_001"))
                 for f in readdir(joinpath(nozs, "snapdir_000"))
@@ -1339,7 +1343,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             nozs = GadgetSimulation(lastdir; name="Last")
             @test !haskey(CRB.get_config(nozs).particle_config.rownames, :zs)
             # a file that cannot be read is an error naming the snapshot
-            truncdir = mktempdir()
+            truncdir = realtempdir()
             Logging.with_logger(Logging.NullLogger()) do
                 return write_mock_perfile_info_snapshot(truncdir)
             end
@@ -1354,14 +1358,14 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 name="Truncated",
             )
             # without a snapshot with particle files, metals.dat is not read
-            nosnapdir = mktempdir()
+            nosnapdir = realtempdir()
             write(joinpath(nosnapdir, "metals.dat"), "He 0.1\nH 0.7\n")
             nosnap = GadgetSimulation(nosnapdir; name="No snapshots")
             @test !haskey(CRB.get_config(nosnap).particle_config.rownames, :zs)
             # files without the stars have empty values with the shape of the blocks of the stars
             @test size(read_particles(ps, [:stars => [:zs]]; files=[0, 1])[:stars][:zs]) == (11, 2)
             # each file is read with its own info block, also if a lower type is only in the second file
-            mixdir = mktempdir()
+            mixdir = realtempdir()
             Logging.with_logger(Logging.NullLogger()) do
                 return write_mock_perfile_info_snapshot(
                     mixdir;
@@ -1375,7 +1379,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @testset "Gadget format 1" begin
-            dir = mktempdir()
+            dir = realtempdir()
             c = MOCK.catalogs[0]
             Logging.with_logger(Logging.NullLogger()) do
                 return write_mock_format1(dir, c)
@@ -1402,7 +1406,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test "AGE" in blocknames([0, 1, 0, 0, 0, 1], false, false, true)
             @test !("AGE" in blocknames([0, 1, 0, 0, 0, 1], false, false, false))
             # the blocks of each file of a snapshot in several files
-            mfdir = mktempdir()
+            mfdir = realtempdir()
             Logging.with_logger(Logging.NullLogger()) do
                 return write_mock_format1_files(mfdir)
             end
@@ -1420,7 +1424,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             mbox = boxlengths(mfs; units=:sim)
             mcpc = CRB.read_particles_in_cuboid(mfs, [:gas => [:rho]], zero(mbox), mbox; units=:sim)
             @test mcpc[:gas][:rho] == fill(2, 4)
-            gdir = mktempdir()
+            gdir = realtempdir()
             Logging.with_logger(Logging.NullLogger()) do
                 return write_mock_format1_gas(gdir, c)
             end
@@ -1448,7 +1452,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             )
             # the block MASS has only the masses that are not in the header
             for massblock in (false, true)
-                mdir = mktempdir()
+                mdir = realtempdir()
                 Logging.with_logger(Logging.NullLogger()) do
                     return write_mock_format1_masses(mdir; massblock)
                 end
@@ -1519,7 +1523,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test 0 < length(pc[:dm][:id]) < length(c.dm.id)
             @test pc[:dm][:mass] == fill(Float32(MOCK_DM_MASS), length(pc[:dm][:id]))
             # a snapshot without particles has empty arrays
-            edir = mktempdir()
+            edir = realtempdir()
             open(
                 io -> write_header(io, _mock_header(0.0, zeros(6), zeros(6), 1); snap_format=1),
                 joinpath(edir, "snap_000"),
@@ -1559,7 +1563,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
 
             # blocks that the default info lines do not describe throw: the black hole output of OpenGadget3 has the
             # block ABVC of the gas between the blocks of the black holes
-            bhdir = mktempdir()
+            bhdir = realtempdir()
             npart = [2, 0, 0, 0, 1, 1]
             bhh = _mock_header(0.0, npart, npart, 1)
             bhh.flag_sfr = 1
@@ -1605,7 +1609,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test bhpc[:gas][:hsml] == Float32[30, 31] && bhpc[:gas][:z] == Float32[0.01, 0.02]
 
             # the blocks NE and NH are in the default info lines with cooling in the header, the block Z with metals
-            cooldir = mktempdir()
+            cooldir = realtempdir()
             coolh = _mock_header(0.0, [3, 0, 0, 0, 0, 0], [3, 0, 0, 0, 0, 0], 1)
             coolh.flag_cooling = 1
             coolh.flag_metals = 1
@@ -1727,7 +1731,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 :stars,
             )
             # format 2 without an info block
-            ndir = mktempdir()
+            ndir = realtempdir()
             Logging.with_logger(Logging.NullLogger()) do
                 open(joinpath(ndir, "snap_000"), "w") do f
                     write_header(f, _mock_header(0.0, [2, 0, 0, 0, 0, 0], [2, 0, 0, 0, 0, 0], 1))
@@ -2099,7 +2103,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         @testset "Only the needed headers are read" begin
             dir = mock_copy("groups_001")
             subdir = joinpath(dir, "groups_001")
-            stash = mktempdir()
+            stash = realtempdir()
             for file in 4:(MOCK_NSUBFILES - 1)
                 mv(joinpath(subdir, "sub_001.$file"), joinpath(stash, "sub_001.$file"))
             end
@@ -2161,7 +2165,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @testset "write_first_indices" begin
-            auxdir = joinpath(mktempdir(), "cache")
+            auxdir = joinpath(realtempdir(), "cache")
             sim = mock_simulation(MOCK.dir; auxdir)
             # auxdir has to exist when the first indices are read from it
             s = get_snapshot(sim, 1)
@@ -2203,7 +2207,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test GR._first_id(fs, 9, Val(:halos)) + 1 - 1 == cat.nhalos - 1
 
             # files in another directory
-            otherdir = mktempdir()
+            otherdir = realtempdir()
             @test_logs (:info,) (:info,) (:info,) GR.write_first_indices(sim, otherdir)
             @test read(joinpath(otherdir, "first_indices_halos")) ==
                   read(joinpath(auxdir, "first_indices_halos"))
@@ -2213,7 +2217,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 "",
             )
             # write_first_indices creates auxdir
-            newdir = joinpath(mktempdir(), "new")
+            newdir = joinpath(realtempdir(), "new")
             GR.write_first_indices(mock_simulation(MOCK.dir; auxdir=newdir); verbose=false)
             @test isfile(joinpath(newdir, "first_indices_halos"))
             @test_throws "the config of the simulation has no directory auxdir" GR.write_first_indices(
@@ -2223,7 +2227,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             # the rows of snapshots with fewer subfind files than the matrix has columns end in -1
             readinds(file) =
                 open(io -> read!(io, Matrix{Int32}(undef, read(io, Int32), read(io, Int32))), file)
-            paddir = mktempdir()
+            paddir = realtempdir()
             for filename in ("first_indices_halos", "first_indices_subhalos")
                 inds = readinds(joinpath(auxdir, filename))
                 GR._write_first_index_file(
@@ -2237,7 +2241,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test GR.get_haloid(Subhalo(ps, lastid)) == mock_subhalo_haloid(cat0, lastid)
             @test read_subhalos(ps, [:mass]; units=:sim)[:mass] == cat0.msub
             # files that do not match the subfind output throw
-            staledir = mktempdir()
+            staledir = realtempdir()
             for filename in ("first_indices_halos", "first_indices_subhalos")
                 inds = readinds(joinpath(auxdir, filename))
                 inds[:, end] .= -1
@@ -2247,7 +2251,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test_throws "the first index files in the directory auxdir hold 9 subfind files for snapshot 0, which " *
                          "has 10 subfind files" GR.get_haloid(Subhalo(ss, 3))
             # files with the right number of subfind files but other first indices throw
-            otherdir = mktempdir()
+            otherdir = realtempdir()
             for filename in ("first_indices_halos", "first_indices_subhalos")
                 inds = readinds(joinpath(auxdir, filename))
                 inds[:, 2:end] .+= 1
@@ -2285,7 +2289,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @testset "clear_cache!" begin
-            auxdir = mktempdir()
+            auxdir = realtempdir()
             sim = mock_simulation(MOCK.dir; auxdir)
             s = get_snapshot(sim, 1)
             tree = get_tree(sim)
@@ -2473,7 +2477,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
         end
 
         @testset "Simulations without merger trees" begin
-            dir = mktempdir()
+            dir = realtempdir()
             sim = mock_simulation(dir)
             @test !has_tree(sim)
             @test_throws ArgumentError get_tree(sim)
@@ -2488,7 +2492,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test has_tree(sim)
             @test_throws "only merger trees in a single file are supported" get_tree(sim)
             # the merger tree in treedata.orig
-            origdir = mktempdir()
+            origdir = realtempdir()
             mkdir(joinpath(origdir, "treedata.orig"))
             cp(
                 joinpath(MOCK.dir, "treedata", "trees_002.0"),
@@ -2496,8 +2500,8 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             )
             @test get_tree(mock_simulation(origdir)).lhalotree == MOCK.lhalotree
             # the kind of tree is chosen once a tree exists
-            adir = mktempdir()
-            asim = mock_simulation(mktempdir(); auxdir=adir)
+            adir = realtempdir()
+            asim = mock_simulation(realtempdir(); auxdir=adir)
             @test_throws "there is no merger tree directory treedata or treedata.orig" get_tree(asim)
             cp(MOCK.pmtdir, adir; force=true)
             @test get_tree(asim) isa GR.PoorMansTree
