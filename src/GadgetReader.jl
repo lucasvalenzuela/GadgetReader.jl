@@ -12,6 +12,7 @@ using CosmoReaderBase:
     SimulationMergerTreeNode
 using CosmoReaderBase.ConfigManager
 @reexport using CosmoParticles
+using CodecZlib: GzipDecompressorStream
 using Cosmology
 using FillArrays
 using GadgetIO

@@ -9,11 +9,11 @@ has to exist. The second method creates the config with the keyword arguments of
 the current working directory. The simulation stores the directory as an absolute `String` with symbolic links
 resolved.
 
-If the directory has a file `metals.dat` and the particle config has no row names for the block `Zs`, the first
-simulation with a config sets the row names of `Zs` to the elements in the file, see
-[Reading particles](@ref). If the last snapshot with particle files has the block `Zs`, `metals.dat` has to match
-it; if it does not have the block, `metals.dat` is not used. Giving row names for `Zs` in the particle config avoids
-reading the file.
+If the directory has a file `metals.dat`, or a gzip-compressed `metals.dat.gz` if there is no `metals.dat`, and the
+particle config has no row names for the block `Zs`, the first simulation with a config sets the row names of `Zs` to
+the elements in the file, see [Reading particles](@ref). If the last snapshot with particle files has the block `Zs`,
+the file has to match it; if it does not have the block, the file is not used. Giving row names for `Zs` in the
+particle config avoids reading the file.
 
 # Keyword arguments
 - `name`: the name of the simulation, by default the name of the directory
@@ -187,40 +187,45 @@ end
     end
 end
 
-const _METALS_HINT = "; to read the block Zs without metals.dat, give its row names in the particle config"
+const _METALS_HINT = "; to read the block Zs without the names in this file, give its row names in the particle config"
 
-# Gives the block Zs of the particle config of the simulation the names of the elements in the file `metals.dat` in the
-# directory of the simulation. OpenGadget3 reads as many lines of the file as it has elements, one element per line;
-# the block has the masses of all elements but the last one, hydrogen, so its values are named by the first lines, and
-# further lines are not read. The config is left as it is if it has row names for Zs, if there is no `metals.dat`,
-# if there is no snapshot with particle files, or if the last snapshot with particle files has no block Zs. A
-# `metals.dat` is an error if the last snapshot with particle files cannot be read.
+# Gives the block Zs of the particle config of the simulation the names of the elements in the file `metals.dat`, or
+# `metals.dat.gz` (gzip-compressed) if there is no `metals.dat`, in the directory of the simulation. OpenGadget3 reads
+# as many lines of the file as it has elements, one element per line; the block has the masses of all elements but the
+# last one, hydrogen, so its values are named by the first lines, and further lines are not read. The config is left as
+# it is if it has row names for Zs, if there is neither file, if there is no snapshot with particle files, or if the
+# last snapshot with particle files has no block Zs. The file is an error if the last snapshot with particle files
+# cannot be read.
 function _set_metals_rownames!(sim::GadgetSimulation)
     config = CosmoReaderBase.get_config(sim)
     pconfig = config.particle_config
     hasname(pconfig, "Zs") || return nothing
     haskey(pconfig.rownames, propertyidentifier(pconfig, "Zs")) && return nothing
     file = joinpath(sim.dir, "metals.dat")
-    isfile(file) || return nothing
-    n = _zs_values_per_particle(sim)
+    if !isfile(file)
+        file *= ".gz"
+        isfile(file) || return nothing
+    end
+    filename = basename(file)
+    n = _zs_values_per_particle(sim, filename)
     isnothing(n) && return nothing
-    lines = readlines(file)
+    lines = endswith(file, ".gz") ? open(readlines, GzipDecompressorStream, file) : readlines(file)
     length(lines) >= n || throw(
         ArgumentError(
-            "metals.dat in the directory of the simulation has $(length(lines)) lines, but the block Zs has $n " *
+            "$filename in the directory of the simulation has $(length(lines)) lines, but the block Zs has $n " *
             "values per particle$_METALS_HINT",
         ),
     )
     elements = map(1:n) do i
         m = match(r"^([A-Za-z]+)", lines[i])
         isnothing(m) && throw(
-            ArgumentError("line $i of metals.dat does not start with the name of an element$_METALS_HINT"),
+            ArgumentError("line $i of $filename does not start with the name of an element$_METALS_HINT"),
         )
         return Symbol(m.captures[1])
     end
     allunique(elements) || throw(
         ArgumentError(
-            "metals.dat has the same element more than once among the elements of the block Zs$_METALS_HINT",
+            "$filename has the same element more than once among the elements of the block Zs$_METALS_HINT",
         ),
     )
     ConfigManager.set_rownames!(pconfig, "Zs", Tuple(elements))
@@ -230,7 +235,7 @@ end
 # The number of values per particle of the block Zs in the last snapshot with particle files, in the info lines of the
 # first type with particles that has the block, or `nothing` if there is no snapshot with particle files or the last
 # one has no block Zs.
-function _zs_values_per_particle(sim::GadgetSimulation)
+function _zs_values_per_particle(sim::GadgetSimulation, filename)
     s = _first_snapshot_with_files(sim, Iterators.reverse(_snapshot_ids(sim)), true, false)
     isnothing(s) && return nothing
     n = try
@@ -238,7 +243,7 @@ function _zs_values_per_particle(sim::GadgetSimulation)
     catch e
         throw(
             ArgumentError(
-                "metals.dat exists, but reading the block Zs of the snapshot $(snapbase(s)) failed with " *
+                "$filename exists, but reading the block Zs of the snapshot $(snapbase(s)) failed with " *
                 "$(sprint(showerror, e))$_METALS_HINT",
             ),
         )
