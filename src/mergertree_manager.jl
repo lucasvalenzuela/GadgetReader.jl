@@ -1,167 +1,136 @@
-module DefaultMergerTreeManager
+"""
+    abstract type AbstractMergerTreeManager end
 
-import ..GadgetReader: GadgetSimulation, AbstractMergerTreeManager, _cached!
-import ..GadgetReaderTrees: GadgetMergerTree
-import ..PoorMansTrees: PoorMansTree
-import CosmoReaderBase
-using CosmoReaderBase.ConfigManager: PropertyConfig
-using LHaloTreeReader: LHaloTree, read_tree
+Abstract type of the managers that find and read the merger trees of a [`GadgetSimulation`](@ref).
+
+This type is not exported; it is accessible as `GadgetReader.AbstractMergerTreeManager`.
+
+Subtypes implement the methods
+- [`has_tree(sim::GadgetSimulation, manager)`](@ref CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager))
+- [`get_tree(sim::GadgetSimulation, manager)`](@ref CosmoReaderBase.get_tree(::GadgetSimulation, ::AbstractMergerTreeManager))
+
+The manager of a simulation is the field `mergertree_manager` of its [`GadgetReaderConfig`](@ref).
+
+# Examples
+```jldoctest
+julia> GadgetReader.PoorMansTreeManager() isa GadgetReader.AbstractMergerTreeManager
+true
+```
+"""
+abstract type AbstractMergerTreeManager end
 
 
 """
-    struct LHaloTreeManager <: AbstractMergerTreeManager
-        tree_config::PropertyConfig{Symbol}
-    end
+    LHaloTreeManager(; tree_config=nothing, dir=nothing)
 
-Struct that provides the LHaloTree and the properties saved for the halo nodes and their units.
+Manager of the L-HaloTree tree of a simulation, which is read with
+[LHaloTreeReader](https://github.com/lucasvalenzuela/LHaloTreeReader.jl).
 
-# Fields
-- `tree_config::PropertyConfig{Symbol}`: configuration for the subhalo data in the tree output
+This type is not exported; it is accessible as `GadgetReader.LHaloTreeManager`.
 
-This is not exported.
+# Keyword arguments
+- `tree_config::Union{Nothing,PropertyConfig{Symbol}}=nothing`: the identifiers and units of the fields of
+  `LHaloTreeReader.LHaloNodeData`, see [`default_tree_config`](@ref). With `tree_config=nothing`, the fields
+  `m_mean200`, `m_crit200`, and `m_tophat` take the identifiers of the blocks `MMEA`, `MCRI`, and `MTOP` of the halo
+  config of the simulation; a field is left out if the halo config does not have its block.
+- `dir=nothing`: the directory of the tree files `trees_<snapnum>.<filenr>`, which the manager holds as an absolute
+  path; for `dir=nothing`, `treedata` or, if that does not exist, `treedata.orig` in the directory of the
+  simulation
+
+# Examples
+```jldoctest
+julia> manager = GadgetReader.LHaloTreeManager(; dir=joinpath(CosmoReaderBase.get_dir(sim), "treedata"));
+
+julia> has_tree(sim, manager)
+true
+```
 """
 struct LHaloTreeManager <: AbstractMergerTreeManager
-    tree_config::PropertyConfig{Symbol}
-end
+    tree_config::Union{Nothing,PropertyConfig{Symbol}}
+    dir::Union{Nothing,String}
 
-# The directory of the merger tree files of the simulation, or `nothing` if there is none.
-function _treedir(sim::GadgetSimulation)
-    for name in ("treedata", "treedata.orig")
-        dir = joinpath(sim.dir, name)
-        isdir(dir) && return dir
-    end
-    return nothing
-end
-
-_tree_files(dir) = filter(contains(r"^trees_\d+\.\d+$"), readdir(dir)::Vector{String})
-
-function CosmoReaderBase.has_tree(sim::GadgetSimulation, ::LHaloTreeManager)
-    dir = _treedir(sim)
-    return !isnothing(dir) && !isempty(_tree_files(dir))
-end
-
-# The merger tree of `key`, the manager or the manager and the kind of tree, in the cache of the simulation, which
-# `read` reads if it is not cached yet. The lock is held while the tree is read, so that it is read once and all its
-# nodes belong to the same tree object.
-function _cached_tree(read, sim::GadgetSimulation, key)
-    cache = CosmoReaderBase.get_config(sim).cache
-    return _cached!(read, cache, Val(:trees), key, cache.treelock)
-end
-
-CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose=false) =
-    _cached_tree(() -> _read_lhalotree(sim, manager; verbose), sim, manager)
-
-function _read_lhalotree(sim::GadgetSimulation, manager::LHaloTreeManager; verbose)
-    dir = _treedir(sim)
-    isnothing(dir) &&
-        throw(ArgumentError("there is no merger tree directory treedata or treedata.orig in $(sim.dir)"))
-    files = _tree_files(dir)
-    isempty(files) && throw(ArgumentError("there are no merger tree files trees_<snapnum>.<filenr> in $dir"))
-    length(files) == 1 || error(
-        "The merger tree in $dir is split over the files $(join(files, ", ")), " *
-        "but only merger trees in a single file are supported",
+    # The tree config is copied, so that changing the given config does not change the manager.
+    LHaloTreeManager(tree_config, dir) = new(
+        isnothing(tree_config) ? nothing : copy(tree_config),
+        _abspath(dir, "the directory of the merger tree"),
     )
-    lhalotree = read_tree(LHaloTree, joinpath(dir, only(files)); verbose)
-    return GadgetMergerTree(sim, lhalotree, manager.tree_config)
 end
+
+LHaloTreeManager(; tree_config::Union{Nothing,PropertyConfig{Symbol}}=nothing, dir=nothing) =
+    LHaloTreeManager(tree_config, dir)
 
 
 """
-    struct PoorMansTreeManager <: AbstractMergerTreeManager
-        padding::Int32
-    end
+    PoorMansTreeManager(; dir=nothing, padding=nothing)
 
-Struct that provides the PoorMansTree.
+Manager of the Poor Man's Tree of a simulation, whose files are created by `PoorMansTrees.jl`.
 
-# Fields
-- `padding::Int32`: the length of the snapshot number of the saved files, usually 3
+This type is not exported; it is accessible as `GadgetReader.PoorMansTreeManager`.
 
-This is not exported.
+The directory of the tree holds a file `poormanstree`.
+
+# Keyword arguments
+- `dir=nothing`: the directory of the files of the tree, which the manager holds as an absolute path; for
+  `dir=nothing`, the directory `auxdir` of the config
+- `padding::Union{Nothing,Int}=nothing`: the number of digits of the snapshot IDs in the names of the files; for
+  `padding=nothing`, the one of the snapshot manager of the config, which then has to be a [`SnapshotManager`](@ref)
+
+# Examples
+```jldoctest
+julia> manager = GadgetReader.PoorMansTreeManager(; dir=joinpath(CosmoReaderBase.get_dir(sim), "pmtcache"));
+
+julia> get_tree(sim, manager) isa GadgetReader.PoorMansTree
+true
+```
 """
 struct PoorMansTreeManager <: AbstractMergerTreeManager
-    padding::Int32
-end
+    dir::Union{Nothing,String}
+    padding::Union{Nothing,Int}
 
-function CosmoReaderBase.has_tree(sim::GadgetSimulation, ::PoorMansTreeManager)
-    cachedir = CosmoReaderBase.get_config(sim).cache.dir
-    return !isnothing(cachedir) && isfile(joinpath(cachedir, "poormanstree"))
-end
-
-# `verbose` is accepted like for the other managers; the tree is not read from files when it is created.
-function CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::PoorMansTreeManager; verbose=false)
-    return _cached_tree(sim, manager) do
-        CosmoReaderBase.has_tree(sim, manager) ||
-            throw(ArgumentError("there is no Poor Man's Tree in the cache directory of the simulation"))
-        cachedir = CosmoReaderBase.get_config(sim).cache.dir
-        return PoorMansTree(sim, cachedir, manager.padding)
+    function PoorMansTreeManager(dir, padding)
+        isnothing(padding) ||
+            padding >= 1 ||
+            throw(ArgumentError("the padding of the snapshot IDs has to be positive, but is $padding"))
+        return new(_abspath(dir, "the directory of the Poor Man's Tree"), padding)
     end
 end
+
+PoorMansTreeManager(; dir=nothing, padding::Union{Nothing,Integer}=nothing) =
+    PoorMansTreeManager(dir, padding)
 
 
 """
-    struct LHaloOrPoorMansTreeManager <: AbstractMergerTreeManager
-        lhalo_manager::LHaloTreeManager
-        poormans_manager::PoorMansTreeManager
-    end
+    LHaloOrPoorMansTreeManager(; lhalotree_manager=LHaloTreeManager(), poormanstree_manager=PoorMansTreeManager())
 
-Struct that provides both the PoorMansTree and the LHaloTree.
+Manager of both the L-HaloTree tree and the Poor Man's Tree.
 
-Both [`CosmoReaderBase.has_tree`](@ref) and [`CosmoReaderBase.get_tree`](@ref) take a keyword argument `type`:
-- `type=nothing`: if `nothing`, checks if PoorMansTree exists, else uses LHaloTree. The user
-  can pass `type=:poormanstree` or `type=:lhalotree` to force one of the two.
+This type is not exported; it is accessible as `GadgetReader.LHaloOrPoorMansTreeManager`.
 
-Note that this keyword argument can be passed to any of the tree traversal methods.
+Both [`has_tree`](@ref CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager)) and
+[`get_tree`](@ref CosmoReaderBase.get_tree(::GadgetSimulation, ::AbstractMergerTreeManager)) take a keyword argument
+`type`: `type=nothing` uses the Poor Man's Tree if it exists and otherwise the L-HaloTree tree, and
+`type=:poormanstree` or `type=:lhalotree` uses that tree. This keyword argument can be passed to all the functions
+that traverse the tree. `get_tree` with `type=nothing` chooses the tree when it first needs it and keeps the choice
+until [`clear_cache!`](@ref); `has_tree` looks for the files at each call.
 
-Convenience constructor: `LHaloOrPoorMansTreeManager(tree_config::PropertyConfig{Symbol}, padding::Integer)`
+# Keyword arguments
+- `lhalotree_manager::LHaloTreeManager=LHaloTreeManager()`: the manager of the L-HaloTree tree
+- `poormanstree_manager::PoorMansTreeManager=PoorMansTreeManager()`: the manager of the Poor Man's Tree
 
-This is not exported.
+# Examples
+```jldoctest
+julia> manager = GadgetReader.LHaloOrPoorMansTreeManager();
+
+julia> has_tree(sim, manager; type=:lhalotree), has_tree(sim, manager; type=:poormanstree)
+(true, false)
+```
 """
 struct LHaloOrPoorMansTreeManager <: AbstractMergerTreeManager
-    lhalo_manager::LHaloTreeManager
-    poormans_manager::PoorMansTreeManager
+    lhalotree_manager::LHaloTreeManager
+    poormanstree_manager::PoorMansTreeManager
 end
 
-function LHaloOrPoorMansTreeManager(tree_config::PropertyConfig{Symbol}, padding::Integer)
-    LHaloOrPoorMansTreeManager(LHaloTreeManager(tree_config), PoorMansTreeManager(padding))
-end
-
-function CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::LHaloOrPoorMansTreeManager; type=nothing)
-    if isnothing(type)
-        CosmoReaderBase.has_tree(sim, manager.lhalo_manager) ||
-            CosmoReaderBase.has_tree(sim, manager.poormans_manager)
-    elseif type === :poormanstree
-        CosmoReaderBase.has_tree(sim, manager.poormans_manager)
-    elseif type === :lhalotree
-        CosmoReaderBase.has_tree(sim, manager.lhalo_manager)
-    else
-        _throw_tree_type(type)
-    end
-end
-
-_throw_tree_type(type) = throw(
-    ArgumentError("the tree type has to be nothing, :poormanstree, or :lhalotree, but is $(repr(type))"),
-)
-
-function CosmoReaderBase.get_tree(
-    sim::GadgetSimulation,
-    manager::LHaloOrPoorMansTreeManager;
-    type=nothing,
-    kwargs...,
-)
-    # the tree is cached for each value of `type`, so that `type=nothing` chooses the kind of tree once
-    return _cached_tree(sim, (manager, type)) do
-        kind = type
-        if isnothing(kind)
-            kind = CosmoReaderBase.has_tree(sim, manager.poormans_manager) ? :poormanstree : :lhalotree
-        end
-        if kind === :poormanstree
-            CosmoReaderBase.get_tree(sim, manager.poormans_manager; kwargs...)
-        elseif kind === :lhalotree
-            CosmoReaderBase.get_tree(sim, manager.lhalo_manager; kwargs...)
-        else
-            _throw_tree_type(type)
-        end
-    end
-end
-
-end # module
+LHaloOrPoorMansTreeManager(;
+    lhalotree_manager::LHaloTreeManager=LHaloTreeManager(),
+    poormanstree_manager::PoorMansTreeManager=PoorMansTreeManager(),
+) = LHaloOrPoorMansTreeManager(lhalotree_manager, poormanstree_manager)

@@ -27,9 +27,10 @@ const MOCK_NSUBFILES = 10
 const MOCK_ROWNAMES = (:gas, :dm, :type2, :type3, :stars, :bh)
 
 # The number of halos at a snapshot and the number of subhalos of the halo `h` (0-based). The numbers of halos and
-# subhalos decrease with time, so that subhalos have several progenitors.
+# subhalos decrease with time, so that subhalos have several progenitors. Halo 1 has no subhalos; it shares the first
+# subfind file with halo 0, since a file cannot have empty blocks.
 mock_nhalos(snap) = 16 - 2 * min(snap, 2)
-mock_nsub(h) = h % 3 == 1 ? 2 : h % 5 == 3 ? 3 : 1
+mock_nsub(h) = h == 0 ? 3 : h == 1 ? 0 : h % 3 == 1 ? 2 : h % 5 == 3 ? 3 : 1
 
 # The rank of a subhalo in its halo determines its offset from the halo center and its parent subhalo.
 const MOCK_SUBHALO_OFFSET = 8.0f0
@@ -209,6 +210,270 @@ function write_mock_format1(dir, cat)
         write_block(f, dm.vel; snap_format=1)
         write_block(f, dm.id; snap_format=1)
         write_block(f, fill(Float32(MOCK_DM_MASS), n); snap_format=1)
+    end
+    return nothing
+end
+
+"""
+    set_mock_h0!(dir, h0)
+
+Sets the Hubble parameter in the headers of the particle and subfind files in the directory `dir` and its
+subdirectories to `h0`.
+"""
+function set_mock_h0!(dir, h0)
+    for (root, _, files) in walkdir(dir), file in files
+        contains(file, r"^(snap|sub)_\d+(\.\d+)?$") || continue
+        path = joinpath(root, file)
+        h = GadgetIO.read_header(path)
+        h.h0 = h0
+        Logging.with_logger(Logging.NullLogger()) do
+            return open(io -> write_header(io, h), path, "r+")
+        end
+    end
+    return dir
+end
+
+"""
+    write_mock_perfile_info_snapshot(dir; files=([3, 2, 0, 0, 0, 0], [2, 2, 0, 0, 2, 0]))
+
+Writes snapshot 0 into the files `dir/snapdir_000/snap_000.0` and `snap_000.1` with info blocks as Gadget writes
+them: the info block of each file marks only the types that the file has particles of. `files` gives the numbers of
+particles of each type in the two files, whose IDs are `101:n` and `201:n`. The dark matter has its mass in the
+header, and the gas and the stars have the masses 1 in the block MASS. The stars have the blocks AGE = 0.5 and Zs with
+11 values per star, which only the files with stars have. By default, the first file has 3 gas and 2 dark matter
+particles, and the second file 2 gas, 2 dark matter, and 2 star particles.
+"""
+function write_mock_perfile_info_snapshot(dir; files=([3, 2, 0, 0, 0, 0], [2, 2, 0, 0, 2, 0]))
+    snapdir = joinpath(dir, "snapdir_000")
+    mkpath(snapdir)
+    for (i, npart) in enumerate(files)
+        h = _mock_header(0.0, npart, sum(files), 2, [0, MOCK_DM_MASS, 0, 0, 0, 0])
+        present = Int32.(npart .> 0)
+        info = [
+            InfoLine("POS", Float32, Int32(3), present),
+            InfoLine("ID", UInt32, Int32(1), present),
+            InfoLine("MASS", Float32, Int32(1), present .* Int32[1, 0, 1, 1, 1, 1]),
+        ]
+        nstars = npart[5]
+        nstars > 0 && push!(info, InfoLine("AGE", Float32, Int32(1), Int32[0, 0, 0, 0, 1, 0]))
+        nstars > 0 && push!(info, InfoLine("Zs", Float32, Int32(11), Int32[0, 0, 0, 0, 1, 0]))
+        n = sum(npart)
+        open(joinpath(snapdir, "snap_000.$(i - 1)"), "w") do f
+            write_header(f, h)
+            write_info_block(f, info)
+            write_block(f, Float32.(MOCK_BOXSIZE .* rand(3, n)), "POS")
+            write_block(f, UInt32.((1:n) .+ 100i), "ID")
+            npart[1] + nstars > 0 && write_block(f, ones(Float32, npart[1] + nstars), "MASS")
+            nstars > 0 && write_block(f, fill(0.5f0, nstars), "AGE")
+            nstars > 0 && write_block(f, ones(Float32, 11, nstars), "Zs")
+        end
+    end
+    return nothing
+end
+
+"""
+    write_mock_format1_files(dir)
+
+Writes snapshot 0 in Gadget format 1 into the files `dir/snapdir_000/snap_000.0` and `snap_000.1`, as Gadget writes
+them: a block is in a file only if the file has particles of its types. The first file has 2 gas, 2 dark matter, and
+2 star particles, the second file 2 gas and 2 dark matter particles. The gas and the dark matter have their masses in
+the header, so that the block MASS has the masses 7 of the stars and only the first file has it. The gas has the
+blocks U = 1, RHO = 2, HSML = 3, and SFR = 4, and the stars the block AGE = 0.5.
+"""
+function write_mock_format1_files(dir)
+    snapdir = joinpath(dir, "snapdir_000")
+    mkpath(snapdir)
+    files = ([2, 2, 0, 0, 2, 0], [2, 2, 0, 0, 0, 0])
+    for (i, npart) in enumerate(files)
+        h = _mock_header(0.0, npart, sum(files), 2, [0.01, MOCK_DM_MASS, 0, 0, 0, 0])
+        h.flag_sfr = 1
+        h.flag_stellarage = 1
+        n, ngas, nstars = sum(npart), npart[1], npart[5]
+        open(joinpath(snapdir, "snap_000.$(i - 1)"), "w") do f
+            write_header(f, h; snap_format=1)
+            write_block(f, Float32.(MOCK_BOXSIZE .* rand(3, n)); snap_format=1)
+            write_block(f, zeros(Float32, 3, n); snap_format=1)
+            write_block(f, UInt32.((1:n) .+ 100i); snap_format=1)
+            nstars > 0 && write_block(f, fill(7.0f0, nstars); snap_format=1)
+            for value in 1:4
+                write_block(f, fill(Float32(value), ngas); snap_format=1)
+            end
+            nstars > 0 && write_block(f, fill(0.5f0, nstars); snap_format=1)
+        end
+    end
+    return nothing
+end
+
+"""
+    write_mock_subfind_without_halos(dir, snap)
+
+Writes the subfind output of snapshot `snap` without halos and subhalos into the single file
+`dir/groups_<snap>/sub_<snap>`, which has the header and the info block of the mock subfind output.
+"""
+function write_mock_subfind_without_halos(dir, snap)
+    subdir = joinpath(dir, "groups_$(lpad(snap, 3, '0'))")
+    mkpath(subdir)
+    open(joinpath(subdir, "sub_$(lpad(snap, 3, '0'))"), "w") do f
+        write_header(f, _mock_header(0.0, zeros(6), zeros(6), 1))
+        write_info_block(f, MOCK_SUBFIND_INFO)
+    end
+    return nothing
+end
+
+"""
+    write_mock_format1_masses(dir; massblock)
+
+Writes snapshot 0 in Gadget format 1 with gas into `dir/snap_000`. For `massblock=false`, the 4 gas and 3 dark matter
+particles have their masses in the header, so that the file has no block MASS, and the gas has the blocks U = 1:4,
+RHO = 10:40, and HSML = 100:400. For `massblock=true`, the 2 gas, 3 dark matter, and 2 star particles are written,
+the dark matter with its mass in the header and the gas and the stars with the masses 1:2 and 7:8 in the block MASS,
+and the gas has the blocks U = 1:2, RHO = 3:4, and HSML = 5:6.
+"""
+function write_mock_format1_masses(dir; massblock::Bool)
+    npart = massblock ? [2, 3, 0, 0, 2, 0] : [4, 3, 0, 0, 0, 0]
+    massarr = massblock ? [0, MOCK_DM_MASS, 0, 0, 0, 0] : [0.01, MOCK_DM_MASS, 0, 0, 0, 0]
+    h = _mock_header(0.0, npart, npart, 1, massarr)
+    n, ngas = sum(npart), npart[1]
+    open(joinpath(dir, "snap_000"), "w") do f
+        write_header(f, h; snap_format=1)
+        write_block(f, Float32.(MOCK_BOXSIZE .* rand(3, n)); snap_format=1)
+        write_block(f, zeros(Float32, 3, n); snap_format=1)
+        write_block(f, UInt32.(1:n); snap_format=1)
+        massblock && write_block(f, Float32[1, 2, 7, 8]; snap_format=1)
+        for values in (massblock ? (1:2, 3:4, 5:6) : (1:4, 10:10:40, 100:100:400))
+            write_block(f, Float32.(values); snap_format=1)
+        end
+    end
+    return nothing
+end
+
+"""
+    write_mock_partly_empty_snapshot(dir)
+
+Writes snapshot 0 into `dir/snapdir_000/snap_000.0` and `snap_000.1` with the blocks POS and ID: the first file has
+3 gas particles with the IDs 1:3 and 2 dark matter particles with the IDs 4:5, the second file has no gas and 2 dark
+matter particles with the IDs 6:7, and there are no other particles. The dark matter has its mass in the header.
+"""
+function write_mock_partly_empty_snapshot(dir)
+    snapdir = joinpath(dir, "snapdir_000")
+    mkpath(snapdir)
+    info = [
+        InfoLine("POS", Float32, Int32(3), Int32[1, 1, 0, 0, 0, 0]),
+        InfoLine("ID", UInt32, Int32(1), Int32[1, 1, 0, 0, 0, 0]),
+    ]
+    nall = [3, 4, 0, 0, 0, 0]
+    firstid = 0
+    for (file, (ngas, ndm)) in enumerate(((3, 2), (0, 2)))
+        n = ngas + ndm
+        h = _mock_header(0.0, [ngas, ndm, 0, 0, 0, 0], nall, 2, [0, MOCK_DM_MASS, 0, 0, 0, 0])
+        open(joinpath(snapdir, "snap_000.$(file - 1)"), "w") do f
+            write_header(f, h)
+            write_info_block(f, info)
+            write_block(f, Float32.(MOCK_BOXSIZE .* rand(3, n)), "POS")
+            write_block(f, UInt32.(firstid .+ (1:n)), "ID")
+        end
+        firstid += n
+    end
+    return nothing
+end
+
+"""
+    write_mock_keyed_snapshot(dir; bits=2)
+
+Writes snapshot 0 of a centered simulation, with gas particles whose positions are in the box from `-L/2` to `L/2`
+for `L = MOCK_BOXSIZE`, into `dir/snapdir_000/snap_000.N`, together with the Peano-Hilbert key files of the
+particles. The keys are those of a grid of `2^bits` cells per dimension over the box shifted to the corner, from
+`0` to `L`, as OpenGadget3 writes them for centered simulations. Each cell has three particles, which are sorted by
+their keys; the first file has the particles of the first half of the keys. Returns the IDs and positions of the particles.
+"""
+function write_mock_keyed_snapshot(dir; bits=2)
+    snapdir = joinpath(dir, "snapdir_000")
+    mkpath(snapdir)
+    L = MOCK_BOXSIZE
+    ncells = 2^bits
+    # three particles in each cell, away from its borders
+    cells = [[i, j, k] for i in 0:(ncells - 1) for j in 0:(ncells - 1) for k in 0:(ncells - 1) for _ in 1:3]
+    n = length(cells)
+    fracs(m) = [0.2, 0.5, 0.8][mod1.(m .+ (0:2), 3)]
+    pos = Float32.(reduce(hcat, [(c .+ fracs(m)) .* (L / ncells) .- L / 2 for (m, c) in pairs(cells)]))
+    keys = [GadgetIO.peano_hilbert_key(bits, c...) for c in cells]
+    order = sortperm(keys)
+    pos = pos[:, order]
+    keys = keys[order]
+    ids = UInt32.(1:n)
+    nkeys = ncells^3
+    filekeys = [0:(nkeys ÷ 2 - 1), (nkeys ÷ 2):(nkeys - 1)]
+    info = [
+        InfoLine("POS", Float32, Int32(3), Int32[1, 0, 0, 0, 0, 0]),
+        InfoLine("ID", UInt32, Int32(1), Int32[1, 0, 0, 0, 0, 0]),
+    ]
+    keyinfo = [
+        InfoLine("KEY", UInt64, Int32(1), Int32[1, 0, 0, 0, 0, 0]),
+        InfoLine("NKEY", UInt32, Int32(1), Int32[1, 0, 0, 0, 0, 0]),
+        InfoLine("OKEY", UInt32, Int32(1), Int32[1, 0, 0, 0, 0, 0]),
+    ]
+    for (file, fkeys) in zip(0:1, filekeys)
+        inds = findall(in(fkeys), keys)
+        h = _mock_header(0.0, [length(inds), 0, 0, 0, 0, 0], [n, 0, 0, 0, 0, 0], 2)
+        filename = joinpath(snapdir, "snap_000.$file")
+        open(filename, "w") do f
+            write_header(f, h)
+            write_info_block(f, info)
+            write_block(f, pos[:, inds], "POS")
+            write_block(f, ids[inds], "ID")
+        end
+        # the keys of the file with their numbers of particles and the offsets of their first particles
+        filekeylist = unique(keys[inds])
+        nkey = UInt32[count(==(k), keys[inds]) for k in filekeylist]
+        okey = UInt32[findfirst(==(k), keys[inds]) - 1 for k in filekeylist]
+        # the header of a key file has the numbers of keys as npart, the corner of the domain as the first three
+        # masses and the factor from positions to cells as the fourth, and the bits of the keys as flag_feedback
+        kh = _mock_header(
+            0.0,
+            [length(filekeylist), 0, 0, 0, 0, 0],
+            [nkeys, 0, 0, 0, 0, 0],
+            2,
+            [0, 0, 0, ncells / L, 0, 0],
+        )
+        kh.flag_feedback = bits
+        open(filename * ".key", "w") do f
+            write_header(f, kh)
+            write_info_block(f, keyinfo)
+            write_block(f, UInt64.(filekeylist), "KEY")
+            write_block(f, nkey, "NKEY")
+            write_block(f, okey, "OKEY")
+        end
+    end
+    open(joinpath(snapdir, "snap_000.key.index"), "w") do f
+        write(f, Int32(2))
+        write(f, UInt64[first(k) for k in filekeys])
+        write(f, UInt64[last(k) for k in filekeys])
+        write(f, UInt32[0, 1])
+    end
+    return (; ids, pos)
+end
+
+"""
+    write_mock_format1_gas(dir, cat)
+
+Writes the gas and dark matter particles of the catalog in Gadget format 1 into the single file `snap_XXX` in `dir`,
+with the blocks of the default info lines of format 1 for a snapshot with gas, without star formation: POS, VEL, ID,
+MASS (of the gas, since the dark matter has its mass in the header), U, RHO, and HSML. The internal energies,
+densities, and smoothing lengths of the gas particles are `1:n`, `2 .* (1:n)`, and `3 .* (1:n)`.
+"""
+function write_mock_format1_gas(dir, cat)
+    (; gas, dm) = cat
+    ng, nd = length(gas.id), length(dm.id)
+    h = _mock_header(cat.z, [ng, nd, 0, 0, 0, 0], [ng, nd, 0, 0, 0, 0], 1, [0, MOCK_DM_MASS, 0, 0, 0, 0])
+    open(joinpath(dir, "snap_$(lpad(cat.snap, 3, '0'))"), "w") do f
+        write_header(f, h; snap_format=1)
+        write_block(f, hcat(gas.pos, dm.pos); snap_format=1)
+        write_block(f, hcat(gas.vel, dm.vel); snap_format=1)
+        write_block(f, vcat(gas.id, dm.id); snap_format=1)
+        write_block(f, gas.mass; snap_format=1)
+        for factor in 1:3
+            write_block(f, Float32.(factor .* (1:ng)); snap_format=1)
+        end
     end
     return nothing
 end
@@ -419,22 +684,29 @@ function mock_tree_config()
 end
 
 """
-    mock_simulation(dir; cachedir=nothing, trees=:both, name="Mock", cosmological=true, zoom=false,
-                    format=GadgetFormat2(), snapshot_manager=GadgetReader.DefaultSnapshotManager.snapshot_manager)
+    mock_simulation(dir; kwargs...)
 
-The simulation of the mock data in `dir`. `trees` chooses the merger tree manager: `:both` for the manager of the
-L-HaloTree and the Poor Man's Tree (which uses the Poor Man's Tree if `cachedir` holds one), `:lhalotree`, or
-`:poormanstree`.
+The simulation of the mock data in `dir`, with the config `mock_config(; kwargs...)`.
 """
-function mock_simulation(
-    dir;
-    cachedir=nothing,
+mock_simulation(dir; kwargs...) = GadgetSimulation(mock_config(; kwargs...), dir)
+
+"""
+    mock_config(; auxdir=nothing, trees=:both, name="Mock", cosmological=true, centered=false, isperiodic=true,
+                format=GadgetFormat2(), snapshot_manager=SnapshotManager())
+
+The config of the mock data. `trees` chooses the merger tree manager: `:both` for the manager of the
+L-HaloTree and the Poor Man's Tree (which uses the Poor Man's Tree if `auxdir` holds one), `:lhalotree`,
+`:poormanstree`, or a manager.
+"""
+function mock_config(;
+    auxdir=nothing,
     trees=:both,
     name="Mock",
     cosmological=true,
-    zoom=false,
+    centered=false,
+    isperiodic=true,
     format=GadgetFormat2(),
-    snapshot_manager=GadgetReader.DefaultSnapshotManager.snapshot_manager,
+    snapshot_manager=GadgetReader.SnapshotManager(),
 )
     pt = ParticleTypeConfig{Int}()
     add_particle_type!(pt, 0, :gas, 1)
@@ -445,8 +717,6 @@ function mock_simulation(
     add_property!(pc, "VEL", (p -> sqrt(1 + p.z), u"km/s"), 1, :vel)
     add_property!(pc, "ID", (nothing, nothing), :id)
     add_property!(pc, "MASS", (p -> 1e10 / p.h0, u"Msun"), :mass)
-    # the unit of the time of non-cosmological simulations, which is not a block of the snapshots
-    add_property!(pc, "SIMTIME", (p -> 0.978 / p.h0, u"Gyr"), :simulation_time)
 
     hc = PropertyConfig()
     add_property!(hc, "GPOS", (p -> 1 / p.h0, u"kpc"), 1, :pos)
@@ -463,30 +733,32 @@ function mock_simulation(
     add_property!(sc, "SSUB", (nothing, nothing), :ssub)
     add_property!(sc, "SLEN", (nothing, nothing), :len)
 
-    M = GadgetReader.DefaultMergerTreeManager
-    manager = if trees === :both
-        M.LHaloOrPoorMansTreeManager(mock_tree_config(), 3)
+    M = GadgetReader
+    mergertree_manager = if trees === :both
+        M.LHaloOrPoorMansTreeManager(; lhalotree_manager=M.LHaloTreeManager(; tree_config=mock_tree_config()))
     elseif trees === :lhalotree
-        M.LHaloTreeManager(mock_tree_config())
+        M.LHaloTreeManager(; tree_config=mock_tree_config())
     elseif trees === :poormanstree
-        M.PoorMansTreeManager(Int32(3))
+        M.PoorMansTreeManager()
+    elseif trees isa M.AbstractMergerTreeManager
+        trees
     else
         throw(ArgumentError("unknown tree manager $(repr(trees))"))
     end
 
-    config = GadgetReaderConfig(
+    return GadgetReaderConfig(;
         name,
-        true,
-        zoom,
-        cosmological,
+        centered,
+        isperiodic,
+        is_cosmological=cosmological,
         format,
-        pt,
-        pc,
-        hc,
-        sc,
+        particle_types=pt,
+        particle_config=pc,
+        halo_config=hc,
+        subhalo_config=sc,
+        time_units=(p -> 0.978 / p.h0, u"Gyr"),
         snapshot_manager,
-        manager,
-        GadgetReader.GadgetCache(cachedir),
+        mergertree_manager,
+        auxdir,
     )
-    return GadgetSimulation(config, dir)
 end
