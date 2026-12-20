@@ -161,8 +161,8 @@ except the last one, hydrogen.
 
 When a simulation is created and its particle config has no row names for `Zs`, GadgetReader reads `metals.dat` if it
 exists and takes the number of elements from the block `Zs` of the last snapshot with particle files. If that snapshot
-has no block `Zs`, or `metals.dat` does not match the block (e.g., it has fewer lines than the block has values),
-creating the simulation throws an error. Row names that you set in the particle config, e.g., with
+has no block `Zs`, `metals.dat` is not used. If `metals.dat` does not match the block (e.g., it has fewer lines than
+the block has values), creating the simulation throws an error. Row names that you set in the particle config, e.g., with
 `ConfigManager.set_rownames!` (see [Adapting the config](@ref)), are always kept, and `metals.dat` is then not read.
 Without `metals.dat` and without row names in the config, `:zs` is a `Matrix`.
 

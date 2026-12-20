@@ -1335,11 +1335,9 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             write(joinpath(lastdir, "metals.dat"), "He 0.1\nH 0.7\n")
             lastsim = GadgetSimulation(lastdir; name="Last", particle_config=pconfig)
             @test [s.id for s in snapshots(lastsim)] == [0, 1]
-            # without the block Zs in the last snapshot with particle files, metals.dat is an error
-            @test_throws "metals.dat exists, but the snapshot $(joinpath(lastdir, "snapdir_001", "snap_001")) has no block Zs; to read the block Zs without metals.dat" GadgetSimulation(
-                lastdir;
-                name="Last",
-            )
+            # without the block Zs in the last snapshot with particle files, metals.dat is not used
+            nozs = GadgetSimulation(lastdir; name="Last")
+            @test !haskey(CRB.get_config(nozs).particle_config.rownames, :zs)
             # a file that cannot be read is an error naming the snapshot
             truncdir = mktempdir()
             Logging.with_logger(Logging.NullLogger()) do
