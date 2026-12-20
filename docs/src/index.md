@@ -4,17 +4,18 @@ CurrentModule = GadgetReader
 
 # GadgetReader
 
-[`GadgetReader`](https://github.com/lucasvalenzuela/GadgetReader.jl) implements
-[`CosmoReaderBase.jl`](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/) for the output of simulations
-run with Gadget and OpenGadget3. It reads
+[`GadgetReader`](https://github.com/lucasvalenzuela/GadgetReader.jl) reads the output of simulations run with Gadget
+and OpenGadget3 into Julia. It implements the functions of
+[`CosmoReaderBase.jl`](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/), such as `get_snapshot`,
+`read_particles`, and `read_halos`, for this output. It reads
 - the particles of the snapshots in the binary formats 1 and 2 (`SnapFormatType` 1 and 2),
 - the halos and subhalos of the subfind output of OpenGadget3,
 - the merger trees of L-HaloTree and the Poor Man's Tree.
 
 The HDF5 output of Gadget is not supported.
 
-The [Guide](@ref) describes how a simulation is set up and what is specific to Gadget. The functions that read the
-data are introduced in the [Quick Start](@extref CosmoReaderBase Quick-Start) of
+The [Guide](@ref) starts with an example and then describes how a simulation is set up and what is specific to
+Gadget. The functions that read the data are introduced in the [Quick Start](@extref CosmoReaderBase Quick-Start) of
 CosmoReaderBase, and the particles are handled with
 [`CosmoParticles.jl`](https://lucasvalenzuela.github.io/CosmoParticles.jl/stable/).
 
@@ -36,20 +37,22 @@ Pkg.add("GadgetReader")
 
 ## Usage
 
-A simulation is created from its directory. The keyword arguments of [`GadgetReaderConfig`](@ref) describe the
-output, with defaults for OpenGadget3. The functions of `CosmoReaderBase.jl` then return its snapshots and read their
-particles and halos, by default in physical units:
+Create a simulation from the directory of its output, which holds, e.g., `snapdir_144` and `groups_144`. The defaults
+describe a cosmological simulation run with OpenGadget3; keyword arguments such as `kind` adapt them to other
+simulations (see [`GadgetReaderConfig`](@ref)). The functions of `CosmoReaderBase.jl` then find the snapshots and read
+particles, halos, and merger trees. Values are returned in physical units (M☉, kpc, km/s, without factors of h)
+unless you pass `units=:comoving` or `units=:sim`.
 ```julia
 using GadgetReader
 
-sim = GadgetSimulation("path/to/simulation"; name="Box")
+sim = GadgetSimulation("path/to/simulation"; name="Box")  # kind=:zoom or :isolated for other simulations
 ```
 ```jldoctest; setup = :(using GadgetReader; sim = Main.GadgetReaderDocs.docs_simulation())
 julia> snapshot = get_snapshot(sim, 2)
 Snapshot 2 of Box at z=1.0
  available: particle and subfind data
 
-julia> typeprops = [:gas => [:id, :pos, :mass]];  # pairs of a particle type and its properties
+julia> typeprops = [:gas => [:id, :pos, :mass]];  # positions and masses of the gas particles
 
 julia> pc = read_particles(snapshot, typeprops);
 

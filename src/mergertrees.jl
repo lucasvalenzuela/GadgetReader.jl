@@ -5,10 +5,9 @@ Returns whether the manager finds a merger tree of the simulation. `has_tree(sim
 the simulation.
 
 # Keyword arguments
-- `type=nothing`: the tree that is looked for, `nothing` for any tree, `:poormanstree`, or `:lhalotree`; the
-  [`LHaloTreeManager`](@ref) and [`PoorMansTreeManager`](@ref) have only trees of their own type, so for them a type
-  that is not their own gives `false`, and [`LHaloOrPoorMansTreeManager`](@ref) has both, for which `nothing` looks
-  for the Poor Man's Tree first
+- `type=nothing`: the tree to look for: `:poormanstree`, `:lhalotree`, or `nothing` for any. An
+  [`LHaloTreeManager`](@ref) or [`PoorMansTreeManager`](@ref) has only its own type of tree and returns `false` for
+  the other. For an [`LHaloOrPoorMansTreeManager`](@ref), `nothing` looks for the Poor Man's Tree first.
 
 # Examples
 ```jldoctest

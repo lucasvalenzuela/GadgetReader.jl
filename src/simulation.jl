@@ -5,14 +5,14 @@
 A Gadget simulation, a [`CosmoSimulation`](@extref CosmoReaderBase.CosmoSimulation), in the directory `dir`, which
 has to exist. The second method creates the config with the keyword arguments of [`GadgetReaderConfig`](@ref).
 
-If the particle config has no row names for the block `Zs` and the directory has a file `metals.dat`, the first
-simulation with a config sets the names of the elements in it as the row names of `Zs`, see
-[Reading particles](@ref). A `metals.dat` that does not match the block `Zs` of the last snapshot with particle files
-throws when the simulation is created; giving row names for `Zs` in the particle config avoids reading the file.
-
 The simulation holds the directory as an absolute path without symbolic links, a `String`, so `dir` can be any path
 that converts to a `String`, such as the paths of FilePathsBase. A relative path is relative to the current working
 directory.
+
+If the directory has a file `metals.dat` and the particle config has no row names for the block `Zs`, the first
+simulation with a config sets the names of the elements in the file as the row names of `Zs`, see
+[Reading particles](@ref). The last snapshot with particle files then has to have the block `Zs`, and `metals.dat`
+has to match it. Giving row names for `Zs` in the particle config avoids reading the file.
 
 # Keyword arguments
 - `name`: the name of the simulation, by default the name of the directory
@@ -20,10 +20,10 @@ directory.
 
 # Examples
 ```jldoctest
-julia> centeredsim = GadgetSimulation(CosmoReaderBase.get_dir(sim); name="Centered", centered=true)
-Simulation: Centered
+julia> zoom = GadgetSimulation(CosmoReaderBase.get_dir(sim); name="Zoom", kind=:zoom)
+Simulation: Zoom
 
-julia> first(boxcorners(centeredsim))
+julia> first(boxcorners(zoom))
 3-element Vector{Float64}:
  -714.2857142857143
  -714.2857142857143

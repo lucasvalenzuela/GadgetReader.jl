@@ -28,7 +28,7 @@ Node of an [`LHaloMergerTree`](@ref): a `CosmoReaderBase.SimulationMergerTreeNod
 This type is not exported; it is accessible as `GadgetReader.LHaloMergerTreeNode`.
 
 The node identifies its subhalo by the number of the file of the subfind output and the 0-based index of the
-subhalo in that file, `filenr` and `subhalo_index`.
+subhalo in that file, `filenr` and `subhalo_index`, unlike `GadgetIO.HaloID`, whose index is 1-based.
 """
 const LHaloMergerTreeNode = SimulationMergerTreeNode{<:LHaloMergerTree}
 

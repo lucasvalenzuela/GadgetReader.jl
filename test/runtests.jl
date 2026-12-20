@@ -1151,6 +1151,72 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test read_particles(es, [:stars => [:mass]]; units=:sim)[:stars][:mass] == Float32[]
             pc = CRB.read_particles_in_cuboid(es, [:stars => [:mass]], zero(box), box; units=:sim)
             @test pc[:stars][:mass] == Float32[]
+
+            # the empty blocks of a type without particles in Gadget format 2 have the shapes of the files that have them
+            zdir = mktempdir()
+            Logging.with_logger(Logging.NullLogger()) do
+                return write_mock_perfile_info_snapshot(zdir; files=([0, 2, 0, 0, 0, 0], [0, 2, 0, 0, 2, 0]))
+            end
+            zs = get_snapshot(GadgetSimulation(zdir; name="Zs"), 0)
+            @test size(read_particles(zs, [:gas => [:zs]]; units=:sim)[:gas][:zs]) == (11, 0)
+            @test size(read_particles(zs, [:gas => [:zs]], [201]; units=:sim)[:gas][:zs]) == (11, 0)
+            zbox = boxlengths(zs; units=:sim)
+            pc = CRB.read_particles_in_cuboid(zs, [:gas => [:zs]], zero(zbox), zbox; units=:sim)
+            @test size(pc[:gas][:zs]) == (11, 0)
+            elements = [:He, :C, :Ca, :O, :N, :Ne, :Mg, :S, :Si, :Fe, :Ej]
+            write(joinpath(zdir, "metals.dat"), join(["$e 0.01" for e in [elements; :H]], "\n") * "\n")
+            zs = get_snapshot(GadgetSimulation(zdir; name="Zs names"), 0)
+            gaszs = read_particles(zs, [:gas => [:zs]]; units=:sim)[:gas][:zs]
+            @test size(gaszs) == (11, 0)
+            @test size(gaszs[:Fe, :]) == (0,)
+
+            # the empty blocks in Gadget format 1 have the element types and numbers of values of the given info lines
+            f1dir = mktempdir()
+            ng, nd = 3, 2
+            h = _mock_header(
+                0.0,
+                [ng, nd, 0, 0, 0, 0],
+                [ng, nd, 0, 0, 0, 0],
+                1,
+                [0, MOCK_DM_MASS, 0, 0, 0, 0],
+            )
+            Logging.with_logger(Logging.NullLogger()) do
+                open(joinpath(f1dir, "snap_000"), "w") do f
+                    write_header(f, h; snap_format=1)
+                    write_block(f, rand(Float32, 3, ng + nd); snap_format=1)
+                    write_block(f, UInt32.(1:(ng + nd)); snap_format=1)
+                    write_block(f, ones(Float32, ng); snap_format=1)
+                    write_block(f, ones(Float32, 11, ng); snap_format=1)
+                end
+            end
+            infolines = [
+                InfoLine("POS", Float32, Int32(3), Int32[1, 1, 1, 1, 1, 1]),
+                InfoLine("ID", UInt32, Int32(1), Int32[1, 1, 1, 1, 1, 1]),
+                InfoLine("MASS", Float32, Int32(1), Int32[1, 0, 0, 0, 1, 1]),
+                InfoLine("Zs", Float32, Int32(11), Int32[1, 0, 0, 0, 1, 0]),
+                InfoLine("BHMA", Float64, Int32(1), Int32[0, 0, 0, 0, 0, 1]),
+                InfoLine("BHPC", Int64, Int32(1), Int32[0, 0, 0, 0, 0, 1]),
+                InfoLine("SPEC", Float32, Int32(4), Int32[0, 0, 0, 0, 1, 0]),
+            ]
+            pconfig = GR.default_particle_config()
+            CRB.ConfigManager.add_property!(pconfig, "SPEC", (nothing, nothing), :spec)
+            f1 = get_snapshot(
+                GadgetSimulation(
+                    f1dir;
+                    name="F1",
+                    format=GadgetFormat1(; infolines),
+                    particle_config=pconfig,
+                ),
+                0,
+            )
+            pc = read_particles(f1, [:bh => [:bhma, :bhpc], :stars => [:spec, :zs]]; units=:sim)
+            @test pc[:bh][:bhma] isa Vector{Float64} && isempty(pc[:bh][:bhma])
+            @test pc[:bh][:bhpc] isa Vector{Int64} && isempty(pc[:bh][:bhpc])
+            @test pc[:stars][:spec] isa Matrix{Float32} && size(pc[:stars][:spec]) == (4, 0)
+            @test size(pc[:stars][:zs]) == (11, 0)
+            pc = read_particles(f1, [:bh => [:bhma, :bhpc], :stars => [:spec]], [1, 2]; units=:sim)
+            @test pc[:bh][:bhma] isa Vector{Float64} && pc[:bh][:bhpc] isa Vector{Int64}
+            @test size(pc[:stars][:spec]) == (4, 0)
         end
 
         @testset "Info blocks of each file" begin
@@ -2563,6 +2629,16 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
                 unitful=false,
             )
             @test sprint(show, MIME"text/plain"(), node) == "Poor Man's Merger Tree Node at z = 2.0 in Mock"
+            # the time of a non-cosmological simulation is printed instead of the redshift
+            isim = mock_simulation(
+                set_mock_h0!(mock_copy("snapdir_001"), 1.0);
+                cosmological=false,
+                auxdir=MOCK.pmtdir,
+            )
+            inode = GR.PoorMansTreeNode(1, 0, get_tree(isim))
+            t = simulation_time(get_snapshot(isim, 1); unitful=true)
+            @test sprint(show, MIME"text/plain"(), inode) ==
+                  "Poor Man's Merger Tree Node at t = $(round(ustrip(t); sigdigits=4) * unit(t)) in Mock"
             othersub = Subhalo(get_snapshot(mock_simulation(MOCK.dir), 1), 3)
             @test_throws "the subhalo is not a subhalo of the simulation of the merger tree" get_tree_node(
                 tree,

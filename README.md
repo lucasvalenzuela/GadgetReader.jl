@@ -24,17 +24,19 @@ Pkg.add("GadgetReader")
 
 ## Usage
 
-A simulation is created from its directory. The keyword arguments of `GadgetReaderConfig` describe the output, with
-defaults for OpenGadget3. The functions of
-[CosmoReaderBase.jl](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/) then return its snapshots and
-read their particles and halos:
+Create a simulation from the directory of its output, which holds, e.g., `snapdir_144` and `groups_144`. The defaults
+describe a cosmological simulation run with OpenGadget3; keyword arguments such as `kind` adapt them to other
+simulations (see `GadgetReaderConfig`). The functions of
+[CosmoReaderBase.jl](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/) then find the snapshots and read
+particles, halos, and merger trees. Values are returned in physical units (M☉, kpc, km/s, without factors of h)
+unless you pass `units=:comoving` or `units=:sim`.
 ```julia
 using GadgetReader
 
 sim = GadgetSimulation("path/to/simulation"; name="Box")  # kind=:zoom or :isolated for other simulations
-snapshot = get_last_snapshot(sim; forcesnap=true, forcesub=true)
+snapshot = get_last_snapshot(sim; forcesnap=true, forcesub=true)  # the last snapshot with particle and subfind files
 
-# particles in physical units: pairs of a particle type and its properties
+# positions and masses of gas and star particles
 typeprops = [:gas => [:id, :pos, :mass], :stars => [:id, :pos, :mass]]
 pc = read_particles(snapshot, typeprops)
 pc[:stars][:mass]
@@ -43,9 +45,10 @@ pc[:stars][:mass]
 halos = read_halos(snapshot, [:pos, :m200_crit])
 subhalos = read_subhalos(snapshot, [:pos, :msub])
 
-# the progenitor of the first subhalo in the merger tree
+# the first progenitor of subhalo 0 (IDs start at 0) in the merger tree
 progenitor = first_progenitor(Subhalo(snapshot, 0))
 ```
 
 See the [documentation](https://lucasvalenzuela.github.io/GadgetReader.jl/stable/) for more details. The identifiers
-of the properties, such as `:m200_crit` and `:msub`, are listed in its guide under Default properties.
+of the properties, such as `:m200_crit` and `:msub`, are listed in its guide under
+[Properties](https://lucasvalenzuela.github.io/GadgetReader.jl/stable/guide/#Properties).

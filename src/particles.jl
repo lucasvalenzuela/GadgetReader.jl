@@ -106,7 +106,7 @@ function CosmoReaderBase.read_particles_in_cuboid(
         # the positions select the particles, so they are read if only the mass from the header is requested
         blocks = isempty(propstrings) ? [posblock] : unique(propstrings)
         if iszero(_number_of_particles(read_header(s), snapbase, ptypeint))
-            pdict = _empty_blocks(s, config.format, blocks)
+            pdict = _empty_blocks(s, config.format, blocks, ptypeint)
         elseif config.format isa GadgetFormat1
             pdict = _read_cuboid_format1(
                 snapbase,
@@ -540,12 +540,11 @@ A block that is requested under several identifiers is read once and returned un
 without particles in the snapshot, or in the files of `files`, has empty arrays of the requested properties.
 
 # Keyword arguments
-- `files=nothing`: for a snapshot in several files, the files `.0`, `.1`, … that are read: for an integer `n`, the
-  first `n` files `0:(n-1)`, or at most all files; for a collection of distinct integers, these files, in ascending
-  order for a set. The files are read one after the other, which takes longer than reading the whole snapshot if most
-  of the files are read. Only
-  this method, `read_particles(s; files)`, and `read_particles(s, type; files)` take `files`; the particles in a
-  volume or with given IDs are read from all files.
+- `files=nothing`: which of the files `.0`, `.1`, … of a snapshot in several files to read. An integer `n` reads the
+  first `n` files (all files if there are fewer). A collection of distinct integers reads those files, in ascending
+  order for a set. The files are read one after the other, so reading most of them this way takes longer than reading
+  the whole snapshot. Only the methods that read whole snapshots take `files`: this one, `read_particles(s; files)`,
+  and `read_particles(s, type; files)`. The particles in a volume or with given IDs are read from all files.
 - `units::Symbol=:physical`, `unitful::Bool=false`, `verbose::Bool=false`: as defined by
   [`read_particles`](@extref CosmoReaderBase.read_particles)
 
@@ -657,7 +656,7 @@ function CosmoReaderBase.read_particles(
         # the IDs are always read
         blocks = unique!([propstrings; "ID"])
         pdict = if iszero(_number_of_particles(read_header(s), snapbase, ptypeint))
-            _empty_blocks(s, config.format, blocks)
+            _empty_blocks(s, config.format, blocks, ptypeint)
         elseif config.format isa GadgetFormat1
             _read_ids_format1(snapbase, config.format, blocks, idset, ptypeint)
         else
@@ -714,8 +713,8 @@ function _empty_block(infolines, block, floattype=Float32)
 end
 
 # The empty values of the blocks of a particle type without particles in the snapshot.
-function _empty_blocks(s::GadgetSnapshot, format, blocks)
-    infolines = _snapshot_infolines(s, format)
+function _empty_blocks(s::GadgetSnapshot, format, blocks, ptypeint)
+    infolines = _infolines_of_type(s, format, ptypeint)
     floattype = _float_type(read_header(s))
     return Dict(block => _empty_block(infolines, block, floattype) for block in blocks)
 end
@@ -723,11 +722,20 @@ end
 # The floating-point type of the blocks of the files with the header.
 _float_type(h) = iszero(h.flag_doubleprecision) ? Float32 : Float64
 
-# The info lines for the blocks of the particle type: of the first file with particles of the type, or of the first
-# file if the snapshot has none.
+# The info lines for the empty blocks of the particle type. A type with particles has the ones of its first file with
+# particles. For a type without particles in the snapshot, they are the ones of the types with particles, which give the
+# shapes of the blocks in the files that have them, followed by the ones of the first file. The info lines given in
+# Gadget format 1 are not restricted to the types with particles, so that the given element types and numbers of values
+# are kept.
 function _infolines_of_type(s::GadgetSnapshot, format, ptypeint)
-    get_total_particles(read_header(s), ptypeint) > 0 || return _snapshot_infolines(s, format)
-    return _type_infolines(s, format, ptypeint)
+    h = read_header(s)
+    get_total_particles(h, ptypeint) > 0 && return _type_infolines(s, format, ptypeint)
+    format isa GadgetFormat1 && !isnothing(format.infolines) && return format.infolines
+    withparticles = [t for t in 0:5 if get_total_particles(h, t) > 0]
+    return reduce(
+        vcat,
+        [[_type_infolines(s, format, t) for t in withparticles]; [_snapshot_infolines(s, format)]],
+    )
 end
 
 # The block has to have values of the particle type, which GadgetIO does not check when it is given the position of

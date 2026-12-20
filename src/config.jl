@@ -23,16 +23,16 @@ them afterward does not change the config.
   evolves
 - `format::AbstractGadgetFormat=GadgetFormat2()`: the format of the files, [`GadgetFormat1`](@ref) or
   [`GadgetFormat2`](@ref)
-- `particle_types::ParticleTypeConfig{Int}=default_particle_types(kind)`: the particle types, whose indices have to
-  be their Gadget types plus one; the config holds a copy; see [`default_particle_types`](@ref)
-- `particle_config::PropertyConfig{String}=default_particle_config(kind; is_cosmological, time_units)`: the blocks of
-  the particles, which have to include the positions `:pos`, whose units are also the ones of the box; the formation
-  times, the block `AGE`, have no units in cosmological simulations and the unit of `time_units` in non-cosmological
-  ones; the config holds a copy; see [`default_particle_config`](@ref)
-- `halo_config::PropertyConfig{String}=default_halo_config()`: the blocks of the halos in the subfind output; the
-  config holds a copy; see [`default_halo_config`](@ref)
-- `subhalo_config::PropertyConfig{String}=default_subhalo_config(kind)`: the blocks of the subhalos in the subfind
-  output; the config holds a copy; see [`default_subhalo_config`](@ref)
+- `particle_types::ParticleTypeConfig{Int}=default_particle_types(kind)`: the particle types, see
+  [`default_particle_types`](@ref). The index of each type has to be its Gadget type plus one.
+- `particle_config::PropertyConfig{String}=default_particle_config(kind; is_cosmological, time_units)`: the particle
+  blocks, see [`default_particle_config`](@ref). It has to include the positions `:pos`, whose units are also those
+  of the box. The formation times `AGE` have to be without units in cosmological simulations and in the unit of
+  `time_units` otherwise.
+- `halo_config::PropertyConfig{String}=default_halo_config()`: the halo blocks in the subfind output, see
+  [`default_halo_config`](@ref)
+- `subhalo_config::PropertyConfig{String}=default_subhalo_config(kind)`: the subhalo blocks in the subfind output,
+  see [`default_subhalo_config`](@ref)
 - `subfind_block_alternatives::Dict{String,Vector{String}}=default_subfind_block_alternatives()`: other names of
   blocks of the halo and subhalo configs; a block that the subfind output does not have is read under the first of its
   other names that the output has. The blocks have to be blocks of the halo or subhalo config or of
@@ -44,15 +44,12 @@ them afterward does not change the config.
   see [`SnapshotManager`](@ref)
 - `mergertree_manager::AbstractMergerTreeManager=LHaloOrPoorMansTreeManager()`: the manager of the merger trees, see
   [`LHaloOrPoorMansTreeManager`](@ref)
-- `auxdir=nothing`: the directory of the files created for the simulation, the first indices of
-  [`write_first_indices`](@ref) and the Poor Man's Tree of `PoorMansTrees.jl`. A relative path is
-  relative to the current working directory, and the config holds the absolute path. The directory has to exist when
-  files are read from it, the first indices when a halo is first looked up and the Poor Man's Tree when it is looked
-  for.
+- `auxdir=nothing`: the directory of files created for the simulation, see
+  [Auxiliary files and the cache](@ref)
 
 The config has these keyword arguments as fields, except for `kind`, and its field `cache` holds the objects read
-from the files of the simulation. The objects to change after its creation, e.g., with ConfigManager, are
-`config.particle_config`, `config.halo_config`, `config.subhalo_config`, and `config.particle_types`, or
+from the files of the simulation. To change the config after its creation, e.g., with `ConfigManager`, change its
+fields `particle_config`, `halo_config`, `subhalo_config`, and `particle_types`, e.g.,
 `CosmoReaderBase.get_config(sim).particle_config`.
 
 # Examples

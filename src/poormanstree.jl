@@ -54,7 +54,13 @@ function Base.show(io::IO, mime::MIME"text/plain", node::PoorMansTreeNode)
     printstyled(io, "Poor Man's Merger Tree Node"; bold=true)
     snapshot = get_snapshot(node)
     sim = get_simulation(snapshot)
-    print(io, " at z = ", round(redshift(snapshot); sigdigits=4), " in ", CosmoReaderBase.get_name(sim))
+    if CosmoReaderBase.is_cosmological(sim)
+        print(io, " at z = ", round(redshift(snapshot); sigdigits=4))
+    else
+        t = simulation_time(snapshot; unitful=true)
+        print(io, " at t = ", round(ustrip(t); sigdigits=4) * unit(t))
+    end
+    print(io, " in ", CosmoReaderBase.get_name(sim))
 end
 
 Base.:(==)(n1::PoorMansTreeNode, n2::PoorMansTreeNode) =

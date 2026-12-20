@@ -125,13 +125,12 @@ The formation times of the stars and black holes, the block `AGE`, are scale fac
 cosmological simulations, and times in the units `time_units` with the identifier `:t_form` in non-cosmological ones,
 see [`default_time_units`](@ref).
 
-Each block has a lowercase identifier, e.g., `:pos` for `"POS"`, followed by the name of the dataset of the block in
-the HDF5 output of OpenGadget3 where it has one, e.g., `:Coordinates`, the name of the same quantity in the output of
-Arepo as in IllustrisTNG where there is one, e.g., `:GFM_InitialMass`, further aliases for some blocks, and the name of
-the block. Names with spaces, such as `Symbol("Mass of Metals")`, are written with `Symbol`. GadgetReader reads only
-the binary formats 1 and 2; these names let code for the other outputs ask for the same properties, but the units and
-rows of the blocks need not be the ones of these outputs. Dimensionless blocks, such as the electron abundance `NE`
-and the neutral hydrogen fraction `NH`, and blocks whose units are not known have no units.
+Each block has a lowercase identifier, e.g., `:pos` for `"POS"`; the dataset name in the HDF5 output of OpenGadget3
+and the name in the output of Arepo as used in IllustrisTNG, where they exist, e.g., `:Coordinates` and
+`:GFM_InitialMass`; further aliases; and the block name. Names with spaces are written as `Symbol("Mass of Metals")`.
+The HDF5 and Arepo names let code written for those outputs request the same quantities, but the units and rows need
+not match those outputs. Dimensionless blocks, such as the electron abundance `NE` and the neutral hydrogen fraction
+`NH`, and blocks with unknown units have no units.
 
 # Keyword arguments
 - `is_cosmological::Bool=kind !== :isolated`: whether the simulation is cosmological
@@ -227,13 +226,12 @@ The identifiers are named as the ones of [`default_particle_config`](@ref), with
 OpenGadget3 and of Arepo where they exist.
 
 The blocks of masses and properties inside the radii of the spherical overdensities have the row names
-`(:rvir, :r200_mean, :r500_mean, :r200_crit, :r500_crit, :r2500_crit)`.
+`(:rvir, :r200_mean, :r500_mean, :r200_crit, :r500_crit, :r2500_crit)`, the identifiers of these radii.
 
 The spherical overdensity masses and radii have the identifiers `:m<Δ>_mean`, `:m<Δ>_crit`, `:r<Δ>_mean`, and
 `:r<Δ>_crit` for the overdensity Δ relative to the mean or critical density of the universe, e.g., `:m200_crit` for
-`MCRI` and `:r500_mean` for `R500`; the radii are also the row names of the blocks with a value within each radius.
-The top-hat mass and radius are `:mtop` and `:rtop`, or `:mvir` and `:rvir`. The uppercase `:M200`, `:R200`, `:M500`,
-and `:R500` are the names of the blocks in versions of Gadget.
+`MCRI` and `:r500_mean` for `R500`. The top-hat mass and radius are `:mtop` and `:rtop`, or `:mvir` and `:rvir`.
+The uppercase `:M200`, `:R200`, `:M500`, and `:R500` are the names of the blocks in some versions of Gadget.
 
 # Examples
 ```jldoctest
@@ -489,9 +487,9 @@ end
         m_tophat=:mtop,
     )
 
-Returns the configuration of the fields of the halo data of the nodes of the merger trees of L-HaloTree, see
-`LHaloTreeReader.LHaloNodeData`. The fields have the units of the corresponding blocks of the subhalos in the subfind
-output, see [`default_subhalo_config`](@ref).
+Returns the tree config of the merger trees of L-HaloTree: the identifiers and units of the fields of the halo data
+of their nodes (`LHaloTreeReader.LHaloNodeData`). The fields have the units of the corresponding subhalo blocks, see
+[`default_subhalo_config`](@ref).
 
 The masses `m_mean200`, `m_crit200`, and `m_tophat` hold the masses of the halos chosen when the tree was built,
 which need not be the masses that their names describe. The keyword arguments give the identifiers of these masses in

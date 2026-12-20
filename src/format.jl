@@ -25,12 +25,10 @@ Gadget format 1, whose files have no info block that lists their blocks. Format 
 header, as OpenGadget3 writes them, are not supported; reading them throws because their block records do not have
 the sizes of the info lines.
 
-The blocks in the files are given by their info lines `infolines` or, for `infolines=nothing`, by the default info
-lines of format 1 in the order of Gadget, which are determined for files in single precision from the header of each
-file and the other keyword arguments. A file has a block only if it has particles of the types of the block, so the
-info lines of each file are the ones of the blocks with particles in the file, also for given `infolines`. The file
-has to have at least these blocks, and the record length of each of them has to be the size that its info line gives
-for the particles in the file; otherwise, reading the file throws an error.
+Without `infolines`, the blocks are the default info lines of format 1 in the order of Gadget, for single precision,
+derived from the header of each file and the other keyword arguments. A block is present in a file only if the file
+has particles of its types; this also applies to given `infolines`. A file has to have at least these blocks, and the
+record length of each block has to match the size that its info line gives for the particles in the file.
 
 The default info lines follow the order of the blocks of Gadget only up to the blocks that they list: `POS`, `VEL`,
 `ID`, `MASS`, `U`, and then, for snapshots that are not initial conditions, `RHO`, `NE` and `NH` (with cooling in the

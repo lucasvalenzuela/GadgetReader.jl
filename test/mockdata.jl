@@ -263,7 +263,7 @@ function write_mock_perfile_info_snapshot(dir; files=([3, 2, 0, 0, 0, 0], [2, 2,
             write_info_block(f, info)
             write_block(f, Float32.(MOCK_BOXSIZE .* rand(3, n)), "POS")
             write_block(f, UInt32.((1:n) .+ 100i), "ID")
-            write_block(f, ones(Float32, npart[1] + nstars), "MASS")
+            npart[1] + nstars > 0 && write_block(f, ones(Float32, npart[1] + nstars), "MASS")
             nstars > 0 && write_block(f, fill(0.5f0, nstars), "AGE")
             nstars > 0 && write_block(f, ones(Float32, 11, nstars), "Zs")
         end

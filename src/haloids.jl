@@ -1,7 +1,8 @@
 """
     GadgetReader.get_haloid(halo::AbstractHalo{<:GadgetSnapshot})
 
-Returns the `GadgetIO.HaloID` of the halo.
+Returns the `GadgetIO.HaloID` of the halo. It holds the number of the subfind file, `file`, and the 1-based index of
+the halo or subhalo in that file, `id`.
 
 The `HaloID` is found from the first indices of the halos or subhalos in the subfind files, which are kept in the cache
 of the simulation.
