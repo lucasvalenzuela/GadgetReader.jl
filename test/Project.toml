@@ -1,5 +1,6 @@
 [deps]
 Aqua = "4c88cf16-eb10-579e-8560-4a9242c79595"
+CodecZlib = "944b1d66-785c-5afd-91f1-9de20f533193"
 ExplicitImports = "7d51a73a-1435-4ff3-83d9-f097790105c7"
 FilePathsBase = "48062228-2e41-5def-b9a4-89aafe57970f"
 GadgetIO = "826b50da-1eb7-48f3-bd4b-d2350582c309"
@@ -17,6 +18,7 @@ GadgetReader = {path = ".."}
 
 [compat]
 Aqua = "0.8.14"
+CodecZlib = "0.7"
 ExplicitImports = "1.15"
 FilePathsBase = "0.9.24"
 GadgetIO = "0.8"

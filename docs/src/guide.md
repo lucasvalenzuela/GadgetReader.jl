@@ -154,17 +154,18 @@ julia> pc[:dm][:mass]
 
 Properties with several values per particle and row names are
 [`NamedRowArray`](@extref NamedRowArrays.NamedRowArray)s, whose rows you select by name. For the element masses
-`:zs`, the names come from the file `metals.dat` in the simulation directory. The file lists one element per
-line, and OpenGadget3 reads one line for each element it tracks. The block `Zs` holds the masses of all these elements
-except the last one, hydrogen.
+`:zs`, the names come from the file `metals.dat`, or `metals.dat.gz` if there is no `metals.dat`, in the simulation
+directory. The file lists one element per line, and OpenGadget3 reads one line for each element it tracks. The block
+`Zs` holds the masses of all these elements except the last one, hydrogen.
 
-When a simulation is created and its particle config has no row names for `Zs`, GadgetReader reads `metals.dat` if it
-exists and takes the number of elements from the block `Zs` of the last snapshot with particle files. If that snapshot
-has no block `Zs`, `metals.dat` is not used. If `metals.dat` does not match the block (e.g., it has fewer lines than
-the block has values), creating the simulation throws an error. Row names that you set in the particle config, e.g.,
-with [`ConfigManager.set_rownames!`](@extref CosmoReaderBase.ConfigManager.set_rownames!) (see
-[Adapting the config](@ref)), are always kept, and `metals.dat` is then not read.
-Without `metals.dat` and without row names in the config, `:zs` is a `Matrix`.
+When a simulation is created and its particle config has no row names for `Zs`, GadgetReader reads `metals.dat` (or
+`metals.dat.gz`) if it exists and takes the number of elements from the block `Zs` of the last snapshot with particle
+files. If that snapshot has no block `Zs`, the file is not used. If the file does not match the block (e.g., it has
+fewer lines than the block has values), creating the simulation throws an error. Row names that you set in the
+particle config, e.g., with
+[`ConfigManager.set_rownames!`](@extref CosmoReaderBase.ConfigManager.set_rownames!) (see [Adapting the config](@ref)),
+are always kept, and the file is then not read. Without either file and without row names in the config, `:zs` is a
+`Matrix`.
 
 GadgetReader exports `Not` of [InvertedIndices.jl](https://github.com/JuliaData/InvertedIndices.jl), which selects
 all rows except the given ones:

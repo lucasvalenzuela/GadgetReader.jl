@@ -1,6 +1,7 @@
 using GadgetReader
 using Test
 using Aqua
+using CodecZlib: GzipCompressorStream
 using ExplicitImports
 using JET
 using GadgetIO: read_header, read_subfind_header, write_header, write_block
@@ -1287,7 +1288,7 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test !haskey(pcopy.rownames, :zs)
             # metals.dat has to have the elements of the block
             write(joinpath(dir, "metals.dat"), "He 0.1\nH 0.7\n")
-            @test_throws "has 2 lines, but the block Zs has 11 values per particle; to read the block Zs without metals.dat, give its row names in the particle config" GadgetSimulation(
+            @test_throws "has 2 lines, but the block Zs has 11 values per particle; to read the block Zs without the names in this file, give its row names in the particle config" GadgetSimulation(
                 dir;
                 name="Few metals",
             )
@@ -1321,6 +1322,24 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             end) for _ in 1:8])
             @test all(==(Tuple(elements)), names)
             rm(joinpath(dir, "metals.dat"))
+            # a gzip-compressed metals.dat.gz is read like metals.dat, which is used if both exist
+            write_gz(file, text) = open(io -> write(io, text), GzipCompressorStream, file, "w")
+            gzelements = [:He, :C, :Ca, :O, :N, :Ne, :Mg, :S, :Si, :Fe, :Zn]
+            write_gz(joinpath(dir, "metals.dat.gz"), join(["$e 0.01" for e in [gzelements; :H]], "\n") * "\n")
+            gzsim = GadgetSimulation(dir; name="Gzip metals")
+            @test CRB.get_config(gzsim).particle_config.rownames[:zs] == Tuple(gzelements)
+            gzs = read_particles(get_snapshot(gzsim, 0), [:stars => [:zs]]; units=:sim)[:stars][:zs]
+            @test collect(gzs.rownames) == gzelements
+            write(joinpath(dir, "metals.dat"), join(["$e 0.01" for e in [elements; :H]], "\n") * "\n")
+            bothsim = GadgetSimulation(dir; name="Both metals")
+            @test CRB.get_config(bothsim).particle_config.rownames[:zs] == Tuple(elements)
+            rm(joinpath(dir, "metals.dat"))
+            write_gz(joinpath(dir, "metals.dat.gz"), "He 0.1\nH 0.7\n")
+            @test_throws "metals.dat.gz in the directory of the simulation has 2 lines, but the block Zs has 11" GadgetSimulation(
+                dir;
+                name="Few gzip metals",
+            )
+            rm(joinpath(dir, "metals.dat.gz"))
             # only the last snapshot with particle files gives the number of values per particle of the block Zs
             lastdir = realtempdir()
             Logging.with_logger(Logging.NullLogger()) do
