@@ -6,8 +6,8 @@ Config of a Gadget simulation: what the files hold and where they are.
 The kind of simulation, `kind=:cosmological`, `:zoom`, or `:isolated`, sets the defaults of the other keyword
 arguments: a zoom-in simulation has the low-resolution particle types `:bound1` and `:bound2`, an isolated simulation
 has the particle types `:disk` and `:bulge` and is neither periodic nor cosmological, and both have the origin of
-their coordinates at the center of the box. The kind also sets the row names of the masses of the subhalos by particle
-type, the names of the Gadget types 0 to 5, see [`default_subhalo_config`](@ref).
+their coordinates at the center of the box. For `kind=:isolated`, the rows of the subhalo masses by particle type,
+`SMST`, are named `:disk` and `:bulge` instead of `:bound1` and `:bound2`, see [`default_subhalo_config`](@ref).
 
 A config belongs to the directory of the first simulation that uses it, since it holds the objects read from the
 files of the simulation. The config holds copies of the `particle_types` and the configs that it is given, so changing
@@ -37,9 +37,8 @@ them afterward does not change the config.
   blocks of the halo and subhalo configs; a block that the subfind output does not have is read under the first of its
   other names that the output has. The blocks have to be blocks of the halo or subhalo config or of
   [`default_subfind_block_alternatives`](@ref), and the config keeps the entries whose blocks the configs have.
-- `time_units=default_time_units()`: the units of the time of non-cosmological simulations in the headers, as a tuple
-  of the conversion factor, `nothing` or a function of the parameters of a snapshot, and a unit of time; see
-  [`default_time_units`](@ref)
+- `time_units=default_time_units()`: the units of the time in the headers of non-cosmological simulations, a tuple
+  `(factor, unit)` as for the blocks of the configs, see [`default_time_units`](@ref)
 - `snapshot_manager::AbstractSnapshotManager=SnapshotManager()`: the manager that finds the files of the snapshots,
   see [`SnapshotManager`](@ref)
 - `mergertree_manager::AbstractMergerTreeManager=LHaloOrPoorMansTreeManager()`: the manager of the merger trees, see

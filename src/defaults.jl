@@ -487,15 +487,15 @@ end
         m_tophat=:mtop,
     )
 
-Returns the tree config of the merger trees of L-HaloTree: the identifiers and units of the fields of the halo data
-of their nodes (`LHaloTreeReader.LHaloNodeData`). The fields have the units of the corresponding subhalo blocks, see
-[`default_subhalo_config`](@ref).
+Returns the tree config of L-HaloTree trees: the identifiers and units of the fields of
+`LHaloTreeReader.LHaloNodeData`. The three mass fields have the units of their halo blocks, and the other fields those
+of the matching subhalo blocks, see [`default_subhalo_config`](@ref).
 
-The masses `m_mean200`, `m_crit200`, and `m_tophat` hold the masses of the halos chosen when the tree was built,
-which need not be the masses that their names describe. The keyword arguments give the identifiers of these masses in
-the halo config `halo_config`, whose identifiers and units the mass fields then have, and which have to be different
-blocks. By default, [`LHaloTreeManager`](@ref) links the fields to the blocks MMEA, MCRI, and MTOP of the halo config
-of the simulation and leaves out the fields whose block the halo config does not have.
+The fields `m_mean200`, `m_crit200`, and `m_tophat` hold the halo masses chosen when the tree was built, which need
+not be the masses their names describe. The keyword arguments give the identifiers of these masses in `halo_config`.
+Each field takes the identifiers and units of its block, and the three blocks have to be different. By default,
+[`LHaloTreeManager`](@ref) links the fields to the blocks MMEA, MCRI, and MTOP of the halo config of
+the simulation and leaves out the fields whose block the halo config does not have.
 
 # Keyword arguments
 - `m_mean200::Symbol=:m200_mean`: the mass in the field `m_mean200`

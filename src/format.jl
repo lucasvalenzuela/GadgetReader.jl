@@ -21,9 +21,8 @@ abstract type AbstractGadgetFormat end
         has_bh::Bool=false
     end
 
-Gadget format 1, whose files have no info block that lists their blocks. Format 1 files with an info block after the
-header, as OpenGadget3 writes them, are not supported; reading them throws because their block records do not have
-the sizes of the info lines.
+Gadget format 1, whose files have no info block that lists their blocks. OpenGadget3 can also write format 1 files
+with an info block after the header; GadgetReader does not read these.
 
 Without `infolines`, the blocks are the default info lines of format 1 in the order of Gadget, for single precision,
 derived from the header of each file and the other keyword arguments. A block is present in a file only if the file

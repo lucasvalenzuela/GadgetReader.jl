@@ -21,7 +21,7 @@ Snapshot of a [`GadgetSimulation`](@ref), returned by the snapshot functions of 
   snapshot has no subfind files
 
 The paths are the ones that [`snapbase`](@ref snapbase(::GadgetSnapshot)) and
-[`subbase`](@ref subbase(::GadgetSnapshot)) return for the snapshot manager of the config of the simulation, as
+[`subbase`](@ref subbase(::GadgetSnapshot)) return for the simulation's snapshot manager, as
 normalized absolute paths. Snapshots are returned by `get_snapshot` and the other snapshot functions; they are not
 created with the constructor, since the cache of the simulation keeps the objects of a snapshot, such as its header,
 by its ID.
@@ -158,12 +158,13 @@ function Base.show(io::IO, mime::MIME"text/plain", s::GadgetSnapshot)
     if is_cosmological(get_simulation(s))
         println(io, " of ", CosmoReaderBase.get_name(sim), " at z = ", round(redshift(s); sigdigits=4))
     else
+        t = simulation_time(s; unitful=true)
         println(
             io,
             " of ",
             CosmoReaderBase.get_name(sim),
             " at t = ",
-            round(typeof(1.0u"Gyr"), simulation_time(s; unitful=true); sigdigits=4),
+            round(ustrip(t); sigdigits=4) * unit(t),
         )
     end
 

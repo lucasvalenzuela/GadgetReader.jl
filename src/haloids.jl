@@ -231,16 +231,16 @@ end
     GadgetReader.write_first_indices(sim::GadgetSimulation; verbose::Bool=true)
     GadgetReader.write_first_indices(sim::GadgetSimulation, dir; verbose::Bool=true)
 
-Writes the first indices of the subfind files of all snapshots of the simulation, the 0-based IDs of the first halo
-and subhalo in each subfind file, into the files `first_indices_halos` and `first_indices_subhalos` in the directory
-`dir`, by default the directory `auxdir` of the config, which is created if it does not exist.
+For each snapshot, writes the 0-based IDs of the first halo and first subhalo in each subfind file (its first
+indices) to the files `first_indices_halos` and `first_indices_subhalos` in the directory `dir`, by default the
+directory `auxdir` of the config, which is created if it does not exist.
 
-The first indices give the subfind file of a halo or subhalo from its ID. Without these files, they are found from the
-headers of the subfind files, which are read when a halo or subhalo of a snapshot is first looked up, as far as needed
-for its file: this takes long for snapshots with many subfind files. With the files in `auxdir`, only the header of the
-first subfind file is read, to check that the files match the subfind output, for the snapshots that the files hold;
-for other snapshots, the headers are read as without the files. Writing the files clears the first indices
-in the cache of the simulation, so that it uses the new files if `dir` is its `auxdir`.
+The first indices tell which subfind file holds a halo or subhalo. Without these files, GadgetReader reads the headers
+of the subfind files the first time a halo or subhalo of a snapshot is looked up, up to the file it needs, which takes
+a long time for snapshots with many subfind files. With the files in `auxdir`, it reads only the header of the first
+subfind file, to check that the files match the subfind output. Snapshots that the files do not hold still have their
+headers read. Writing the files clears the first indices in the simulation's cache, so it uses the new files if `dir`
+is its `auxdir`.
 
 The first indices are saved as an `nsnapshots×nsubfiles` `Matrix{Int32}`, where `nsnapshots` is the largest
 snapshot ID with subfind output plus one and `nsubfiles` is the largest number of subfind files of a snapshot. The

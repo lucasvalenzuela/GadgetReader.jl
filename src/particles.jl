@@ -7,15 +7,17 @@
         kwargs...,
     )
 
-Reads the properties of the particle types of `typeprops` of the particles in the cuboid from `lowerleft` to
-`upperright`, as defined by [`read_particles_in_cuboid`](@extref CosmoReaderBase.read_particles_in_cuboid).
+Reads the particles in the cuboid from `lowerleft` to `upperright`, with the types and properties of `typeprops`, as
+defined by [`read_particles_in_cuboid`](@extref CosmoReaderBase.read_particles_in_cuboid).
 
 With the Peano-Hilbert keys of the key files `.0.key`, `.1.key`, … and the index file `.key.index` of the snapshot,
 only the parts of the files in the cuboid are read. The particles are then the ones in the Peano-Hilbert cells that
 overlap the cuboid, so they can include particles outside the cuboid. Without the keys, the positions of all
 particles are read to select the ones in the cuboid. The particles of Gadget format 1 are always selected by their
-positions. [`read_particles`](@extref CosmoReaderBase.read_particles) with a geometry passes the keyword argument
-`use_keys` on to this function.
+positions. With the key files, one layer of Peano-Hilbert cells can be missing for cuboids at the box edges, see
+[Reading particles](@ref); pass `use_keys=false` for such cuboids.
+[`read_particles`](@extref CosmoReaderBase.read_particles) with a geometry passes the keyword argument `use_keys` on
+to this function.
 
 # Keyword arguments
 - `use_keys::Union{Nothing,Bool}=nothing`: whether the particles are selected with the key files: for `nothing`, if
@@ -752,8 +754,8 @@ end
     CosmoReaderBase.read_particles(s::GadgetSnapshot; kwargs...)
     CosmoReaderBase.read_particles(s::GadgetSnapshot, type::Symbol; kwargs...)
 
-Reads the particles of all the types of the config, or of the type `type`, with all the properties of the config
-whose blocks the snapshot has for the type, and the masses if they are given by the header. Types without particles
+Reads the particles of all types of the particle config, or of the type `type`, with all its properties whose blocks
+the snapshot has for the type, and the masses if they are given by the header. Types without particles
 in the snapshot have no properties. The keyword arguments are the ones of
 [`read_particles(s, typeprops)`](@ref CosmoReaderBase.read_particles(::GadgetSnapshot, ::AbstractVector{<:Union{Tuple,Pair}})).
 

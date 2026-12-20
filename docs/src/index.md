@@ -14,9 +14,8 @@ and OpenGadget3 into Julia. It implements the functions of
 
 The HDF5 output of Gadget is not supported.
 
-The [Guide](@ref) starts with an example and then describes how a simulation is set up and what is specific to
-Gadget. The functions that read the data are introduced in the [Quick Start](@extref CosmoReaderBase Quick-Start) of
-CosmoReaderBase, and the particles are handled with
+The [Guide](@ref) describes how a simulation is set up and what is specific to Gadget. The functions that read the
+data are introduced in the [Quick Start](@extref CosmoReaderBase Quick-Start) of CosmoReaderBase, and the particles are handled with
 [`CosmoParticles.jl`](https://lucasvalenzuela.github.io/CosmoParticles.jl/stable/).
 
 ## Installation
@@ -68,10 +67,10 @@ julia> progenitor = first_progenitor(Subhalo(snapshot, 0))
 Subhalo 0 at z = 2.0 in Box
 ```
 
-The properties of the particles and halos that the files of a snapshot have are listed by
 [`particle_properties(snapshot)`](@extref CosmoReaderBase.particle_properties),
 [`halo_properties(snapshot)`](@extref CosmoReaderBase.halo_properties), and
-[`subhalo_properties(snapshot)`](@extref CosmoReaderBase.subhalo_properties).
+[`subhalo_properties(snapshot)`](@extref CosmoReaderBase.subhalo_properties) list the properties that the files of a
+snapshot contain.
 
 ## CAST simulations
 

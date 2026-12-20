@@ -1,8 +1,8 @@
 """
     CosmoReaderBase.has_tree(sim::GadgetSimulation, manager::AbstractMergerTreeManager)
 
-Returns whether the manager finds a merger tree of the simulation. `has_tree(sim)` uses the manager of the config of
-the simulation.
+Returns whether the manager finds a merger tree of the simulation. `has_tree(sim)` uses the manager in the
+simulation's config.
 
 # Keyword arguments
 - `type=nothing`: the tree to look for: `:poormanstree`, `:lhalotree`, or `nothing` for any. An
@@ -20,16 +20,16 @@ CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager)
 """
     CosmoReaderBase.get_tree(sim::GadgetSimulation, manager::AbstractMergerTreeManager)
 
-Returns the merger tree of the simulation that the manager finds. `get_tree(sim)` uses the manager of the config of
-the simulation. The files of the tree are read once and then taken from the cache of the simulation, also for other
-manager objects with the same directory of the tree.
+Returns the merger tree of the simulation that the manager finds. `get_tree(sim)` uses the manager in the
+simulation's config. The files of the tree are read once and then taken from the simulation's cache, also for other
+manager objects with the same tree directory.
 
 # Keyword arguments
-- `verbose::Bool=false`: whether LHaloTreeReader prints what it reads, for the merger tree of L-HaloTree
-- `type=nothing`: the tree that is returned, `:poormanstree` or `:lhalotree`; the [`LHaloTreeManager`](@ref) and
-  [`PoorMansTreeManager`](@ref) have only trees of their own type, and for an
-  [`LHaloOrPoorMansTreeManager`](@ref), `nothing` returns the Poor Man's Tree if it exists and otherwise the tree of
-  L-HaloTree, which is chosen once and kept until [`clear_cache!`](@ref)
+- `verbose::Bool=false`: whether LHaloTreeReader prints what it reads, for L-HaloTree trees
+- `type=nothing`: the tree to return: `:poormanstree`, `:lhalotree`, or `nothing` for any. An
+  [`LHaloTreeManager`](@ref) or [`PoorMansTreeManager`](@ref) has only its own type of tree. An
+  [`LHaloOrPoorMansTreeManager`](@ref) with `nothing` returns the Poor Man's Tree if it exists and otherwise the
+  L-HaloTree tree, and keeps this choice until [`clear_cache!`](@ref).
 
 # Examples
 ```jldoctest

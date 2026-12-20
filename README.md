@@ -6,6 +6,9 @@
 [![Coverage](https://codecov.io/gh/lucasvalenzuela/GadgetReader.jl/branch/main/graph/badge.svg)](https://codecov.io/gh/lucasvalenzuela/GadgetReader.jl)
 [![Aqua](https://raw.githubusercontent.com/JuliaTesting/Aqua.jl/master/badge.svg)](https://github.com/JuliaTesting/Aqua.jl)
 
+GadgetReader reads the output of simulations run with Gadget and OpenGadget3 into Julia, through the functions of
+[CosmoReaderBase.jl](https://lucasvalenzuela.github.io/CosmoReaderBase.jl/stable/).
+
 ## Installation
 
 This package is available through the public registry

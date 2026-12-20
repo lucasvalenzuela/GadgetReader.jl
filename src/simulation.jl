@@ -5,12 +5,12 @@
 A Gadget simulation, a [`CosmoSimulation`](@extref CosmoReaderBase.CosmoSimulation), in the directory `dir`, which
 has to exist. The second method creates the config with the keyword arguments of [`GadgetReaderConfig`](@ref).
 
-The simulation holds the directory as an absolute path without symbolic links, a `String`, so `dir` can be any path
-that converts to a `String`, such as the paths of FilePathsBase. A relative path is relative to the current working
-directory.
+`dir` can be any path that converts to a `String`, such as a path of FilePathsBase.jl. A relative path is relative to
+the current working directory. The simulation stores the directory as an absolute `String` with symbolic links
+resolved.
 
 If the directory has a file `metals.dat` and the particle config has no row names for the block `Zs`, the first
-simulation with a config sets the names of the elements in the file as the row names of `Zs`, see
+simulation with a config sets the row names of `Zs` to the elements in the file, see
 [Reading particles](@ref). The last snapshot with particle files then has to have the block `Zs`, and `metals.dat`
 has to match it. Giving row names for `Zs` in the particle config avoids reading the file.
 
@@ -192,8 +192,8 @@ const _METALS_HINT = "; to read the block Zs without metals.dat, give its row na
 # directory of the simulation. OpenGadget3 reads as many lines of the file as it has elements, one element per line;
 # the block has the masses of all elements but the last one, hydrogen, so its values are named by the first lines, and
 # further lines are not read. The config is left as it is if it has row names for Zs, if there is no `metals.dat`, or
-# if there is no snapshot with particle files. A `metals.dat` is an error if the last snapshot with particle files cannot
-# be read or has no block Zs.
+# if there is no snapshot with particle files. A `metals.dat` is an error if the last snapshot with particle files
+# cannot be read or has no block Zs.
 function _set_metals_rownames!(sim::GadgetSimulation)
     config = CosmoReaderBase.get_config(sim)
     pconfig = config.particle_config
