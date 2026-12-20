@@ -764,12 +764,12 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             @test boxlengths(hs) ≈ fill(MOCK_BOXSIZE / MOCK_H0, 3)
             @test simulation_time(s; units=:sim) == 1 / 3
             @test CRB.simulation_time_isolated(s; unitful=true) isa Unitful.Time
-            @test contains(sprint(show, MIME"text/plain"(), s), "at t=")
+            @test contains(sprint(show, MIME"text/plain"(), s), "at t = ")
         end
 
         @testset "show" begin
             @test sprint(show, MIME"text/plain"(), s1) ==
-                  "Snapshot 1 of Mock at z=2.0\n available: particle and subfind data"
+                  "Snapshot 1 of Mock at z = 2.0\n available: particle and subfind data"
             @test endswith(sprint(show, MIME"text/plain"(), get_snapshot(sim, 4)), "available: particle data")
             subonly = get_snapshot(mock_simulation(mock_copy("groups_001")), 1)
             @test endswith(sprint(show, MIME"text/plain"(), subonly), "available: subfind data")

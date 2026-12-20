@@ -49,7 +49,7 @@ sim = GadgetSimulation("path/to/simulation"; name="Box")  # kind=:zoom or :isola
 ```
 ```jldoctest; setup = :(using GadgetReader; sim = Main.GadgetReaderDocs.docs_simulation())
 julia> snapshot = get_snapshot(sim, 2)
-Snapshot 2 of Box at z=1.0
+Snapshot 2 of Box at z = 1.0
  available: particle and subfind data
 
 julia> typeprops = [:gas => [:id, :pos, :mass]];  # positions and masses of the gas particles
