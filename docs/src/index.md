@@ -75,4 +75,4 @@ snapshot contain.
 ## CAST simulations
 
 The simulations of the CAST group of the University Observatory of Munich are set up with
-[`CASTSims.jl`](https://gitlab.com/juliacosmosims/CASTSims.jl).
+[`CASTSims.jl`](https://github.com/lucasvalenzuela/CASTSims.jl).
