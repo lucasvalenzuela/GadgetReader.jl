@@ -31,8 +31,8 @@ This type is not exported; it is accessible as `GadgetReader.LHaloTreeManager`.
 # Keyword arguments
 - `tree_config::Union{Nothing,PropertyConfig{Symbol}}=nothing`: the identifiers and units of the fields of
   `LHaloTreeReader.LHaloNodeData`, see [`default_tree_config`](@ref). With `tree_config=nothing`, the fields
-  `m_mean200`, `m_crit200`, and `m_tophat` take the identifiers of the blocks MMEA, MCRI, and MTOP of the halo config
-  of the simulation; a field is left out if the halo config does not have its block.
+  `m_mean200`, `m_crit200`, and `m_tophat` take the identifiers of the blocks `MMEA`, `MCRI`, and `MTOP` of the halo
+  config of the simulation; a field is left out if the halo config does not have its block.
 - `dir=nothing`: the directory of the tree files `trees_<snapnum>.<filenr>`, which the manager holds as an absolute
   path; for `dir=nothing`, `treedata` or, if that does not exist, `treedata.orig` in the directory of the
   simulation
@@ -102,19 +102,19 @@ PoorMansTreeManager(; dir=nothing, padding::Union{Nothing,Integer}=nothing) =
 """
     LHaloOrPoorMansTreeManager(; lhalotree_manager=LHaloTreeManager(), poormanstree_manager=PoorMansTreeManager())
 
-Manager of both the merger tree of L-HaloTree and the Poor Man's Tree.
+Manager of both the L-HaloTree tree and the Poor Man's Tree.
 
 This type is not exported; it is accessible as `GadgetReader.LHaloOrPoorMansTreeManager`.
 
 Both [`has_tree`](@ref CosmoReaderBase.has_tree(::GadgetSimulation, ::AbstractMergerTreeManager)) and
 [`get_tree`](@ref CosmoReaderBase.get_tree(::GadgetSimulation, ::AbstractMergerTreeManager)) take a keyword argument
-`type`: `type=nothing` uses the Poor Man's Tree if it exists and else the tree of L-HaloTree, and
+`type`: `type=nothing` uses the Poor Man's Tree if it exists and otherwise the L-HaloTree tree, and
 `type=:poormanstree` or `type=:lhalotree` uses that tree. This keyword argument can be passed to all the functions
 that traverse the tree. `get_tree` with `type=nothing` chooses the tree when it first needs it and keeps the choice
 until [`clear_cache!`](@ref); `has_tree` looks for the files at each call.
 
 # Keyword arguments
-- `lhalotree_manager::LHaloTreeManager=LHaloTreeManager()`: the manager of the merger tree of L-HaloTree
+- `lhalotree_manager::LHaloTreeManager=LHaloTreeManager()`: the manager of the L-HaloTree tree
 - `poormanstree_manager::PoorMansTreeManager=PoorMansTreeManager()`: the manager of the Poor Man's Tree
 
 # Examples

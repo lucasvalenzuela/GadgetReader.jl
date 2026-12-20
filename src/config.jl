@@ -10,8 +10,7 @@ their coordinates at the center of the box. For `kind=:isolated`, the rows of th
 `SMST`, are named `:disk` and `:bulge` instead of `:bound1` and `:bound2`, see [`default_subhalo_config`](@ref).
 
 A config belongs to the directory of the first simulation that uses it, since it holds the objects read from the
-files of the simulation. The config holds copies of the `particle_types` and the configs that it is given, so changing
-them afterward does not change the config.
+files of the simulation.
 
 # Keyword arguments
 - `name`: name of the simulation
@@ -24,7 +23,9 @@ them afterward does not change the config.
 - `format::AbstractGadgetFormat=GadgetFormat2()`: the format of the files, [`GadgetFormat1`](@ref) or
   [`GadgetFormat2`](@ref)
 - `particle_types::ParticleTypeConfig{Int}=default_particle_types(kind)`: the particle types, see
-  [`default_particle_types`](@ref). The index of each type has to be its Gadget type plus one.
+  [`default_particle_types`](@ref). The position of each type in `particle_types`, which
+  [`ConfigManager.particleindex`](@extref CosmoReaderBase.ConfigManager.particleindex) returns, has to be its Gadget
+  type plus one.
 - `particle_config::PropertyConfig{String}=default_particle_config(kind; is_cosmological, time_units)`: the particle
   blocks, see [`default_particle_config`](@ref). It has to include the positions `:pos`, whose units are also those
   of the box. The formation times `AGE` have to be without units in cosmological simulations and in the unit of
@@ -47,9 +48,10 @@ them afterward does not change the config.
   [Auxiliary files and the cache](@ref)
 
 The config has these keyword arguments as fields, except for `kind`, and its field `cache` holds the objects read
-from the files of the simulation. To change the config after its creation, e.g., with `ConfigManager`, change its
-fields `particle_config`, `halo_config`, `subhalo_config`, and `particle_types`, e.g.,
-`CosmoReaderBase.get_config(sim).particle_config`.
+from the files of the simulation. It holds copies of `particle_types` and the configs it is given, so changing those
+objects afterward has no effect; to change the config, change its fields, e.g.,
+[`CosmoReaderBase.get_config(sim)`](@extref CosmoReaderBase.get_config)`.particle_config`, with
+[`ConfigManager`](@extref CosmoReaderBase.ConfigManager).
 
 # Examples
 ```jldoctest

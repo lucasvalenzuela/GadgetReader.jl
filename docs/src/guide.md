@@ -5,8 +5,7 @@ CurrentModule = GadgetReader
 # Guide
 
 This guide covers what is specific to Gadget: how a simulation is set up and how its snapshots, particles, halos, and
-merger trees are found and read. The functions that read the data are introduced in the
-[Quick Start](@extref CosmoReaderBase Quick-Start) of CosmoReaderBase.
+merger trees are found and read.
 
 GadgetReader re-exports CosmoReaderBase, CosmoParticles, Unitful, and UnitfulAstro. It also exports the module
 [`ConfigManager`](@extref CosmoReaderBase.ConfigManager) of CosmoReaderBase, whose functions change the particle,
@@ -162,8 +161,9 @@ except the last one, hydrogen.
 When a simulation is created and its particle config has no row names for `Zs`, GadgetReader reads `metals.dat` if it
 exists and takes the number of elements from the block `Zs` of the last snapshot with particle files. If that snapshot
 has no block `Zs`, `metals.dat` is not used. If `metals.dat` does not match the block (e.g., it has fewer lines than
-the block has values), creating the simulation throws an error. Row names that you set in the particle config, e.g., with
-`ConfigManager.set_rownames!` (see [Adapting the config](@ref)), are always kept, and `metals.dat` is then not read.
+the block has values), creating the simulation throws an error. Row names that you set in the particle config, e.g.,
+with [`ConfigManager.set_rownames!`](@extref CosmoReaderBase.ConfigManager.set_rownames!) (see
+[Adapting the config](@ref)), are always kept, and `metals.dat` is then not read.
 Without `metals.dat` and without row names in the config, `:zs` is a `Matrix`.
 
 GadgetReader exports `Not` of [InvertedIndices.jl](https://github.com/JuliaData/InvertedIndices.jl), which selects
@@ -230,16 +230,17 @@ julia> masses[:dm]
 
 [`read_prop`](@ref CosmoReaderBase.read_prop(::AbstractHalo{<:GadgetSnapshot}, ::AbstractString)) also reads any
 block of the subfind output by its name, in simulation units, including blocks that the halo and subhalo configs do
-not have. `has_prop(halo, block)` tells you whether the subfind output of the snapshot has the block, or one of its
-other names (see [Adapting the config](@ref)):
+not have:
 ```jldoctest guide
 julia> read_prop(Halo(snapshot, 0), "MCRI")
 1.2f0
 ```
+`has_prop(halo, "MCRI")` tells you whether the subfind output of the snapshot has the block, or one of its other names
+(see [Adapting the config](@ref)).
 
 To read a property of one halo, GadgetReader needs to know which subfind file holds it. It works this out from the
-numbers of halos and subhalos in the headers of the subfind files, which it reads the first time a halo or subhalo of a
-snapshot is looked up, up to the file it needs and as many files at a time as there are threads. For snapshots with
+numbers of halos and subhalos in the headers of the subfind files. It reads these headers the first time a halo or
+subhalo of a snapshot is looked up, up to the file it needs, with one file per thread at a time. For snapshots with
 many subfind files, this can take a while.
 [`GadgetReader.write_first_indices(sim)`](@ref write_first_indices) saves this information for all snapshots in the
 directory `auxdir` of the config (see [Auxiliary files and the cache](@ref)). GadgetReader then reads only the header
@@ -263,8 +264,9 @@ The merger tree manager of the config finds and reads the merger trees of a simu
   progenitors of the subhalos. The tree is a [`PoorMansTree`](@ref) with nodes of the type
   [`PoorMansTreeNode`](@ref), which have no properties.
 - [`LHaloOrPoorMansTreeManager`](@ref), the default, uses the Poor Man's Tree if it exists and otherwise the L-HaloTree
-  tree. `get_tree` with `type=nothing` chooses the tree when it first needs it and keeps the choice until
-  [`clear_cache!`](@ref). `has_tree` looks for the files at each call.
+  tree. `get_tree(sim)` chooses the tree when it first needs it and keeps the choice until [`clear_cache!`](@ref);
+  `has_tree(sim)` looks for the files at each call. Pass `type=:lhalotree` or `type=:poormanstree` to choose the
+  tree yourself.
 
 The functions that traverse the trees take subhalos and halos:
 ```jldoctest guide
@@ -334,7 +336,8 @@ Some units depend on the options with which OpenGadget3 was compiled:
 ## Properties
 
 Gadget stores each quantity in a block with a short name, e.g., `POS` or `MCRI`. The particle, halo, and subhalo configs
-map each block to identifiers, the `Symbol`s that you pass to the reading functions. All identifiers of a block read the same data.
+map each block to identifiers, the `Symbol`s that you pass to the reading functions. All identifiers of a block read
+the same data.
 Each block has:
 - a lowercase identifier, e.g., `:pos`;
 - where they exist, the dataset name in the HDF5 output of OpenGadget3 and the name in the output of Arepo as used in
@@ -486,8 +489,8 @@ GadgetReader 0.6 requires CosmoReaderBase 0.5.2.
 - The units of non-cosmological simulations are converted with the Hubble parameter of the headers, as in
   OpenGadget3, and not with h = 1.
 - GadgetReader 0.5 had no default configs. The defaults of 0.6 number the disk 2 and the bulge 3, as OpenGadget3
-  does, and name the formation times of non-cosmological simulations `:t_form`; configs written for 0.5 that differ
-  pass their own `particle_types` and `particle_config`.
+  does, and name the formation times of non-cosmological simulations `:t_form`. If your 0.5 config differs, pass its
+  `particle_types` and `particle_config`.
 - The default configs differ from configs written for 0.5 in these blocks: `:StellarHsml` reads the block `HSMS`
   and `:ChemicalSpreading` the block `ACRS`, which has the units of a length; `:GFM_Metals` and
   `:SubhaloStellarPhotometrics` are not identifiers; `NE` and `NH` have no distance exponent; and `DSUB`, `VMAX`,

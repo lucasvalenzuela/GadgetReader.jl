@@ -10,13 +10,13 @@ and OpenGadget3 into Julia. It implements the functions of
 `read_particles`, and `read_halos`, for this output. It reads
 - the particles of the snapshots in the binary formats 1 and 2 (`SnapFormatType` 1 and 2),
 - the halos and subhalos of the subfind output of OpenGadget3,
-- the merger trees of L-HaloTree and the Poor Man's Tree.
+- L-HaloTree trees and the Poor Man's Tree.
 
 The HDF5 output of Gadget is not supported.
 
 The [Guide](@ref) describes how a simulation is set up and what is specific to Gadget. The functions that read the
-data are introduced in the [Quick Start](@extref CosmoReaderBase Quick-Start) of CosmoReaderBase, and the particles are handled with
-[`CosmoParticles.jl`](https://lucasvalenzuela.github.io/CosmoParticles.jl/stable/).
+data are introduced in the [Quick Start](@extref CosmoReaderBase Quick-Start) of CosmoReaderBase, and the particles
+are handled with [`CosmoParticles.jl`](https://lucasvalenzuela.github.io/CosmoParticles.jl/stable/).
 
 ## Installation
 

@@ -225,8 +225,9 @@ take this into account.
 The identifiers are named as the ones of [`default_particle_config`](@ref), with the names of the HDF5 output of
 OpenGadget3 and of Arepo where they exist.
 
-The blocks of masses and properties inside the radii of the spherical overdensities have the row names
-`(:rvir, :r200_mean, :r500_mean, :r200_crit, :r500_crit, :r2500_crit)`, the identifiers of these radii.
+The gas and stellar masses, gas temperatures, luminosities, and Compton-y parameters within the spherical overdensity
+radii, `MGAS`, `MSTR`, `TGAS`, `LGAS`, and `YGAS`, have one row per radius, named after the radius identifiers
+`(:rvir, :r200_mean, :r500_mean, :r200_crit, :r500_crit, :r2500_crit)`.
 
 The spherical overdensity masses and radii have the identifiers `:m<Δ>_mean`, `:m<Δ>_crit`, `:r<Δ>_mean`, and
 `:r<Δ>_crit` for the overdensity Δ relative to the mean or critical density of the universe, e.g., `:m200_crit` for
@@ -494,7 +495,7 @@ of the matching subhalo blocks, see [`default_subhalo_config`](@ref).
 The fields `m_mean200`, `m_crit200`, and `m_tophat` hold the halo masses chosen when the tree was built, which need
 not be the masses their names describe. The keyword arguments give the identifiers of these masses in `halo_config`.
 Each field takes the identifiers and units of its block, and the three blocks have to be different. By default,
-[`LHaloTreeManager`](@ref) links the fields to the blocks MMEA, MCRI, and MTOP of the halo config of
+[`LHaloTreeManager`](@ref) links the fields to the blocks `MMEA`, `MCRI`, and `MTOP` of the halo config of
 the simulation and leaves out the fields whose block the halo config does not have.
 
 # Keyword arguments
@@ -538,8 +539,8 @@ function default_tree_config(
 end
 
 # The default tree config of an `LHaloTreeManager` for the halo config of the simulation: the fields are linked to the
-# blocks MMEA, MCRI, and MTOP of the halo config, with all identifiers of the block. The fields whose block the halo
-# config does not have are left out, so that the tree can be traversed with any halo config.
+# blocks `MMEA`, `MCRI`, and `MTOP` of the halo config, with all identifiers of the block. The fields whose block the
+# halo config does not have are left out, so that the tree can be traversed with any halo config.
 function _manager_tree_config(halo_config::PropertyConfig)
     blocks = ["MMEA", "MCRI", "MTOP"]
     fields = [:m_mean200, :m_crit200, :m_tophat]

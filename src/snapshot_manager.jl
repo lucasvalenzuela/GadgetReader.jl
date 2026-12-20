@@ -74,7 +74,7 @@ function snapshot_ids end
 
 Returns the path of the particle files of the snapshot `id` in the directory `dir` without the file numbers `.0`,
 `.1`, …, the path of the file for a snapshot in a single file, or `nothing` if the snapshot has no particle files. A
-relative path is relative to the current working directory.
+relative path that is returned is taken relative to the current working directory, not to `dir`.
 
 # Examples
 ```jldoctest
@@ -93,7 +93,7 @@ function snapbase end
 
 Returns the path of the subfind files of the snapshot `id` in the directory `dir` without the file numbers `.0`,
 `.1`, …, the path of the file for subfind output in a single file, or `nothing` if the snapshot has no subfind files.
-A relative path is relative to the current working directory.
+A relative path that is returned is taken relative to the current working directory, not to `dir`.
 
 # Examples
 ```jldoctest
