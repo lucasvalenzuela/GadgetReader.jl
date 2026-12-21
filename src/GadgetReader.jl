@@ -19,6 +19,7 @@ using GadgetIO
 using LHaloTreeReader: LHaloTreeReader, LHaloTree, read_tree
 using Mmap: Mmap
 using NamedRowArrays
+using PrecompileTools: @compile_workload, @setup_workload
 @reexport using Unitful, UnitfulAstro
 
 export GadgetSimulation, GadgetReaderConfig, GadgetSnapshot, GadgetFormat1, GadgetFormat2
@@ -48,5 +49,6 @@ include("haloids.jl")
 include("mergertrees.jl")
 include("lhalotree.jl")
 include("poormanstree.jl")
+include("precompile.jl")
 
 end
