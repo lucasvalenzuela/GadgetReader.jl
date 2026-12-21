@@ -165,9 +165,9 @@ function CosmoReaderBase.get_tree(
     _check_tree_type(manager, :lhalotree, type)
     # a directory that is not found throws, so that it is looked for again the next time
     dir = _cached_tree(sim, (:lhalotreedir, manager.dir)) do
-        dir = _treedir(sim, manager)
-        _check_treedir(dir, sim, manager)
-        return dir
+        treedir = _treedir(sim, manager)
+        _check_treedir(treedir, sim, manager)
+        return treedir
     end
     lhalotree = _cached_tree(() -> _read_lhalotree(dir::String; verbose), sim, (:lhalotree, dir))
     tree_config = manager.tree_config
