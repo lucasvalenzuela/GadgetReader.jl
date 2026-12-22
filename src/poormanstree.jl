@@ -3,10 +3,12 @@
         simulation::GadgetSimulation
         dir::String
         padding::Int
+        lastsnapshotid::Int
     end
 
 Poor Man's Tree of a simulation: the merger tree of the subhalos in the files created by `PoorMansTrees.jl` in the
-directory `dir`, whose names have snapshot IDs with `padding` digits.
+directory `dir`, whose names have snapshot IDs with `padding` digits. `lastsnapshotid` is the ID of the last snapshot
+of the tree, whose subhalos have no descendants.
 
 This type is not exported; it is accessible as `GadgetReader.PoorMansTree`.
 
@@ -16,6 +18,7 @@ struct PoorMansTree <: AbstractMergerTree{GadgetSimulation}
     simulation::GadgetSimulation
     dir::String
     padding::Int
+    lastsnapshotid::Int
 end
 
 """
@@ -93,9 +96,22 @@ end
 # then the snapshot IDs of their related subhalos, which are -1 if there is none, as `Int32`s. The file is mapped into
 # memory once and then taken from the cache of the simulation.
 function _relations(tree::PoorMansTree, name, snapshotid)
-    padded = lpad(snapshotid, tree.padding, '0')
-    file = joinpath(tree.dir, "sub_$(name)_$padded")
+    file = _relation_file(tree, name, snapshotid)
     return _cached!(() -> _map_relation_file(file), _cache(tree.simulation).poormanstreefiles, file)
+end
+
+_relation_file(tree::PoorMansTree, name, snapshotid) =
+    joinpath(tree.dir, "sub_$(name)_$(lpad(snapshotid, tree.padding, '0'))")
+
+# The ID of the last snapshot of the Poor Man's Tree in `dir`, the largest one of the files of the first progenitors,
+# which the tree has for every snapshot.
+function _last_tree_snapshotid(dir, padding)
+    pattern = Regex("^sub_firstprog_(\\d{$padding,})\$")
+    ids =
+        [parse(Int, m[1]::AbstractString) for m in (match(pattern, f) for f in readdir(dir)) if !isnothing(m)]
+    isempty(ids) &&
+        throw(ArgumentError("the Poor Man's Tree in $dir has no files sub_firstprog of first progenitors"))
+    return maximum(ids)
 end
 
 function _map_relation_file(file)
@@ -126,7 +142,13 @@ function _related_node(h::PoorMansTreeNode, name)
 end
 
 CosmoReaderBase.first_progenitor(h::PoorMansTreeNode) = _related_node(h, "firstprog")
-CosmoReaderBase.descendant(h::PoorMansTreeNode) = _related_node(h, "desc")
+# Gadget writes no descendants for the last snapshot, so the tree has no file sub_desc for it.
+function CosmoReaderBase.descendant(h::PoorMansTreeNode)
+    h.snapshotid == h.tree.lastsnapshotid &&
+        !isfile(_relation_file(h.tree, "desc", h.snapshotid)) &&
+        return nothing
+    return _related_node(h, "desc")
+end
 CosmoReaderBase.next_progenitor_sibling(h::PoorMansTreeNode) = _related_node(h, "nextprog")
 
 
@@ -163,7 +185,8 @@ function CosmoReaderBase.get_tree(
         config = CosmoReaderBase.get_config(sim)
         padding = manager.padding
         isnothing(padding) && (padding = _snapshot_padding(config.snapshot_manager))
-        return PoorMansTree(sim, _poormansdir(sim, manager)::String, padding)
+        dir = dir::String
+        return PoorMansTree(sim, dir, padding, _last_tree_snapshotid(dir, padding))
     end
 end
 

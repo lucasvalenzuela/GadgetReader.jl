@@ -642,6 +642,8 @@ function write_mock_poormanstree(cachedir, catalogs, rel)
     for snap in MOCK_SUBSNAPSHOTS
         nsub = catalogs[snap].nsubhalos
         for (name, relation) in (("firstprog", :firstprog), ("desc", :desc), ("nextprog", :nextprog))
+            # Gadget writes no descendants for the last snapshot, so the tree has no file sub_desc for it
+            name == "desc" && snap == last(MOCK_SUBSNAPSHOTS) && continue
             related = [rel[(snap, id)][relation] for id in 0:(nsub - 1)]
             open(joinpath(cachedir, "sub_$(name)_$(lpad(snap, 3, '0'))"), "w") do f
                 write(f, Int32(nsub))

@@ -2668,6 +2668,22 @@ nodekey(node) = (get_snapshotid(node), CRB.get_id(get_subhalo(node)))
             # nodes outside of the files
             @test_throws "is not one of the 23 subhalos" first_progenitor(GR.PoorMansTreeNode(1, 23, tree))
             @test_throws "of the Poor Man's Tree does not exist" descendant(GR.PoorMansTreeNode(4, 0, tree))
+            # the subhalos of the last snapshot have no descendants and no file sub_desc
+            @test tree.lastsnapshotid == 2
+            @test !isfile(joinpath(MOCK.pmtdir, "sub_desc_002"))
+            @test isnothing(descendant(GR.PoorMansTreeNode(2, 0, tree)))
+            mktempdir() do dir
+                cp(MOCK.pmtdir, dir; force=true)
+                rm(joinpath(dir, "sub_desc_001"))
+                dtree = get_tree(mock_simulation(MOCK.dir; auxdir=dir))
+                @test_throws "the file $(joinpath(dir, "sub_desc_001")) of the Poor Man's Tree does not exist" descendant(
+                    GR.PoorMansTreeNode(1, 0, dtree),
+                )
+                foreach(f -> startswith(f, "sub_firstprog") && rm(joinpath(dir, f)), readdir(dir))
+                @test_throws "the Poor Man's Tree in $dir has no files sub_firstprog of first progenitors" get_tree(
+                    mock_simulation(MOCK.dir; auxdir=dir),
+                )
+            end
         end
     end
 end
