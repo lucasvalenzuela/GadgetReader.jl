@@ -213,11 +213,11 @@ julia> basename(GadgetReader.subbase(s))
 subbase(s::GadgetSnapshot) = s.subbase
 
 """
-    has_snapdata(s::GadgetSnapshot)
+    CosmoReaderBase.has_snapdata(s::GadgetSnapshot)
 
 Returns whether the snapshot has particle files.
 
-See also [`has_subdata`](@ref).
+See also [`has_subdata`](@ref CosmoReaderBase.has_subdata(::GadgetSnapshot)).
 
 # Examples
 ```jldoctest
@@ -225,14 +225,14 @@ julia> has_snapdata(get_snapshot(sim, 4))
 true
 ```
 """
-has_snapdata(s::GadgetSnapshot) = !isnothing(s.snapbase)
+CosmoReaderBase.has_snapdata(s::GadgetSnapshot) = !isnothing(s.snapbase)
 
 """
-    has_subdata(s::GadgetSnapshot)
+    CosmoReaderBase.has_subdata(s::GadgetSnapshot)
 
 Returns whether the snapshot has subfind files, which hold the halos and subhalos.
 
-See also [`has_snapdata`](@ref).
+See also [`has_snapdata`](@ref CosmoReaderBase.has_snapdata(::GadgetSnapshot)).
 
 # Examples
 ```jldoctest
@@ -240,7 +240,7 @@ julia> has_subdata(get_snapshot(sim, 4))
 false
 ```
 """
-has_subdata(s::GadgetSnapshot) = !isnothing(s.subbase)
+CosmoReaderBase.has_subdata(s::GadgetSnapshot) = !isnothing(s.subbase)
 
 
 function CosmoReaderBase.particle_properties(s::GadgetSnapshot)

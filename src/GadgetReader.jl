@@ -24,7 +24,6 @@ using PrecompileTools: @compile_workload, @setup_workload
 @reexport using Unitful, UnitfulAstro
 
 export GadgetSimulation, GadgetReaderConfig, GadgetSnapshot, GadgetFormat1, GadgetFormat2
-export has_snapdata, has_subdata
 
 export Not, ConfigManager
 

@@ -112,8 +112,10 @@ The snapshot manager of the config finds the snapshot files in the simulation di
 
 For other file names, see [Other file layouts and format 1](@ref).
 
-A snapshot can have particle files, subfind files, or both, which [`has_snapdata`](@ref) and [`has_subdata`](@ref)
-tell you. `get_first_snapshot`, `get_last_snapshot`, `get_nearest_snapshot`, `snapshots`, `prev_snapshot`, and
+A snapshot can have particle files, subfind files, or both, which
+[`has_snapdata`](@ref CosmoReaderBase.has_snapdata(::GadgetSnapshot)) and
+[`has_subdata`](@ref CosmoReaderBase.has_subdata(::GadgetSnapshot)) tell you.
+`get_first_snapshot`, `get_last_snapshot`, `get_nearest_snapshot`, `snapshots`, `prev_snapshot`, and
 `next_snapshot` return snapshots that have at least one of them. Pass `forcesnap=true` to require particle files and
 `forcesub=true` to require subfind files. `get_snapshot(sim, id)` throws an error for an ID without particle or
 subfind files:
