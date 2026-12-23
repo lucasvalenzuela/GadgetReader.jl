@@ -32,8 +32,8 @@ GadgetReader.default_time_units
 
 ```@docs
 GadgetSnapshot
-has_snapdata
-has_subdata
+CosmoReaderBase.has_snapdata(::GadgetSnapshot)
+CosmoReaderBase.has_subdata(::GadgetSnapshot)
 CosmoParticles.redshift(::GadgetSnapshot)
 GadgetReader.snapbase(::GadgetSnapshot)
 GadgetReader.subbase(::GadgetSnapshot)
